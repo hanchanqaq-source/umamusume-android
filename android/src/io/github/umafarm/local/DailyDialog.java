@@ -24,8 +24,11 @@ final class DailyDialog {
     private final android.widget.TextView[] status=new android.widget.TextView[NAMES.length];
     private final android.widget.Button[] records=new android.widget.Button[NAMES.length];
     private final android.widget.Button[] run=new android.widget.Button[NAMES.length];
-    private android.widget.TextView summary, report;
-    private android.widget.Button queue;
+    private android.widget.TextView summary, report, following;
+    private final android.widget.Button[] config=new android.widget.Button[NAMES.length];
+    private final android.widget.ImageView[] icons=new android.widget.ImageView[NAMES.length];
+    private final int[] artwork={1,168,34,59,58,134,97};
+    private final int[] loaded=new int[NAMES.length];
 
     static DailyChecklist read(SharedPreferences p) {
         int old=p.getInt("dailyIndex",-1);
@@ -58,23 +61,35 @@ final class DailyDialog {
 
     void build(LinearLayout page) {
         LinearLayout top=host.card(page,0xff173f36);
-        summary=host.label(top,"",20,WHITE,true,0);
-        host.label(top,"勾选才加入待办。设置长期保留，台服 05:00 只重置当天进度。",14,0xffd2eee4,false,5);
-        queue=host.button("选择待办",INK,MINT,v->host.launchPending());
-        top.addView(queue,host.full(10));
-        report=host.label(top,"",14,0xffffdd98,false,8);
-        String[] actions={"选道具与库存","选碎片","次数与补充","检查与兑换","设置目标","选地点与材料","设置领取"};
-        String[] go={"读库存","核对碎片","快进第 5 场","只读检查","去培育","查看路线","选择领奖页"};
+        android.graphics.drawable.GradientDrawable bg=(android.graphics.drawable.GradientDrawable)top.getBackground();
+        bg.setColors(new int[]{0xff123d35,0xff116751});
+        bg.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TL_BR);
+        LinearLayout title=host.row(top,0);
+        LinearLayout copy=new LinearLayout(host);
+        copy.setOrientation(1);
+        title.addView(copy,host.weighted(0));
+        host.label(copy,"每日安排    /    05:00 更新进度",12,MINT,true,0);
+        summary=host.label(copy,"",21,WHITE,true,5);
+        android.widget.ImageView flag=new android.widget.ImageView(host);
+        flag.setImageResource(R.drawable.track);
+        title.addView(flag,host.dp(59),host.dp(56));
+        following=host.label(top,"",14,0xffe2fff3,false,6);
+        report=host.label(top,"",14,0xffffdf97,false,8);
+        String[] actions={"选道具","选碎片","次数与补充","兑换说明","设目标","地点与材料","选奖励"};
+        String[] go={"读取库存","核对碎片","快进第 5 场","只读检查","去培育","选路线","领取测试"};
         for (int i : ORDER) {
             LinearLayout tile=host.card(page,WHITE);
+            tile.setPadding(host.dp(13),host.dp(10),host.dp(13),host.dp(10));
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)tile.getLayoutParams();
+            lp.topMargin=host.dp(10);
             final int id=i;
             LinearLayout line=host.row(tile,0);
             CheckBox toggle=enabled[i]=new CheckBox(host);
             toggle.setText(NAMES[i]);
             toggle.setTextColor(INK);
             toggle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            toggle.setTextSize(17);
-            toggle.setMinHeight(host.dp(44));
+            toggle.setTextSize(16);
+            toggle.setMinHeight(host.dp(46));
             line.addView(toggle,host.weighted(0));
             toggle.setOnClickListener(v->{
                 if (host.canEditScenario()) {
@@ -83,16 +98,26 @@ final class DailyDialog {
                 }
                 host.render();
             });
-            android.widget.Button config=host.button(actions[i],GREEN,PALE,v->configure(id));
-            config.setTextSize(14);
-            config.setMinHeight(host.dp(42));
-            line.addView(config);
-            status[i]=host.label(tile,"",14,MUTED,false,6);
-            LinearLayout buttons=host.row(tile,0);
+            config[i]=host.button(actions[i],GREEN,PALE,v->configure(id));
+            config[i].setTextSize(14);
+            config[i].setMinHeight(host.dp(42));
+            line.addView(config[i]);
+            LinearLayout detail=host.row(tile,3);
+            icons[i]=new android.widget.ImageView(host);
+            detail.addView(icons[i],host.dp(37),host.dp(37));
+            status[i]=new android.widget.TextView(host);
+            status[i].setTextSize(14);
+            status[i].setTextColor(MUTED);
+            detail.addView(status[i],host.weighted(9));
+            LinearLayout buttons=host.row(tile,8);
             run[i]=host.button(go[i],WHITE,GREEN,v->host.launchJob(id));
             buttons.addView(run[i],host.weighted(0));
-            records[i]=host.button("",GREEN,PALE,v->receipt(id));
+            records[i]=host.button("",GREEN,PALE,v->{if (id==ARENA) ArenaTeams.show(host);else receipt(id);});
             buttons.addView(records[i],host.weighted(8));
+            for (android.widget.Button b : new android.widget.Button[]{run[i],records[i]}) {
+                b.setMinHeight(host.dp(44));
+                b.setTextSize(14);
+            }
         }
     }
 
@@ -110,14 +135,13 @@ final class DailyDialog {
     }
 
     private void receipt(int i) {
-        if (i==ARENA) { arena();return; }
         DailyChecklist d=read();
         boolean undo=d.complete(i);
         String[] done={"已发布请求","已完成挑战","","已看完特卖","已领活动奖励","已安排巡演","已领取所选奖励"};
         new AlertDialog.Builder(host).setTitle(NAMES[i]+" · "+(undo ? "撤销今天的记录？" : "已经在游戏中完成？"))
-                .setMessage(undo ? "恢复到今天的待办，不会改变游戏里的结果。" :
+                .setMessage(undo ? "今天会重新显示这项，游戏进度保持不变。" :
                         "仅在游戏里确实完成后登记。登记后今天将跳过这项，误记可随时撤销。")
-                .setNegativeButton("返回",null).setPositiveButton(undo ? "恢复待办" : done[i],
+                .setNegativeButton("返回",null).setPositiveButton(undo ? "恢复这项" : done[i],
                         (b,w)->completed(i,!undo,d.day)).show();
     }
 
@@ -140,27 +164,38 @@ final class DailyDialog {
     }
 
     void render(DailyChecklist d,boolean idle) {
-        update(summary,d.summary());
-        queue.setEnabled(idle && d.next()>=0);
-        queue.setVisibility(d.next()<0 ? android.view.View.GONE : android.view.View.VISIBLE);
+        update(summary,d.greeting());
+        update(following,d.following());
         String message=p.getString("dailyReport","");
-        report.setVisibility(message.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        report.setVisibility(message.isEmpty() ? 8 : 0);
         update(report,message.isEmpty() ? "" : "上次结果 · "+message);
         for (int i : ORDER) {
+            boolean on=d.selected(i);
+            config[i].setEnabled(idle);
             enabled[i].setEnabled(idle);
-            enabled[i].setChecked(d.selected(i));
-            status[i].setTextColor(!d.selected(i) ? MUTED : GREEN);
-            update(status[i],(d.selected(i) ? d.complete(i) ? "今天已完成 · " : "" : "未开启 · ")+description(i,d));
+            enabled[i].setChecked(on);
+            enabled[i].setTextColor(on ? INK : MUTED);
+            config[i].setTextColor(on ? GREEN : MUTED);
+            ((android.view.View)status[i].getParent()).setVisibility(on ? 0 : 8);
+            if (on) {
+                int icon=artwork[i];
+                if (i==CLUB) {
+                    String name=host.getSharedPreferences("club_request",0).getString("preferred","");
+                    if (TourPlan.icon(name)>0) icon=TourPlan.icon(name);
+                } else if (i==ARENA && d.limited && p.getBoolean("arenaLargeJelly",false)) icon=35;
+                if (loaded[i]!=icon) {
+                    loaded[i]=icon;
+                    icons[i].setImageDrawable(ItemIcons.get(host,icon,37));
+                }
+                update(status[i],(d.complete(i) ? "已完成 · " : "")+description(i,d));
+            }
             if (i==ARENA) update(run[i],d.canRefill() ? "补充提示" : "快进第 5 场");
             if (i==LEGEND) update(run[i],LegendTargetDialog.ready(host) ? "比对碎片" : "核对样本");
-            run[i].setVisibility(d.pending(i) ? android.view.View.VISIBLE : android.view.View.GONE);
+            run[i].setVisibility(d.pending(i) && i!=TOUR ? 0 : 8);
             run[i].setEnabled(idle);
-            update(records[i],i==ARENA ? "记录进度" : d.complete(i) ? "撤销记录" : "登记完成");
+            update(records[i],i==ARENA ? "五组配队" : d.complete(i) ? "撤销记录" : "登记完成");
             records[i].setEnabled(idle);
-            records[i].setVisibility(d.selected(i) ? android.view.View.VISIBLE : android.view.View.GONE);
-            android.view.View row=(android.view.View)records[i].getParent();
-            row.setVisibility(d.selected(i) ? android.view.View.VISIBLE : android.view.View.GONE);
-            if (row.getPaddingTop()==0) row.setPadding(0,host.dp(10),0,0);
+            ((android.view.View)records[i].getParent()).setVisibility(on ? 0 : 8);
         }
     }
 
@@ -222,13 +257,17 @@ final class DailyDialog {
         int[] item={p.getBoolean("arenaLargeJelly",false) ? 1 : 0};
         android.widget.Button jelly=host.button(JELLY[item[0]]+" ▾",GREEN,PALE,null);
         list.addView(jelly,host.full(4));
-        jelly.setOnClickListener(v->new AlertDialog.Builder(host).setTitle("每次手动补充 1 个")
-                .setItems(JELLY,(b,i)->{item[0]=i;jelly.setText(JELLY[i]+" ▾");}).show());
+        ItemIcons.decorate(host,jelly,item[0]==0 ? 34 : 35,32);
+        jelly.setOnClickListener(v->ItemIcons.choose(host,"每次手动补充 1 个",java.util.Arrays.asList(JELLY),
+                new int[]{34,35},i->{
+                    item[0]=i;
+                    jelly.setText(JELLY[i]+" ▾");
+                    ItemIcons.decorate(host,jelly,i==0 ? 34 : 35,32);
+                }));
         limits.setVisibility(d.limited ? 0 : 8);
         jelly.setVisibility(d.limited ? 0 : 8);
         limited.setOnCheckedChangeListener((v,on)->{limits.setVisibility(on ? 0 : 8);jelly.setVisibility(on ? 0 : 8);});
         host.label(list,"上限含今天已打的轮数。补充填 0 就不补。允许补充时，RP 用完后可点提示，10 秒未确认就取消。",14,MUTED,false,8);
-        list.addView(host.button("按五个赛道配队",GREEN,PALE,v->ArenaTeams.show(host)),host.full(10));
         AlertDialog dialog=new AlertDialog.Builder(host).setTitle("竞技场 · 今日进度").setView(scroll)
                 .setPositiveButton("保存",null).setNegativeButton("返回",null).show();
         dialog.getButton(-1).setOnClickListener(v->{

@@ -172,6 +172,22 @@ def add_portraits(out):
     out.writestr(zipfile.ZipInfo("assets/portraits/roster.tsv"), data.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
 
 
+def add_materials(out):
+    """Optional local item artwork. Use explicit IDs, never include the whole directory."""
+    directory = BUILD / "items"
+    ids = {1, 4, 7, 10, 13, 32, 34, 35, 44, 58, 59, *range(69, 93), 95, 97,
+           *range(101, 107), 134, 168, 175, 176, 177, 179}
+    for key in sorted(ids):
+        image = directory / f"{key}.png"
+        if not image.is_file():
+            continue
+        png = image.read_bytes()
+        if (not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > 500000
+                or not all(0 < int.from_bytes(png[i:i+4], "big") <= 512 for i in (16, 20))):
+            raise ValueError("Expected a small PNG material icon")
+        out.writestr(zipfile.ZipInfo("assets/items/" + image.name), png)
+
+
 def build(work):
     manifest = SRC / "AndroidManifest.xml"
     doc = ET.parse(manifest)
@@ -214,6 +230,7 @@ def build(work):
                 method = zipfile.ZIP_DEFLATED if file.suffix == ".txt" else zipfile.ZIP_STORED
                 out.writestr(zipfile.ZipInfo(name), file.read_bytes(), compress_type=method)
         add_portraits(out)
+        add_materials(out)
         # Optional reference index. No scripts, links, execution rules or other files.
         reference = BUILD / "tw-reference.tsv"
         if reference.is_file():

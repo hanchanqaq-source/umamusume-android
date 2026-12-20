@@ -64,6 +64,7 @@ final class ClockDialog {
         ScrollView scroll=new ScrollView(host);
         LinearLayout box=form(scroll);
         CheckBox enabled=toggle(box,"允许用库存闹钟重赛",policy.enabled());
+        ItemIcons.decorate(host,enabled,95,34);
         CheckBox once=toggle(box,"同一场最多用 1 个",policy.oncePerRace());
         host.label(box,"可重赛的赛事",15,MainActivity.GREEN,true,10);
         CheckBox[] flags=new CheckBox[TYPES.length];

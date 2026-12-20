@@ -16,6 +16,21 @@ final class TourPlan {
             "川崎紀念/全日本新手級優駿","高松宮紀念/日本冠軍盃","秋華賞/一哩CS/伊麗莎白女王盃","天皇賞（春）/菊花賞",
             "櫻花賞/阪神JF/朝日盃FS","大阪盃/寶塚紀念"};
 
+    // Artwork IDs in the optional local pack. Rows align with destinations, not display order.
+    private static final int[][] REWARD_IDS={{44},{44},{44},{44},{44},{102,103,179},
+            {81,92},{73,91},{69,75,79},{76,77},{78,84,87},{103,104,177},{101,105,106},{175,176},
+            {70,88},{82,85,86},{74,83},{72,89,90},{71,80}};
+    private static final java.util.Map<String,Integer> ICONS=new java.util.LinkedHashMap<>();
+    static {
+        for (int i=0;i<SHOES.length;i++) ICONS.put(SHOES[i],1+3*i);
+        for (int i=0;i<SITES.length;i++) {
+            List<String> rows=rewards(i);
+            for (int j=0;j<REWARD_IDS[i].length;j++) ICONS.put(rows.get(j+1),REWARD_IDS[i][j]);
+        }
+    }
+
+    static int icon(String name) {return ICONS.getOrDefault(name,0);}
+
     static List<String> rewards(int index) {
         List<String> result=new ArrayList<>();
         result.add(SHOES[SHOE[index]]);
@@ -25,9 +40,6 @@ final class TourPlan {
     }
 
     static List<String> items() {
-        List<String> all=new ArrayList<>();
-        for (String shoe : SHOES) all.add(shoe);
-        for (int i=0;i<SITES.length;i++) for (String name : rewards(i)) if (!all.contains(name)) all.add(name);
-        return all;
+        return new ArrayList<>(ICONS.keySet());
     }
 }

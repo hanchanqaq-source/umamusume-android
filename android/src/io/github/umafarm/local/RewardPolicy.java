@@ -23,8 +23,17 @@ final class RewardPolicy {
         }
     }
 
+    static String canonical(String text) {
+        return text.replace('务','務').replace('礼','禮').replace('动','動')
+                .replace('键','鍵').replace('领','領').replace('并','併').replace('奖','獎').replace('励','勵');
+    }
+
     static Frame verify(String mode,String title,String tab,String action,int x,int y) {
-        if (x<105 || x>615 || y<940 || y>1235 || title==null || tab==null || action==null ||
+        if (title==null || tab==null || action==null) return null;
+        title=canonical(title);
+        tab=canonical(tab);
+        action=canonical(action);
+        if (x<105 || x>615 || y<940 || y>1235 ||
                 !action.matches("一鍵領取|一併領取|全部領取|一鍵領取獎勵")) return null;
         switch(index(mode)) {
             case 0: if (!"任務".equals(title) || !tab.matches("每日|每日任務")) return null;break;

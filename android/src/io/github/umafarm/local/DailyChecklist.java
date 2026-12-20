@@ -67,8 +67,25 @@ final class DailyChecklist {
     }
 
     String summary() {
-        int n=0;
-        for (int i : ORDER) if (pending(i)) n++;
-        return "已开启 " + Integer.bitCount(mask) + " 项　待办 " + n + " 项";
+        return "已开启 "+Integer.bitCount(mask)+" 项";
+    }
+
+    String greeting() {
+        if (mask==0) return "今天想做什么？";
+        int next=next();
+        if (next<0) return selected(ARENA) && empty && !capped() ? "等竞技场 RP 恢复" : "今天的安排已完成";
+        String[] verbs={"发社团请求","打每日传奇","打竞技场","检查限时特卖","看活动任务","安排全国巡演","领任务和邮箱奖励"};
+        return "今天先"+(next==ARENA && canRefill() ? "核对竞技场 RP" : verbs[next]);
+    }
+
+    String following() {
+        java.util.List<String> rest=new java.util.ArrayList<>();
+        int first=next();
+        for (int i : ORDER) if (i!=first && pending(i)) rest.add(NAMES[i]);
+        if (!rest.isEmpty()) return "接着做　"+String.join("、",rest);
+        if (mask==0) return "勾选想做的项目，以后每天自动沿用。";
+        if (first<0) return selected(ARENA) && empty && !capped() ? "恢复后到「次数与补充」取消暂停。" :
+                "明天会保留目标，从头记录进度。";
+        return "点下方卡片设置目标，完成后再登记。";
     }
 }

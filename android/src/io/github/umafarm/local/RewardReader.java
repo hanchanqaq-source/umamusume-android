@@ -14,6 +14,40 @@ final class RewardReader {
         return !s.isEmpty() && s.equals(ocr.readEvent(b,x-w-3,y-h-2,x+w+3,y+h+2)) ? s : "";
     }
 
+    /** Isolate the white label from the green control without shrinking it into the surrounding padding. */
+    private static String control(Ocr ocr,Bitmap b,int[] bounds,int halfHeight,StringBuilder samples) throws Exception {
+        int x=bounds[0],y=bounds[1],w=bounds[2],width=w*2,height=halfHeight*2;
+        int[] pixels=new int[width*height];
+        b.getPixels(pixels,0,width,x-w,y-halfHeight,width,height);
+        int l=width,r=0,t=height,d=0;
+        for (int j=0;j<height;j++) for (int i=0;i<width;i++) {
+            int c=pixels[j*width+i];
+            int low=Math.min((c>>>16)&255,Math.min((c>>>8)&255,c&255));
+            int grey=255-Math.min(255,Math.max(0,(low-130)*255/115));
+            pixels[j*width+i]=0xff000000|grey*0x010101;
+            if (low>=198) {l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,j);d=Math.max(d,j);}
+        }
+        if (r-l<25 || d-t<13 || l<2 || r>=width-2 || t<1 || d>=height-1) return "";
+        String label="";
+        int count=0;
+        for (int padding : new int[]{4,6,3,8}) {
+            Bitmap patch=Bitmap.createBitmap(r-l+1+padding*2,d-t+1+padding*2,Bitmap.Config.ARGB_8888);
+            String next;
+            try {
+                patch.eraseColor(0xffffffff);
+                patch.setPixels(pixels,t*width+l,width,padding,padding,r-l+1,d-t+1);
+                next=ocr.readEvent(patch,0,0,720,1280);
+            } finally {patch.recycle();}
+            if (samples!=null) samples.append("[").append(next).append("]");
+            if (next.isEmpty()) continue;
+            next=RewardPolicy.canonical(next);
+            if (!label.isEmpty() && !label.equals(next)) return "";
+            label=next;
+            if (++count==2) return label;
+        }
+        return "";
+    }
+
     // Returns null if more than one plausible activated control exists in the region.
     private static int[] find(Bitmap b,int start,int end,int minWidth) {
         int[] pixels=new int[(end-start)*720];
@@ -39,6 +73,10 @@ final class RewardReader {
     }
 
     static RewardPolicy.Frame read(Bitmap image,Ocr ocr,String mode) throws Exception {
+        return read(image,ocr,mode,null);
+    }
+
+    static RewardPolicy.Frame read(Bitmap image,Ocr ocr,String mode,StringBuilder samples) throws Exception {
         if (image.getWidth()!=720 || image.getHeight()!=1280) return null;
         String title=read(ocr,image,360,64,113,23);
         if (title.isEmpty()) return null;
@@ -46,11 +84,11 @@ final class RewardReader {
         if (RewardPolicy.index(mode)!=2) {
             int[] selected=find(image,94,252,100);
             if (selected==null) return null;
-            tab=read(ocr,image,selected[0],selected[1],selected[2],18);
+            tab=control(ocr,image,selected,19,samples);
         }
         int[] button=find(image,920,1260,165);
         if (button==null) return null;
-        String text=read(ocr,image,button[0],button[1],button[2],21);
+        String text=control(ocr,image,button,23,samples);
         return RewardPolicy.verify(mode,title,tab,text,button[0],button[1]);
     }
 }

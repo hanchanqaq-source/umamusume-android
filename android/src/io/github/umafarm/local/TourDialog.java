@@ -33,7 +33,7 @@ final class TourDialog {
         slots.check(slots.getChildAt(0).getId());
         box.addView(slots,host.full(6));
         SharedPreferences p=host.getSharedPreferences("plan",0);
-        host.label(box,"按材料筛地点，或直接点地点选材料。奖励以游戏展示为准。只存路线，不派遣或消耗 TP。",14,MUTED,false,6);
+        host.label(box,"先选组别，点材料图标存入本组。也可筛材料找地点。只存路线，不派遣或消耗 TP。",14,MUTED,false,6);
         String[] filter={""};
         Button pick=host.button("全部材料 ▾",WHITE,GREEN,null);
         box.addView(pick,host.full(8));
@@ -50,17 +50,18 @@ final class TourDialog {
         });
         Runnable refresh=()->{
             routes.removeAllViews();
-            pick.setText(filter[0].isEmpty() ? "全部材料 ▾" : filter[0]+" ▾");
+            pick.setText(filter[0].isEmpty() ? "按材料筛选 ▾" : filter[0]+" ▾");
+            if (filter[0].isEmpty()) {
+                pick.setCompoundDrawablesRelative(null,null,null,null);
+                pick.setGravity(android.view.Gravity.CENTER);
+            } else ItemIcons.decorate(host,pick,TourPlan.icon(filter[0]),32);
             for (int i=0;i<TourPlan.SITES.length;i++) {
                 java.util.List<String> items=TourPlan.rewards(i);
                 if (!filter[0].isEmpty() && !items.contains(filter[0])) continue;
                 String site=TourPlan.SITES[i];
                 LinearLayout tile=ScenarioDialog.tile(host,routes,0xffeef6f2,false);
                 host.label(tile,site,17,INK,true,0);
-                host.label(tile,String.join(" · ",items),14,MUTED,false,4);
-                tile.setClickable(true);
-                tile.setOnClickListener(v->new AlertDialog.Builder(host).setTitle(site+" · 选择材料")
-                        .setItems(items.toArray(new String[0]),(b,w)->{
+                java.util.function.IntConsumer save=w->{
                             if (!host.canEditScenario()) return;
                             int slot=1+slots.indexOfChild(slots.findViewById(slots.getCheckedRadioButtonId()));
                             p.edit().putString("tour"+slot,site+" · "+items.get(w)).apply();
@@ -68,17 +69,26 @@ final class TourDialog {
                             scroll.scrollTo(0,0);
                             host.message("已保存第 "+slot+" 组");
                             host.render();
-                        }).setNegativeButton("返回",null).show());
+                };
+                for (int j=0;j<items.size();j++) {
+                    int index=j;
+                    String label=items.get(j);
+                    boolean match=label.equals(filter[0]);
+                    Button item=host.button(label,match ? GREEN : INK,match ? 0xffc9f5e3 : WHITE,v->save.accept(index));
+                    ItemIcons.decorate(host,item,TourPlan.icon(label),35);
+                    item.setTextSize(14);
+                    tile.addView(item,host.full(5));
+                }
             }
             scroll.scrollTo(0,0);
         };
         pick.setOnClickListener(v->{
             java.util.List<String> all=TourPlan.items();
             all.add(0,"全部材料");
-            new AlertDialog.Builder(host).setTitle("想收集什么？").setItems(all.toArray(new String[0]),(b,w)->{
+            ItemIcons.choose(host,"想收集什么？",all,null,w->{
                 filter[0]=w==0 ? "" : all.get(w);
                 refresh.run();
-            }).show();
+            });
         });
         refresh.run();
     }

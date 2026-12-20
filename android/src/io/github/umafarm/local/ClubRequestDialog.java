@@ -115,7 +115,7 @@ final class ClubRequestDialog {
         list.addView(host.button("默认 · 库存最少优先",MainActivity.WHITE,GREEN,v->{
             preferred.setText("");dialog.dismiss();
         }),host.full(8));
-        host.label(list,"图标为示意，点道具填持有数。可请求范围以社团列表为准。",13,MUTED,false,8);
+        host.label(list,"点图片设置持有数和请求目标，实际可选项以社团为准。",13,MUTED,false,8);
         names.add(0,"");
         for (String name : names) {
             Integer value=stock.get(name);
@@ -123,10 +123,7 @@ final class ClubRequestDialog {
                     (value==null ? "库存未知" : value<0 ? "已跳过" : "持有 "+value+" 件"),
                     INK, !name.isEmpty() && name.equals(preferred.getText().toString()) ? MainActivity.MINT : MainActivity.PALE,null);
             if (!name.isEmpty()) {
-                int shoe=java.util.Arrays.asList(TourPlan.SHOES).indexOf(name);
-                target.setCompoundDrawables(MarkLegend.symbol(host,shoe<0 ? 16 : new int[]{5,10,11,12,13}[shoe],38),null,null,null);
-                target.setCompoundDrawablePadding(host.dp(10));
-                target.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+                ItemIcons.decorate(host,target,TourPlan.icon(name),43);
             }
             list.addView(target,host.full(6));
             target.setOnClickListener(clicked -> {
@@ -137,6 +134,7 @@ final class ClubRequestDialog {
                     item.setHint("游戏里的道具全名");
                     item.setSingleLine(true);
                     item.setText(name);
+                    if (!name.isEmpty()) ItemIcons.decorate(host,item,TourPlan.icon(name),44);
                     item.setEnabled(name.isEmpty());
                     form.addView(item);
                     EditText count = new EditText(host);
@@ -282,7 +280,7 @@ final class ClubRequestDialog {
                     .putString("pending", suggestion.id).apply();
             host.render();
             if (!host.jobsEditor.read().pending(DailyChecklist.CLUB)) {
-                host.message("已保存道具设置。社团请求当前不在待办中。");
+                host.message("已保存道具设置。请先启用社团请求，今天已完成时会跳过。");
                 settings.dismiss();
                 return;
             }
@@ -297,7 +295,7 @@ final class ClubRequestDialog {
                     .setNegativeButton("返回", null)
                     .setPositiveButton("本人确认发布成功", (d, w) -> {
                         if (opened.day!=host.jobsEditor.read().day || !host.canEditScenario() ||
-                                !host.jobsEditor.read().pending(DailyChecklist.CLUB)) { host.message("待办已变更，请重新核对");return; }
+                                !host.jobsEditor.read().pending(DailyChecklist.CLUB)) { host.message("设置已变更，请重新核对");return; }
                         if (suggestion.confirm(prefs.getString("pending", ""), true)) {
                             prefs.edit().putString("last", suggestion.item).remove("pending").apply();
                             shoes = flags = "";

@@ -66,7 +66,7 @@ public final class MainActivity extends Activity {
     private CheckBox daily;
     DailyDialog jobsEditor;
     private Button tpBudget;
-    private Button dailyChoice, launch, singleFocus;
+    private Button launch, singleFocus;
     private boolean applyingPlan;
     private SeekBar limit, stamina, risk;
 
@@ -326,8 +326,6 @@ public final class MainActivity extends Activity {
             plan.edit().putBoolean("dailyOnly",checked).apply();
             render();
         });
-        dailyChoice = button("",GREEN,PALE,v -> selectPage(0));
-        operations.addView(dailyChoice, full(0));
         launch = button("",WHITE,GREEN,v -> launchSelected());
         operations.addView(launch, full(8));
         readyActions = row(operations, 6);
@@ -349,18 +347,8 @@ public final class MainActivity extends Activity {
 
     private void launchSelected() {
         if (!daily.isChecked()) { confirmRun(); return; }
-        launchPending();
-    }
-
-    void launchPending() {
-        DailyChecklist jobs=jobsEditor.read();
-        if (jobs.next()<0) { selectPage(0);return; }
-        java.util.List<Integer> pending=new java.util.ArrayList<>();
-        for (int i : DailyChecklist.ORDER) if (jobs.pending(i)) pending.add(i);
-        String[] labels=new String[pending.size()];
-        for (int i=0;i<labels.length;i++) labels[i]=DailyChecklist.NAMES[pending.get(i)];
-        new AlertDialog.Builder(this).setTitle("选择一项待办")
-                .setItems(labels,(d,i)->launchJob(pending.get(i))).setNegativeButton("返回",null).show();
+        selectPage(0);
+        pages[0].scrollTo(0,0);
     }
 
     void launchJob(int i) {
@@ -399,7 +387,7 @@ public final class MainActivity extends Activity {
     void shopOptions() {
         boolean on=jobsEditor.read().pending(DailyChecklist.SHOP);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("限时特卖")
-                .setMessage((on ? "" : "请先勾选限时特卖并确认仍在待办中。\n\n")+
+                .setMessage((on ? "" : "请先勾选限时特卖，已完成时可撤销记录。\n\n")+
                         "勾选仅开放检查。只读检查不会购买。手动开启整店兑换会花费普通金币，请核对所有商品。")
                 .setNegativeButton("返回",null).setPositiveButton("只读检查",(b,w)->readDaily(true))
                 .setNeutralButton("整店兑换说明",(b,w)->confirmShop()).show();
@@ -611,6 +599,7 @@ public final class MainActivity extends Activity {
         ordinaryButton = button("", WHITE, GREEN, v -> ordinaryDialog());
         panel.addView(ordinaryButton,full(8));
         label(panel, "本机先定位画面，再读文字。下方两种测速比较取图和处理耗时，无法据此判断准确率。", 14, MUTED, false, 7);
+        panel.addView(button("本机运行检查 · 不进游戏",GREEN,PALE,v->DailyCheck.open(this)),full(9));
         Button check = button("检查当前画面", WHITE, GREEN, v -> start("screen"));
         panel.addView(check, full(12));
         LinearLayout speed = row(panel, 8);
@@ -1022,9 +1011,7 @@ public final class MainActivity extends Activity {
         boolean choosing = !active && session == null;
         boolean jobs = daily.isChecked();
         daily.setVisibility(choosing ? View.VISIBLE : View.GONE);
-        dailyChoice.setVisibility(choosing && jobs ? View.VISIBLE : View.GONE);
         DailyChecklist tasks = jobsEditor.read();
-        update(dailyChoice,"前往日常清单 · 已开启 "+Integer.bitCount(tasks.mask)+" 项");
         jobsEditor.render(tasks,choosing);
         eventTarget.setVisibility(tasks.pending(DailyChecklist.EVENT) ? View.VISIBLE : View.GONE);
         if (tasks.pending(DailyChecklist.EVENT)) update(eventTarget,"今日活动 · "+jobsEditor.description(DailyChecklist.EVENT,tasks)+
@@ -1032,7 +1019,7 @@ public final class MainActivity extends Activity {
         tpBudget.setEnabled(choosing);
         tpBudget.setAlpha(choosing ? 1f : .5f);
         launch.setVisibility(choosing ? View.VISIBLE : View.GONE);
-        update(launch, jobs ? (tasks.next()<0 ? "查看日常清单" : "选择待办并继续") : "启动培育");
+        update(launch, jobs ? "查看今天的安排" : "启动培育");
         launch.setEnabled((connected || jobs) && choosing);
         launch.setAlpha(launch.isEnabled() ? 1f : 0.5f);
         readyActions.setVisibility(connected && choosing && !jobs ? View.VISIBLE : View.GONE);
@@ -1057,7 +1044,7 @@ public final class MainActivity extends Activity {
             update(hint, plan.getString("status", "") + (active ? "" : "\n上次记录（换页后请重新核对） · " + session.status()));
         } else if (!active) {
             update(state, jobs ? "只做日常" : "接手当前培育");
-            update(hint, jobs ? "从已勾的日常里选一项。完成后手动记进度，不会开始培育。" :
+            update(hint, jobs ? "到日常页按卡片操作，完成后再登记。不会开始培育。" :
                     "从已开局的训练页继续。请在游戏中自行处理比赛和技能。");
         } else if ("shop".equals(mode)) {
             update(state, "限时特卖 · 金币兑换");
