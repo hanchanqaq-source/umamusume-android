@@ -12,7 +12,9 @@ final class DailyCapture {
     final int scan;
     final MissionBook.Pages pages;
     String firstText;
-    int badFrames;
+    final boolean batch,observe;
+    int observations;
+    int badFrames,lateFrames;
 
     boolean sale() {return preview || shop!=null;}
 
@@ -41,6 +43,8 @@ final class DailyCapture {
     }
 
     DailyCapture(String mode, SharedPreferences shopLedger, LongSupplier clock) {
+        observe=DailyFrames.observe(mode);
+        batch="daily_flow".equals(mode) || observe;
         pages="mission_pages".equals(mode) ? new MissionBook.Pages() : null;
         scan=pages==null ? DailyScanDialog.type(mode) : DailyScanDialog.TASKS;
         roster="roster_stream".equals(mode) ? new LiveRoster() : null;
@@ -50,7 +54,7 @@ final class DailyCapture {
         bind = "legend_bind".equals(mode);
         legend = bind || "legend".equals(mode);
         if ("shop".equals(mode) != (shopLedger != null) ||
-                (shopLedger == null && !legend && !"daily_flow".equals(mode) && !"club".equals(mode) && !"club_stream".equals(mode) &&
+                (shopLedger == null && !legend && !batch && !"club".equals(mode) && !"club_stream".equals(mode) &&
                         !preview && roster==null && claim.isEmpty() && scan<0)) throw new IllegalArgumentException();
         ledger = shopLedger;
         shop = ledger == null ? null : new ShopPolicy();

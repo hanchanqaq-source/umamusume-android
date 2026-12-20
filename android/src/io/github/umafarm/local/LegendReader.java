@@ -7,6 +7,44 @@ import java.security.MessageDigest;
 final class LegendReader {
     private LegendReader() {}
 
+    // An opened daily opponent has one ticket, one EX card and two distinct reward labels.
+    // This may open the detail only. It cannot identify the costume by itself.
+    static String card(Bitmap b,Ocr o) throws Exception {
+        if (b.getWidth()!=720 || b.getHeight()!=1280 || (b.getPixel(572,24)&0xffffff)!=0xffffff ||
+                !o.readEvent(b,250,661,354,690).matches("主要[報报]酬") ||
+                !o.readEvent(b,467,660,603,691).matches("首次第1[報报]酬") ||
+                !"返回".equals(o.readEvent(b,31,1056,118,1105)) ||
+                !"1/1".equals(o.readEvent(b,607,6,696,46)) || !"1/1".equals(o.readEvent(b,615,11,682,42))) return "";
+        String course=o.readEvent(b,316,631,665,666);
+        if (!course.equals(o.readEvent(b,321,635,655,665)) ||
+                !course.matches("[一-鿿]{2,10}(草地|泥地|沙地)[1-4][0-9]{3}m[(][一-鿿]{2,5}[)][一-鿿·・]{1,8}")) return "";
+        return course;
+    }
+
+    static String viewResult(Bitmap b,Ocr o) throws Exception {
+        if (b.getWidth()!=720 || b.getHeight()!=1280 || !green(b,383,1156,391,1194) ||
+                !"觀看結果".equals(o.readEvent(b,186,1153,319,1194)) ||
+                !"觀看結果".equals(o.readEvent(b,188,1154,313,1193)) ||
+                !o.readEvent(b,399,1154,531,1197).matches("前往[競竞][賽赛]")) return "";
+        String title=o.readEvent(b,226,19,494,66);
+        return title.matches(".{2,24}HARD") && title.equals(o.readEvent(b,258,24,481,63)) ? title : "";
+    }
+
+    static String button(Bitmap b) throws Exception {
+        if (!green(b,416,1158,462,1199) || !green(b,575,1159,617,1198)) return "";
+        // Match the label seen during explicit first-time confirmation. Do not
+        // store a screen or reuse a per-account approval for another costume.
+        MessageDigest shape=MessageDigest.getInstance("SHA-256");
+        int ink=0;
+        for(int y=1161;y<=1203;y++) for(int x=465;x<=570;x++) {
+            int c=b.getPixel(x,y);
+            boolean white=(c&255)>195 && ((c>>8)&255)>218 && ((c>>16)&255)>205;
+            if (white) ink++;
+            shape.update((byte)(white ? 1 : 0));
+        }
+        return ink>=320 && ink<=2200 ? finish(shape) : "";
+    }
+
     static LegendTarget.Frame read(Bitmap s, Ocr ocr) throws Exception {
         if (s == null || ocr == null || s.isRecycled() || s.getWidth() != 720 || s.getHeight() != 1280 ||
                 !green(s, 438,42,643,83) || !green(s, 180,500,601,517) ||

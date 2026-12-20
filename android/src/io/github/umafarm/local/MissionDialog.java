@@ -14,7 +14,12 @@ final class MissionDialog {
     private final SharedPreferences prefs;
     private final MissionBook book=new MissionBook();
     private final Set<String> marked=new HashSet<>();
+    private final Set<String> kept=new HashSet<>();
     private final long day;
+    private static Set<String> marks(SharedPreferences p,long day) {
+        return EventWindows.marks(p.getStringSet("eventMarked",new HashSet<>()),
+                p.getStringSet("eventKept",new HashSet<>()),p.getLong("eventDay",-1)==day);
+    }
     private final LinearLayout rows;
     private final CheckBox special;
     private final EditText goal,done;
@@ -26,15 +31,16 @@ final class MissionDialog {
         book.merge(p.getString("eventMission",""),p.getBoolean("eventSpecial",false));
         int aim=p.getInt("eventGoal",0);
         int finished=p.getLong("eventDay",-1)==d.day ? p.getInt("eventCount",0) : 0;
-        Set<String> done=p.getLong("eventDay",-1)==d.day ? p.getStringSet("eventMarked",new HashSet<>()) : new HashSet<>();
+        Set<String> done=marks(p,d.day);
         String next="";
         int left=0;
-        for (String s:book.rows()) if (!done.contains(MissionBook.key(s))) {
+        long now=System.currentTimeMillis();
+        for (String s:book.rows()) if (!done.contains(MissionBook.key(s)) && !EventWindows.expired(s,now)) {
             if (next.isEmpty()) next=s;
             left++;
         }
         String label=book.items.isEmpty() ? "选模板、识别页面或手动添加" :
-                left==0 ? "已标完，请核对奖励" : next+(left>1 ? "等 "+left+" 项" : "");
+                left==0 ? "没有待办，请核对奖励" : next+(left>1 ? "等 "+left+" 项" : "");
         return label+(aim>0 ? " · 培育 "+finished+" / "+aim+" 局" : "");
     }
 
@@ -43,7 +49,8 @@ final class MissionDialog {
         prefs=host.getSharedPreferences("plan",0);
         day=host.jobsEditor.read().day;
         book.merge(prefs.getString("eventMission",""),true);
-        if (prefs.getLong("eventDay",-1)==day) marked.addAll(prefs.getStringSet("eventMarked",new HashSet<>()));
+        kept.addAll(prefs.getStringSet("eventKept",new HashSet<>()));
+        marked.addAll(marks(prefs,day));
         LinearLayout root=new LinearLayout(host);
         root.setOrientation(1);
         root.setPadding(host.dp(15),0,host.dp(15),0);
@@ -60,6 +67,8 @@ final class MissionDialog {
         LinearLayout add=host.row(panel,9);
         add.addView(host.button("选任务模板",GREEN,PALE,v->templates()),host.weighted(0));
         add.addView(host.button("手动添加",GREEN,PALE,v->edit("","")),host.weighted(6));
+        List<EventWindows.Window> current=EventWindows.active(System.currentTimeMillis());
+        if (!current.isEmpty()) panel.addView(host.button("台服近期限定 · "+current.size()+" 组可选",GREEN,PALE,v->periods(current)),host.full(7));
         count=host.label(panel,"",15,INK,true,12);
         rows=new LinearLayout(host);
         rows.setOrientation(1);
@@ -72,7 +81,7 @@ final class MissionDialog {
         special.setText("显示特殊任务 · 只提醒");
         special.setChecked(prefs.getBoolean("eventSpecial",false));
         panel.addView(special,host.full(8));
-        host.label(panel,"转移、消耗和购买不会自动执行。勾选只记本机进度。05:00 重置当日标记和局数，保留任务。",13,MUTED,false,4);
+        host.label(panel,"05:00 重置每日标记与局数。限定任务勾选后跨日保留，可编辑或移出。转移、消耗和购买只提醒。",13,MUTED,false,4);
         special.setOnCheckedChangeListener((v,checked)->draw());
         draw();
         dialog=new AlertDialog.Builder(host).setTitle("活动任务").setView(root)
@@ -101,7 +110,8 @@ final class MissionDialog {
             n.setError("请填 0 至 999");return false;
         }
         marked.retainAll(book.items.keySet());
-        prefs.edit().putString("eventMission",book.text()).putStringSet("eventMarked",new HashSet<>(marked))
+        kept.retainAll(book.items.keySet());
+        prefs.edit().putStringSet("eventKept",new HashSet<>(kept)).putString("eventMission",book.text()).putStringSet("eventMarked",new HashSet<>(marked))
                 .putBoolean("eventSpecial",special.isChecked()).putLong("eventDay",day)
                 .putInt("eventGoal",Integer.parseInt(goal.getText().toString()))
                 .putInt("eventCount",Integer.parseInt(done.getText().toString())).apply();
@@ -130,7 +140,9 @@ final class MissionDialog {
             change.setTextSize(13);
             change.setMinWidth(host.dp(54));
             line.addView(change);
-            host.label(tile,MissionBook.TYPES[MissionBook.type(text)]+(checked ? " · 已完成" : " · 待完成"),13,GREEN,true,2);
+            boolean expired=EventWindows.expired(text,System.currentTimeMillis());
+            String tag=kept.contains(key) ? "限定" : "每日";
+            host.label(tile,tag+" · "+MissionBook.TYPES[MissionBook.type(text)]+(expired ? " · 已到期" : checked ? " · 已完成" : " · 待完成"),13,GREEN,true,2);
         }
         count.setText(visible==0 ? "还没有任务 · 先选模板或读屏" : "已选 "+visible+" 项 · 勾选标记完成");
         if (visible==0) host.label(rows,"例如同时跟踪活动 Pt、竞技场和培育次数。计数由你填写，不会自动开局。",14,MUTED,false,6);
@@ -145,10 +157,15 @@ final class MissionDialog {
         LinearLayout box=new LinearLayout(host);
         box.setPadding(host.dp(17),0,host.dp(17),0);
         box.addView(text,host.full(3));
+        box.setOrientation(1);
+        CheckBox sticky=new CheckBox(host);
+        sticky.setText("限定任务 · 换日保留完成标记");
+        sticky.setChecked(kept.contains(MissionBook.key(old)));
+        box.addView(sticky,host.full(4));
         AlertDialog.Builder b=new AlertDialog.Builder(host).setTitle(old.isEmpty() ? "添加一项" : "编辑任务")
                 .setView(box).setNegativeButton("取消",null).setPositiveButton("确定",null);
         if (!old.isEmpty()) b.setNeutralButton("移出计划",(d,w)->{
-            book.items.remove(MissionBook.key(old));marked.remove(MissionBook.key(old));draw();
+            book.items.remove(MissionBook.key(old));marked.remove(MissionBook.key(old));kept.remove(MissionBook.key(old));draw();
         });
         AlertDialog editor=b.show();
         editor.getButton(-1).setOnClickListener(v->{
@@ -159,8 +176,32 @@ final class MissionDialog {
             if (!key.equals(prior) && book.items.containsKey(key)) {text.setError("已有同一条任务");return;}
             if (old.isEmpty() && book.items.size()>=MissionBook.MAX) {text.setError("最多 40 项");return;}
             if (!prior.equals(key)) {book.items.remove(prior);marked.remove(prior);}
+            kept.remove(prior);
+            if (sticky.isChecked()) kept.add(key);
             book.items.put(key,value);draw();editor.dismiss();
         });
+    }
+
+    private void periods(List<EventWindows.Window> list) {
+        String[] labels=new String[list.size()];
+        boolean[] selected=new boolean[labels.length];
+        for(int i=0;i<labels.length;i++) {
+            EventWindows.Window w=list.get(i);
+            labels[i]=w.name+"\n至 "+w.until()+" · 台服时间";
+        }
+        new AlertDialog.Builder(host).setTitle("离线日历 · 条件以游戏为准")
+                .setMultiChoiceItems(labels,selected,(d,w,on)->selected[w]=on)
+                .setPositiveButton("加入提醒",(d,w)->{
+                    int added=0;
+                    for(int i=0;i<list.size();i++) if (selected[i]) {
+                        String name=list.get(i).name;
+                        if (EventWindows.expired(name,System.currentTimeMillis())) continue;
+                        added+=book.merge(name,false);
+                        if (book.items.containsKey(MissionBook.key(name))) kept.add(MissionBook.key(name));
+                    }
+                    draw();
+                    host.message("新增 "+added+" 个限定提醒。保存后生效，具体条件可读屏补充。");
+                }).setNegativeButton("返回",null).show();
     }
 
     private void templates() {
@@ -183,7 +224,7 @@ final class MissionDialog {
                 .setNegativeButton("取消",null).setPositiveButton("保存并读取",(d,w)->{
                     if (!FarmService.connected()) {host.message("请先在首页开启无障碍服务");return;}
                     if (!save()) return;
-                    if (pages) host.start("mission_pages");else host.requestProjection(DailyScanDialog.TASKS);
+                    if (pages) host.startDailyCapture(DailyFrames.PAGES);else host.requestProjection(DailyScanDialog.TASKS);
                 }).show();
     }
 
@@ -195,11 +236,13 @@ final class MissionDialog {
         boolean[] chosen=new boolean[options.size()];
         String[] labels=new String[options.size()];
         for (int i=0;i<labels.length;i++) labels[i]=MissionBook.title(options.get(i));
-        new AlertDialog.Builder(host).setTitle("核对读数 · 可多选")
+        new AlertDialog.Builder(host).setTitle("按限定任务加入 · 可编辑为每日")
                 .setMultiChoiceItems(labels,chosen,(d,i,on)->chosen[i]=on)
                 .setPositiveButton("加入计划",(d,w)->{
                     int added=0;
-                    for (int i=0;i<chosen.length;i++) if (chosen[i]) added+=book.merge(options.get(i),special.isChecked());
+                    for (int i=0;i<chosen.length;i++) if (chosen[i] && book.merge(options.get(i),special.isChecked())>0) {
+                        kept.add(MissionBook.key(options.get(i)));added++;
+                    }
                     host.message("新增 "+added+" 项 · 同一任务只留一条，最多 40 项");draw();
                 }).setNegativeButton("取消",null).show();
     }

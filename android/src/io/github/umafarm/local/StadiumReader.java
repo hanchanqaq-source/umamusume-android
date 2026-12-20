@@ -4,7 +4,7 @@ import android.graphics.Bitmap;
 import io.github.umafarm.local.DailyShortcut.Frame;
 import io.github.umafarm.local.DailyShortcut.ShortMode;
 
-/** Only the measured 720x1280 layout, with race four finished and race five pending. */
+/** The 720x1280 two-row layout. Only the fifth race has a captured device sample. */
 final class StadiumReader {
     static final int RESULT_X = 461, RESULT_Y = 1207;
     private static final int WHITE = 0, PINK = 1, GREEN = 2;
@@ -27,26 +27,33 @@ final class StadiumReader {
 
     // A single missing anchor invalidates this frame, including a dimmed or obscured UI.
     static Frame read(Bitmap image, Ocr ocr, long stamp) throws Exception {
+        return read(image,ocr,stamp,false);
+    }
+
+    static Frame read(Bitmap image,Ocr ocr,long stamp,boolean daily) throws Exception {
         if (image.getWidth() != 720 || image.getHeight() != 1280 ||
-                GameViewport.find(720, 1280, (y, row) ->
+                GameViewport.daily(720, 1280, (y, row) ->
                         image.getPixels(row, 0, 720, 0, y, 720, 1)) == null ||
                 !strip(image, 31,620,300,652, WHITE) ||
                 !strip(image, 100,817,305,845, WHITE) ||
                 !strip(image, 200,1100,500,1120, WHITE) ||
                 !strip(image, 188,1220,315,1232, PINK) ||
                 !strip(image, 406,1220,527,1232, GREEN)) return null;
-        String fourth = ocr.readEvent(image, 31,665,154,709);
+        String upper = ocr.readEvent(image, 31,665,154,709);
         String outcome = ocr.readEvent(image, 43,738,152,779);
-        String fifth = ocr.readEvent(image, 31,865,154,909);
+        String lower = ocr.readEvent(image, 31,865,154,909);
         String pending = ocr.readEvent(image, 43,938,152,979);
         String toggle = ocr.readEvent(image, 295,1050,440,1082);
         String result = ocr.readEvent(image, 395,1195,527,1220);
-        if (!fourth.matches("第4[競竞][賽赛]") || !outcome.matches("WIN|LOSE") ||
-                !fifth.matches("第5[競竞][賽赛]") || !pending.matches("[參参][賽赛]前") ||
+        if (!upper.matches("第[1-4][競竞][賽赛]") || !lower.matches("第[2-5][競竞][賽赛]") ||
+                lower.charAt(1)!=upper.charAt(1)+1 || !pending.matches("[參参][賽赛]前") ||
                 !toggle.matches("[縮缩]短版:(ON|OFF)") || !result.matches("[觀观]看[結结]果") ||
                 !"返回".equals(ocr.readEvent(image, 46,1158,142,1197))) return null;
-        // A completed race establishes that the entry has already started. No toggle here.
-        String id = fourth + outcome + fifth + pending + toggle.charAt(0) + result;
+        int number=lower.charAt(1)-'0';
+        if (daily && number==2 && outcome.matches("[參参][賽赛]前")) number=1;
+        else if (!outcome.matches("WIN|LOSE")) return null;
+        if (!daily && number!=5) return null;
+        String id = number+"|"+upper+outcome+lower+pending+toggle.charAt(0)+result;
         return new Frame(stamp, id, true, true, true,
                 toggle.endsWith("ON") ? ShortMode.ON : ShortMode.OFF, true, false, false);
     }

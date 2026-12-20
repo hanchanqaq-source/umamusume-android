@@ -35,6 +35,35 @@ final class GameViewport {
         this.top = top;
     }
 
+    // The service checks the window and exact resolution separately. A dark outer
+    // row or an animated banner should not prevent looking for a specific control.
+    static boolean content(int w,int h,GameViewport.Source source) {
+        if (w!=720 || h!=1280 || source==null) return false;
+        int[] row=new int[w];
+        int visible=0, bands=0, dark=255, bright=0;
+        for (int y=40;y<1260;y+=30) {
+            source.getRow(y,row);
+            int hits=0;
+            for (int x=32;x<695;x+=28) {
+                if (y>=250 && y<=428 && x>=415) continue; // own stop control
+                int c=row[x];
+                if ((c>>>24)!=255) return false;
+                int value=(2*((c>>>16)&255)+5*((c>>>8)&255)+(c&255))/8;
+                if (value>40) hits++;
+                dark=Math.min(dark,value);
+                bright=Math.max(bright,value);
+            }
+            if (hits>=5) bands|=1<<(y/320);
+            visible+=hits;
+        }
+        return visible>=120 && Integer.bitCount(bands)>=2 && bright-dark>=32;
+    }
+
+    // Only for daily readers using independent page, title and control checks.
+    static GameViewport daily(int width,int height,Source source) {
+        return content(width,height,source) ? new GameViewport(width,height,0) : null;
+    }
+
     private static boolean validSize(int width, int height) {
         // The scaled 9:16 height is even, so any extra rows must also be even.
         return width >= WIDTH && width % 9 == 0 && height >= width / 9L * 16

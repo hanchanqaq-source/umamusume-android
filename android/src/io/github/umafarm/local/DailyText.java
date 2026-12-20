@@ -21,7 +21,7 @@ final class DailyText {
             if (tasks) {
                 if (line.length()<4 || line.length()>100 || sensitive(line) && !special) continue;
                 String key=MissionBook.key(line);
-                if (MissionBook.type(line)==9 && !key.matches(".*(活動任務|限定任務|PPC).*")) continue;
+                if (MissionBook.type(line)==9 && !key.matches(".*(活動任務|限定任務|紀念任務|纪念任務|PPC).*")) continue;
                 boolean cropped=false;
                 for (String other:lines) {
                     String full=MissionBook.key(other);

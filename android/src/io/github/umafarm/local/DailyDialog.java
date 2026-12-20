@@ -35,7 +35,7 @@ final class DailyDialog {
         return new DailyChecklist(p.getInt("jobs",mask),p.getInt("arenaGoal",5),
                 p.getInt("jobsDone",0),p.getInt("arenaRounds",0),p.getLong("jobsDay",-1),
                 System.currentTimeMillis(),p.getBoolean("arenaLimited",false),false,
-                0,p.getInt("arenaLimitRP",Math.min(999,p.getInt("arenaBudget",0)*(p.getBoolean("arenaLargeJelly",false) ? 5 : 1))));
+                p.getInt("arenaRefills",0),p.getInt("arenaLimitRP",Math.min(999,p.getInt("arenaBudget",0)*(p.getBoolean("arenaLargeJelly",false) ? 5 : 1))));
     }
 
     DailyChecklist read() { return read(p); }
@@ -58,7 +58,9 @@ final class DailyDialog {
         host.render();
     }
 
-    private android.widget.Button start;
+    private android.widget.Button start, inspect;
+    private CheckBox share;
+    private android.widget.Button legendCheck;
     private int needsChoice(DailyChecklist d) {
         if (d.pending(CLUB) && ClubRequestDialog.selected(host).isEmpty()) return CLUB;
         if (d.pending(LEGEND) && LegendTargetDialog.selected(host).isEmpty()) return LEGEND;
@@ -72,7 +74,7 @@ final class DailyDialog {
         return needsChoice(d)>=0 || DailyRoutine.runnable(host,p,d);
     }
 
-    void startDaily() {
+    void startDaily(boolean beforeTrain) {
         if (!host.canEditScenario()) return;
         DailyChecklist d=read();
         if (d.next()<0) {host.message(d.mask==0 ? "先勾选想做的日常" : "今天没有未完成的项目");return;}
@@ -85,7 +87,8 @@ final class DailyDialog {
             else host.message("本日请求或参赛已尝试，不重复提交。请核对后点「记完成」。");
             return;
         }
-        host.start("daily_flow");
+        LegendTargetDialog.syncGrade(host);
+        host.startDailyCapture(beforeTrain ? DailyFrames.BEFORE_TRAIN : DailyFrames.FLOW);
     }
 
     void build(LinearLayout page) {
@@ -94,14 +97,32 @@ final class DailyDialog {
         summary=host.label(copy,"",21,WHITE,true,5);
         summary.setAccessibilityHeading(true);
         following=host.label(top,"",14,0xffe2fff3,false,6);
-        start=host.button("启动日常",INK,MINT,v->startDaily());
+        start=host.button("启动日常",INK,MINT,v->startDaily(false));
         LinearLayout run=host.row(top,10);
         LinearLayout.LayoutParams main=host.weighted(0);
-        main.weight=1.7f;
+        main.weight=1.35f;
         run.addView(start,main);
-        run.addView(host.button("怎么运行",WHITE,0xff317769,v->guide()),host.weighted(8));
-        report=host.label(top,"",13,0xffffe4a6,false,6);
-        String[] actions={"选道具","选角色","活动模式","选商品","任务模板","地点与材料","领取范围","选比赛"};
+        inspect=host.button("只识别",INK,WHITE,v->{
+            if (!host.canEditScenario()) return;
+            if (p.getBoolean("dailyProjection",true)) host.requestProjection(DailyFrames.OBSERVE);
+            else host.start("daily_probe");
+        });
+        inspect.setPadding(host.dp(4),host.dp(6),host.dp(4),host.dp(6));
+        run.addView(inspect,host.weighted(6));
+        android.widget.Button help=host.button("怎么运行",WHITE,0xff317769,v->guide());
+        help.setPadding(host.dp(4),host.dp(6),host.dp(4),host.dp(6));
+        run.addView(help,host.weighted(6));
+        share=check(top,"系统共享取图 · 推荐",p.getBoolean("dailyProjection",true));
+        share.setMinHeight(host.dp(38));
+        share.setTextColor(WHITE);
+        share.setTextSize(14);
+        share.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
+        share.setOnClickListener(v->{
+            if (host.canEditScenario()) p.edit().putBoolean("dailyProjection",share.isChecked()).apply();
+            host.render();
+        });
+        report=host.label(top,"",13,0xffffe4a6,false,3);
+        String[] actions={"选道具","选角色","竞技场设置","选商品","任务模板","地点与材料","领取范围","选比赛"};
         for (int i : ORDER) {
             LinearLayout tile=host.card(page,WHITE);
             tile.setPadding(host.dp(13),host.dp(9),host.dp(13),host.dp(9));
@@ -137,12 +158,17 @@ final class DailyDialog {
             status[i].setTextSize(14);
             status[i].setTextColor(MUTED);
             detail.addView(status[i],host.weighted(8));
-            records[i]=host.button("",GREEN,0x00000000,v->{if (id==ARENA) ArenaTeams.show(host);else receipt(id);});
+            records[i]=host.button("",GREEN,0x00000000,v->{if (id!=ARENA) receipt(id);});
             records[i].setMinWidth(0);
             records[i].setPadding(host.dp(5),host.dp(4),host.dp(5),host.dp(4));
             records[i].setMinHeight(host.dp(42));
             records[i].setTextSize(13);
-            detail.addView(records[i]);
+            if (i!=ARENA) detail.addView(records[i]);
+            if (i==LEGEND) {
+                legendCheck=host.button("",GREEN,PALE,v->{if(host.canEditScenario()) LegendTargetDialog.show(host);});
+                legendCheck.setTextSize(14);
+                tile.addView(legendCheck,host.full(6));
+            }
         }
     }
 
@@ -150,11 +176,11 @@ final class DailyDialog {
         DailyChecklist d=read();
         ScrollView scroll=new ScrollView(host);
         LinearLayout list=form(scroll);
-        host.label(list,"启动前开启无障碍。启动会切到游戏，需自己打开对应页面。助手最多等待 90 秒，连续两次看清才会操作。点悬浮条可停止。",14,INK,false,4);
+        host.label(list,"「只识别」只看当前页，不点击、不翻页、不消费。启动前开启无障碍。推荐勾选系统共享，每次启动按系统提示授权。切回游戏后打开目标页，背景可以动。连续两次核对页面和按钮后才操作。90 秒没有进展会停。点悬浮条随时停止。",14,INK,false,4);
         String[] help={
             "打开「要求道具」，让选中的鞋或锦旗完整可见。核对列表和确认框后尝试发送一次。",
-            "打开对应版本的碎片详情。只读持有数，显示升星还差多少。挑战需自己打。",
-            "自己报名并进入第 5 场。助手只尝试点「觀看結果」。活动模式记录上限，补 RP 由你决定。",
+            "打开每日传奇目标对手。第一次核对头像、奖励和参赛按钮后，再次启动可尝试用现有券参赛。持有数请打开该版本碎片详情核对。已够或满星跳过参赛。",
+            "从主页进入队伍竞技场，沿用原队，选第三位对手。默认不带道具，每轮核对消耗 1 RP。自动开缩短版，查看五场总表，回到竞技场才计一轮。",
             "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会自动全选和兑换，含屏外商品，可能用完普通金币。",
             "打开任务模板，可从活动或限定页翻页识别，也可手动加入多条任务。领奖在「任务与邮箱」设置。",
             "按三组颜色选地点和材料，点完成保存。需在游戏里手动派遣。",
@@ -162,7 +188,7 @@ final class DailyDialog {
             "在游戏里选好比赛和张数。赛事、持有券、消耗和略过按钮都符合才尝试一次。不会买券。"};
         for (int i:ORDER) {
             host.label(list,NAMES[i]+" · "+(!d.selected(i) ? "已关闭" : d.complete(i) ? "今日已完成" :
-                    i==EVENT || i==TOUR ? "手动" : i==LEGEND ? "只读" : i==SHOP && SaleDialog.policy(p)==0 ? "未授权" : "已开启"),
+                    i==EVENT || i==TOUR ? "手动" : i==LEGEND && LegendTargetDialog.approved(host)==null ? "首次核对" : i==SHOP && SaleDialog.policy(p)==0 ? "未授权" : "已开启"),
                     15,d.selected(i) ? GREEN : MUTED,true,13);
             host.label(list,help[i],14,MUTED,false,3);
         }
@@ -199,7 +225,8 @@ final class DailyDialog {
         switch(i) {
             case CLUB:return ClubRequestDialog.summary(host);
             case LEGEND:return legend(host);
-            case ARENA:return d.arenaStatus();
+            case ARENA:return d.arenaStatus()+(d.rounds>0 && !d.limited ? " · 已打 "+d.rounds+" 轮" : "")+
+                    "\n缩短版 · "+(p.getBoolean("arenaItemsEnabled",false) ? itemNames(p.getInt("arenaItems",1)) : "不使用道具");
             case RACE:
                 int n=p.getInt("dailyTickets",0);
                 return (p.getBoolean("dailySupport",false) ? "支援 Pt · 木星盃" : "金币 · 月光賞")+
@@ -212,6 +239,9 @@ final class DailyDialog {
     }
 
     void render(DailyChecklist d,boolean idle) {
+        share.setEnabled(idle);
+        inspect.setEnabled(idle);
+        share.setChecked(p.getBoolean("dailyProjection",true));
         update(summary,d.greeting());
         update(following,d.following());
         start.setEnabled(idle && d.next()>=0);
@@ -222,9 +252,11 @@ final class DailyDialog {
         if (missing<0 && !DailyRoutine.runnable(host,p,d) && d.next()>=0) {
             update(start,d.pending(TOUR) ? "查看巡演安排" : d.pending(EVENT) ? "查看活动目标" : "核对今日记录");
         } else update(start,idle ? "启动日常" : "任务进行中");
-        update(report,missing>=0 ? prompts[missing]+"，点启动可补选。" :
-                d.pending(SHOP) && SaleDialog.policy(p)==SaleItems.ALL ? "已启用金币全买 · 含屏外商品，可能花完余额。" :
-                message.isEmpty() ? "请打开对应游戏页，巡演和活动按计划手动做。" : "上次 · "+message);
+        String tip=missing>=0 ? prompts[missing]+"，点启动可补选。" :
+                share.isChecked() ? "启动时授权共享，再打开对应游戏页。" : "用无障碍截图。黑屏时请改用系统共享。";
+        if (d.pending(SHOP) && SaleDialog.policy(p)==SaleItems.ALL) tip+="\n金币全买含屏外商品，可能花完余额。";
+        if (!message.isEmpty()) tip+="\n上次 · "+message;
+        update(report,tip);
         for (int i : ORDER) {
             boolean on=d.selected(i);
             config[i].setEnabled(idle);
@@ -234,6 +266,7 @@ final class DailyDialog {
             enabled[i].setTextColor(on ? INK : MUTED);
             config[i].setTextColor(on ? GREEN : MUTED);
             ((android.view.View)status[i].getParent()).setVisibility(on ? 0 : 8);
+            if (i==LEGEND) legendCheck.setVisibility(on && !LegendTargetDialog.selected(host).isEmpty() ? 0 : 8);
             if (!on) continue;
             int icon=artwork[i];
             if (i==CLUB) {
@@ -242,16 +275,19 @@ final class DailyDialog {
             } else if (i==RACE) icon=p.getBoolean("dailySupport",false) ? 110 : 59;
             icons[i].setVisibility(i==CLUB && ClubRequestDialog.selected(host).isEmpty() ? 8 : 0);
             if (i==LEGEND) {
+                legendCheck.setEnabled(idle);
+                update(legendCheck,LegendTargetDialog.needsReview(host) ? "核对刚才的角色和报酬" :
+                        LegendTargetDialog.approved(host)!=null ? "已记住版本 · 管理自动参赛" : "首次核对 · 怎么记住角色");
                 host.runners.dailyPortrait(LegendTargetDialog.selected(host),icons[i]);
                 icons[i].setEnabled(idle);
             } else if (loaded[i]!=icon) {
                 loaded[i]=icon;
                 icons[i].setImageDrawable(ItemIcons.get(host,icon,33));
             }
-            boolean sent=(i==CLUB && p.getLong("requestedDay",-1)==d.day) || (i==RACE && p.getLong("ticketsDay",-1)==d.day);
+            boolean sent=i==LEGEND && p.getLong("legendAttemptDay",-1)==d.day || (i==CLUB && p.getLong("requestedDay",-1)==d.day) || (i==RACE && p.getLong("ticketsDay",-1)==d.day);
             String prefix=d.complete(i) ? "今日已完成 · " : sent ? "已尝试，请核对 · " : "";
             update(status[i],prefix+description(i,d));
-            update(records[i],i==ARENA ? "五组配队" : d.complete(i) ? "撤销" : "记完成");
+            if (i!=ARENA) update(records[i],d.complete(i) ? "撤销" : "记完成");
             records[i].setEnabled(idle);
         }
     }
@@ -295,29 +331,94 @@ final class DailyDialog {
         return value;
     }
 
+    private static String itemNames(int mask) {
+        java.util.ArrayList<String> names=new java.util.ArrayList<>();
+        for(int i=0;i<ArenaRound.ITEMS.length;i++) if ((mask&1<<i)!=0) names.add(ArenaRound.ITEMS[i]);
+        return String.join("、",names);
+    }
+
+    static int[][] arenaIcons(android.content.Context c,int mask) {
+        int[][] images=new int[5][];
+        for(int i=0;i<5;i++) if ((mask&1<<i)!=0) {
+            try(java.io.InputStream in=c.getAssets().open("items/"+(116+i)+".png")) {
+                android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeStream(in);
+                if (b==null) continue;
+                android.graphics.Bitmap tile=android.graphics.Bitmap.createScaledBitmap(b,120,120,true);
+                images[i]=new int[14400];
+                tile.getPixels(images[i],0,120,0,0,120,120);
+                if (tile!=b) tile.recycle();
+                b.recycle();
+            } catch (java.io.IOException absent) { /* refuse to select an unknown item */ }
+        }
+        return images;
+    }
+
     private void arena() {
         DailyChecklist d=read();
         ScrollView scroll=new ScrollView(host);
         LinearLayout list=form(scroll);
+        host.label(list,"现有队伍  ·  自动开启缩短版",16,GREEN,true,5);
+        host.label(list,"选第三位对手，快进到五场总表。平时只打现有 RP，用完就停。",14,MUTED,false,5);
+        CheckBox use=check(list,"使用比赛道具",p.getBoolean("arenaItemsEnabled",false));
+        LinearLayout picker=new LinearLayout(host);
+        picker.setOrientation(1);
+        list.addView(picker,host.full(0));
+        picker.setVisibility(use.isChecked()?0:8);
+        use.setOnCheckedChangeListener((v,on)->picker.setVisibility(on?0:8));
+        host.label(picker,"每轮各用 1 个，最多选两种。天气、闸位各限一种。缺少选定道具时暂停参赛。",13,MUTED,false,3);
+        int[] mask={p.getInt("arenaItems",1)};
+        android.widget.Button[] choices=new android.widget.Button[5];
+        Runnable display=()->{
+            for(int i=0;i<5;i++) {
+                boolean on=(mask[0]&1<<i)!=0;
+                android.widget.Button b=choices[i];
+                b.setText(ArenaRound.ITEMS[i]+(on?"    ✓":""));
+                b.setSelected(on);
+                b.setTextColor(on ? WHITE : INK);
+                b.setBackground(host.shape(on ? GREEN : PALE,12));
+            }
+        };
+        for (int i=0;i<5;i++) {
+            int id=i;
+            choices[i]=host.button("",GREEN,PALE,v->{
+                int m=mask[0]^(1<<id);
+                if ((m&6)==6) m&=~(1<<(3-id));
+                if ((m&24)==24) m&=~(1<<(7-id));
+                if (!ArenaRound.validItems(m)) {host.message("只能带两件，请先取消一件");return;}
+                mask[0]=m;
+                display.run();
+            });
+            ItemIcons.decorate(host,choices[i],116+i,34);
+            picker.addView(choices[i],host.full(5));
+        }
+        display.run();
         CheckBox limited=check(list,"活动模式",d.limited);
-        host.label(list,"平时只用自然 RP，不补充。活动期间可设轮数和补充提醒。",14,MUTED,false,6);
+        host.label(list,"活动模式可限制轮数。只有另勾小果冻并设上限，才允许补 RP。",14,MUTED,false,4);
         LinearLayout extra=new LinearLayout(host);
         extra.setOrientation(1);
         list.addView(extra,host.full(8));
         LinearLayout limits=host.row(extra,0);
         EditText goal=number(limits,"最多打几轮",d.goal,0);
-        EditText budget=number(limits,"最多补多少 RP",d.budget,10);
-        host.label(extra,"填 0 就不补。补充需自己使用果冻。",14,MUTED,false,4);
+        EditText budget=number(limits,"每日最多补 RP",d.budget,10);
+        CheckBox jelly=check(extra,"允许使用胡蘿蔔果凍（小）",p.getBoolean("arenaUseSmall",false));
+        host.label(extra,"每个补 1 RP。今日已预留 "+d.refills+" 个。填 0 不补，不用宝石。只在核对到单个小果冻确认页时尝试。",14,MUTED,false,4);
         extra.setVisibility(d.limited ? 0 : 8);
         limited.setOnCheckedChangeListener((v,on)->extra.setVisibility(on ? 0 : 8));
-        host.label(list,"目前能快进已报名的第 5 场。需要手动报名，不后台刷分。",13,MUTED,false,10);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("竞技场").setView(scroll)
+        host.label(list,"想换队员？在「培育」查看适合的距离和技能。",13,MUTED,false,10);
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("竞技场设置").setView(scroll)
                 .setPositiveButton("保存",null).setNegativeButton("取消",null).show();
         dialog.getButton(-1).setOnClickListener(v->{
             int target=limited.isChecked() ? number(goal,1) : d.goal;
             int cap=limited.isChecked() ? number(budget,0) : d.budget;
             if (target<0 || cap<0 || !current(d)) return;
-            today(d).putBoolean("arenaLimited",limited.isChecked()).putBoolean("arenaEmpty",false)
+            if (use.isChecked() && (mask[0]==0 || !ArenaRound.validItems(mask[0]))) {host.message("请先选好比赛道具");return;}
+            if (use.isChecked()) {
+                int[][] refs=arenaIcons(host,mask[0]);
+                for(int i=0;i<5;i++) if ((mask[0]&1<<i)!=0 && refs[i]==null) {host.message("缺少该道具的核对图，请取消选择");return;}
+            }
+            today(d).putBoolean("arenaItemsEnabled",use.isChecked()).putInt("arenaItems",mask[0]==0 ? 1 : mask[0])
+                    .putBoolean("arenaUseSmall",limited.isChecked() && jelly.isChecked() && cap>0)
+                    .putBoolean("arenaLimited",limited.isChecked()).putBoolean("arenaEmpty",false)
                     .putInt("arenaGoal",target).putInt("arenaLimitRP",cap).apply();
             dialog.dismiss();
             host.render();

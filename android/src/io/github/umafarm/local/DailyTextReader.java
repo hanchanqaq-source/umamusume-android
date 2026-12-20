@@ -7,6 +7,10 @@ import java.util.List;
 /** Find dark text on light panels. Never used to locate a gesture. */
 final class DailyTextReader {
     static String read(Bitmap image,Ocr ocr,boolean tasks,boolean special) throws Exception {
+        if (tasks) {
+            if (MissionCards.tab(image,ocr)==1) return MissionCards.read(image,ocr,true,special);
+            if (MissionCards.detail(image,ocr)) return MissionCards.read(image,ocr,false,special);
+        }
         return DailyText.find(lines(image,ocr),tasks,special);
     }
 

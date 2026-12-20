@@ -11,31 +11,38 @@ final class ArenaTeams {
         java.util.List<ArenaLineup.Pick> pool=new java.util.ArrayList<>();
         for (RunnerCatalog.Entry e : host.runners.owned())
             pool.add(new ArenaLineup.Pick(e.name,e.fullName,host.runners.traits(e.fullName),host.runners.grade(e.fullName)));
-        ArenaLineup.Pick[] lineup=ArenaLineup.arrange(pool);
+        new AlertDialog.Builder(host).setTitle("竞技场 · 想练哪个项目？")
+                .setItems(ArenaLineup.GROUPS,(d,g)->candidates(host,pool,g))
+                .setNegativeButton("返回",null).show();
+    }
+
+    private static void candidates(MainActivity host,java.util.List<ArenaLineup.Pick> pool,int g) {
         ScrollView scroll=new ScrollView(host);
         LinearLayout list=new LinearLayout(host);
         list.setOrientation(1);
         list.setPadding(host.dp(16),0,host.dp(16),host.dp(16));
         scroll.addView(list);
-        host.label(list,"从已持有的 "+pool.size()+" 个版本里分配。同角色只用一次，优先填满五组，再比场地、距离、跑法适性和星数。",14,INK,false,8);
-        host.label(list,"仅推荐练谁。沙地按一哩估算，适性低于 B 留空。成品分数、技能和实际对手尚未计入。点角色可起草培育计划。",14,MUTED,false,5);
-        for (int g=0;g<5;g++) {
+        host.label(list,"按已拥有版本的初始适性排序，场地、距离和跑法至少 B。点头像起草培育计划，保留游戏现有编组。",14,MUTED,false,8);
+        int distance=g==4 ? 1 : g;
+        host.label(list,(g==4 ? "沙地按一哩估算，先确认赛道。\n" : "")+
+                "距离技能 · "+SkillPlan.distance(1<<distance),15,GREEN,true,8);
+        pool.removeIf(row->row.score(g)==0);
+        pool.sort((a,b)->Integer.compare(b.score(g),a.score(g)));
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle(ArenaLineup.GROUPS[g]+" · 选马与技能")
+                .setView(scroll).setNegativeButton("返回",null).setNeutralButton("换项目",(d,w)->show(host)).create();
+        for (ArenaLineup.Pick row:pool) {
             LinearLayout card=ScenarioDialog.tile(host,list,0xffeaf4ee,false);
-            host.label(card,ArenaLineup.GROUPS[g],17,GREEN,true,0);
-            int fill=0;
-            final int group=g;
-            for (int index=0;index<3;index++) {
-                ArenaLineup.Pick row=lineup[g*3+index];
-                if (row==null) continue;
-                fill++;
-                Button choose=host.button("",INK,WHITE,v->ScenarioDialog.forArena(host,row,group));
-                host.runners.display(choose,row.name);
-                choose.setText(row.name+"\n"+row.grades(g));
-                choose.setTextSize(14);
-                card.addView(choose,host.full(6));
-            }
-            if (fill<3) host.label(card,"还缺 "+(3-fill)+" 匹适合的角色",14,MUTED,false,5);
+            Button choose=host.button("",INK,WHITE,v->{
+                if (host.canEditScenario()) {dialog.dismiss();ScenarioDialog.forArena(host,row,g);}
+            });
+            host.runners.display(choose,row.name);
+            choose.setText(row.name+"\n"+row.grades(g));
+            choose.setTextSize(14);
+            card.addView(choose,host.full(0));
+            host.label(card,SkillPlan.CORE[row.style()],14,GREEN,true,7);
+            host.label(card,SkillPlan.NOTES[row.style()],13,MUTED,false,3);
         }
-        new AlertDialog.Builder(host).setTitle("竞技场 · 五组培育建议").setView(scroll).setNegativeButton("返回",null).show();
+        if (pool.isEmpty()) host.label(list,"暂无合适候选。可先更新持有名单或换个项目。",14,MUTED,false,8);
+        dialog.show();
     }
 }

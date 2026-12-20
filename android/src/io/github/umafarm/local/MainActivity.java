@@ -361,17 +361,31 @@ public final class MainActivity extends Activity {
         LinearLayout reference=row(page,8);
         reference.addView(button("技能与事件资料",GREEN,PALE,v->ReferenceDialog.open(this)),weighted(0));
         reference.addView(button("数据库说明",GREEN,PALE,v->DataGuide.open(this)),weighted(8));
+        page.addView(button("竞技场选马 · 适合的距离与技能",GREEN,PALE,v->{
+            if (canEditScenario()) ArenaTeams.show(this);
+        }),full(8));
         label(page, "请先在游戏内编组并开局。助手核对画面后执行训练，遇到未知页面会停下。", 13, MUTED, false, 10);
     }
 
     private void launchSelected() {
         if (daily.isChecked() && jobsEditor.hasStart() && !dailyStarted()) {
-            jobsEditor.startDaily();
-            if (plan.getBoolean("running",false) && "daily_flow".equals(plan.getString("mode","")))
-                plan.edit().putLong("dailyStartBeforeTrain",jobsEditor.read().day).apply();
+            jobsEditor.startDaily(true);
             return;
         }
         confirmRun();
+    }
+
+    private void rememberDailyLaunch() {
+        if (plan.getBoolean("running",false) && "daily_flow".equals(plan.getString("mode","")))
+            plan.edit().putLong("dailyStartBeforeTrain",jobsEditor.read().day).apply();
+    }
+
+    void startDailyCapture(int request) {
+        String mode=DailyFrames.action(request);
+        if (mode.isEmpty() || !canEditScenario()) return;
+        if (plan.getBoolean("dailyProjection",true)) {requestProjection(request);return;}
+        start(mode);
+        if (request==DailyFrames.BEFORE_TRAIN) rememberDailyLaunch();
     }
 
     private boolean dailyStarted() {
@@ -686,13 +700,21 @@ public final class MainActivity extends Activity {
             runners.received(result == RESULT_OK ? intent : null);
             return;
         }
-        if (!DailyScanDialog.mode(request).isEmpty() || request==PROBE_DISPLAY || request==CLUB_DISPLAY || request==SHOP_DISPLAY || request==ROSTER_DISPLAY) {
+        String action=DailyFrames.action(request);
+        if (request==DailyFrames.OBSERVE || !action.isEmpty() || !DailyScanDialog.mode(request).isEmpty() || request==PROBE_DISPLAY || request==CLUB_DISPLAY || request==SHOP_DISPLAY || request==ROSTER_DISPLAY) {
             if (result != RESULT_OK || intent == null) { message("已取消共享，未读屏"); return; }
             if (!canEditScenario() || !FarmService.connected()) { message("请核对服务状态"); return; }
             try {
-                startForegroundService(new Intent(this,ProjectionProbe.class).putExtra("grant",intent));
-                start(!DailyScanDialog.mode(request).isEmpty() ? DailyScanDialog.mode(request) : request==CLUB_DISPLAY ? "club_stream" : request==SHOP_DISPLAY ? "shop_stream" :
-                        request==ROSTER_DISPLAY ? "roster_stream" : "stream");
+                String mode=request==DailyFrames.OBSERVE ? "daily_probe_stream" : !action.isEmpty() ? action : !DailyScanDialog.mode(request).isEmpty() ? DailyScanDialog.mode(request) :
+                        request==CLUB_DISPLAY ? "club_stream" : request==SHOP_DISPLAY ? "shop_stream" :
+                        request==ROSTER_DISPLAY ? "roster_stream" : "stream";
+                if (!action.isEmpty() && !plan.getBoolean("dailyProjection",true)) {
+                    message("取图方式已变，请重新启动");return;
+                }
+                startForegroundService(new Intent(this,ProjectionProbe.class).putExtra("grant",intent)
+                        .putExtra("mode",mode).putExtra("dailyRun",!action.isEmpty()));
+                start(mode,!action.isEmpty());
+                if (request==DailyFrames.BEFORE_TRAIN) rememberDailyLaunch();
             } catch (RuntimeException e) {
                 stopService(new Intent(this,ProjectionProbe.class));
                 message("系统共享启动失败，请改用普通截图");
@@ -922,7 +944,9 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
-    void start(String mode) {
+    void start(String mode) {start(mode,false);}
+
+    private void start(String mode,boolean sharedRun) {
         if (!jobsEditor.read().permits(mode)) { message("此项未开启或今天已暂停，请到日常页查看设置");return; }
         if (!FarmService.connected()) {message("请先在右上角开启服务");return;}
         if ("legend".equals(mode) && !LegendTargetDialog.ready(this)) { message("请先核对目标样本"); return; }
@@ -935,11 +959,13 @@ public final class MainActivity extends Activity {
             return;
         }
         savePlan();
-        if (!plan.getBoolean("running", false)) openGame(mode);
+        if (!plan.getBoolean("running", false)) openGame(mode,sharedRun);
     }
 
     // A null mode only returns to an existing plan and must preserve its action count.
-    private void openGame(String mode) {
+    private void openGame(String mode) {openGame(mode,false);}
+
+    private void openGame(String mode,boolean sharedRun) {
         try {
             PackageManager pm = getPackageManager();
             Intent intent = pm.getLaunchIntentForPackage(GAME);
@@ -957,7 +983,7 @@ public final class MainActivity extends Activity {
                 return;
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            if (mode != null && !FarmService.startPlan(mode)) {
+            if (mode != null && !FarmService.startPlan(mode,sharedRun)) {
                 message("无障碍服务尚未连接，请检查服务设置。");
                 return;
             }
@@ -1043,6 +1069,9 @@ public final class MainActivity extends Activity {
             update(state, jobs ? "日常完成后再培育" : "接手当前培育");
             update(hint, jobs ? "先执行已开启的日常。回到助手点「继续培育」，接手已开局的训练页。" :
                     "从已开局的训练页继续。请在游戏中自行处理比赛和技能。");
+        } else if (DailyFrames.observe(mode)) {
+            update(state,"日常 · 只识别");
+            update(hint,"只看页面与可用按钮，不点击、不滑动。");
         } else if ("mission_pages".equals(mode)) {
             update(state,"识别活动任务");
             update(hint,"只在任务页滑动，最多 4 次。回到活动页核对后选择要保存的任务。");

@@ -17,7 +17,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.view.WindowManager;
 
-/** Short, consent-based, read-only comparison. No audio, files or network. */
+/** One consent-based capture. Read-only checks and explicitly started daily runs have distinct limits. No audio, files or network. */
 public final class ProjectionProbe extends Service {
     private static ProjectionProbe active;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -28,6 +28,8 @@ public final class ProjectionProbe extends Service {
     private long previous = -1;
     private boolean closed;
     private int delivered;
+    private boolean dailyRun,drained;
+    private long requestedAt;
     private static final String CHANNEL = "read_only_probe";
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -37,16 +39,22 @@ public final class ProjectionProbe extends Service {
         if (active != null || closed) { release(); return START_NOT_STICKY; }
         active = this;
         try {
+            dailyRun=request!=null && request.getBooleanExtra("dailyRun",false);
+            String mode=request==null ? "" : request.getStringExtra("mode");
+            if (dailyRun && !DailyFrames.supported(mode)) {release();return START_NOT_STICKY;}
+            boolean paging="mission_pages".equals(mode);
+            String channel=dailyRun ? "daily_visible_capture" : CHANNEL;
             NotificationManager manager = getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL,
-                    "本机只读识别",NotificationManager.IMPORTANCE_LOW));
-            Notification note = new Notification.Builder(this,CHANNEL)
+            manager.createNotificationChannel(new NotificationChannel(channel,
+                    dailyRun ? "日常取图" : "本机只读识别",NotificationManager.IMPORTANCE_LOW));
+            Notification note = new Notification.Builder(this,channel)
                     .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .setContentTitle("育成助手 · 只读识别")
-                    .setContentText("仅在游戏前台读取，最多 8 帧，无录音、无存图。").setOngoing(true).build();
+                    .setContentTitle(dailyRun ? (paging ? "育成助手 · 活动翻页" : "育成助手 · 日常执行") : "育成助手 · 只读识别")
+                    .setContentText(dailyRun ? (paging ? "只在任务页滑动，点浮窗停止。" : "只处理已勾选的日常，点浮窗停止。") :
+                            "仅在游戏前台读取，最多 8 帧，无录音、无存图。").setOngoing(true).build();
             startForeground(604,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             Intent grant = request == null ? null : request.getParcelableExtra("grant");
-            if (grant == null || !FarmService.waitingForProjection()) { release(); return START_NOT_STICKY; }
+            if (grant == null || !FarmService.waitingForProjection(mode,dailyRun)) { release(); return START_NOT_STICKY; }
             projection = getSystemService(MediaProjectionManager.class)
                     .getMediaProjection(Activity.RESULT_OK,grant);
             projection.registerCallback(new MediaProjection.Callback() {
@@ -55,7 +63,7 @@ public final class ProjectionProbe extends Service {
                     if (images != null && (w != images.getWidth() || h != images.getHeight())) release();
                 }
             },main);
-            main.postDelayed(this::release,30000);
+            main.postDelayed(this::release,dailyRun && !paging ? 600000 : 30000);
         } catch (RuntimeException e) { release(); }
         return START_NOT_STICKY;
     }
@@ -78,8 +86,19 @@ public final class ProjectionProbe extends Service {
     /** Copy only the newest available buffer, never reuse a prior bitmap. */
     static Bitmap latest() {
         ProjectionProbe p = active;
-        if (p == null || p.closed || p.images == null || p.delivered>=FrameProbe.LIMIT)
+        if (p == null || p.closed || p.images == null || !p.dailyRun && p.delivered>=FrameProbe.LIMIT)
             throw new IllegalStateException();
+        // Discard queued buffers after OCR or a gesture. Only a newly produced
+        // frame may count toward the next pair. Never reuse the previous page.
+        long now=android.os.SystemClock.elapsedRealtime();
+        if (p.dailyRun && (!p.drained || now-p.requestedAt>800)) {
+            try (Image old=p.images.acquireLatestImage()) {
+                if (old!=null) p.previous=Math.max(p.previous,old.getTimestamp());
+            }
+            p.drained=true;
+            p.requestedAt=now;
+            return null;
+        }
         try (Image image = p.images.acquireLatestImage()) {
             if (image == null || image.getTimestamp() <= p.previous) return null;
             int w = image.getWidth(), h = image.getHeight();
@@ -89,12 +108,16 @@ public final class ProjectionProbe extends Service {
             Image.Plane plane = image.getPlanes()[0];
             if (!RgbaFrame.read(plane.getBuffer(),w,h,plane.getPixelStride(),plane.getRowStride(),p.pixels))
                 throw new IllegalStateException();
+            p.drained=false;
             p.previous = image.getTimestamp();
             p.delivered++;
             return Bitmap.createBitmap(p.pixels,w,h,Bitmap.Config.ARGB_8888);
         }
     }
 
+    static long captureStart(long fallback) {
+        return active!=null && active.dailyRun ? active.requestedAt : fallback;
+    }
     static long stamp() { return active == null ? -1 : active.previous; }
     static void closeProbe() { if (active != null) active.release(); }
     private void release() {

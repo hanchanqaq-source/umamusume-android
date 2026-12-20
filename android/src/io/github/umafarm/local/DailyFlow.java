@@ -10,7 +10,11 @@ import static io.github.umafarm.local.DailyChecklist.*;
 /** One bounded foreground session. A submitted gesture is not a receipt. */
 final class DailyFlow {
     static final int ITEM=1, SEND=2, CLAIM=3, SKIP=4, SHARDS=5, ARENA_RESULT=6,
-            SOLD=7, RECEIVED=8, SENT=9, RACED=10, EMPTY_RP=11, RESULT=12, NO_TICKETS=13, PICK=14;
+            SOLD=7, RECEIVED=8, SENT=9, RACED=10, EMPTY_RP=11, RESULT=12, NO_TICKETS=13, PICK=14,
+            HOME=15, LEGEND_OPEN=16, LEGEND_SAMPLE=17, LEGEND_ENTER=18, LEGEND_VIEW=19, LEGEND_DONE=20,
+            ARENA_JOIN=21, ARENA_REFILL=22, ARENA_NEXT=23,
+            TRIALS=24, MATCH=25, OPPONENT=26, LINEUP=27, SUPPLY=28, SHORT=29, ALL_RESULTS=30,
+            FAST_FORWARD=31, SCOREBOARD=32, BONUS=33, PRESENT=34, RETURN_TEAM=35, LATER=36;
     static final class Step {
         final int type,job,x,y,value;
         final String key;
@@ -26,16 +30,26 @@ final class DailyFlow {
     private Step prior;
     private long when;
     int attempted, claimed, emptyPages, picked;
-    boolean choosingItem;
+    boolean choosingItem,legendEntered,legendViewed;
+    final ArenaRound arena=new ArenaRound();
+    int routes;
+    String legendCourse="";
     private String chosen="";
     boolean eligible(Step s, DailyChecklist d, int rewardMask) {
         if (s==null || !d.pending(s.job)) return false;
         if (choosingItem) return s.type==SEND && s.job==CLUB && !chosen.isEmpty() && chosen.equals(s.key);
         if (s.type==SEND) return false;
+        if (s.type==HOME) return (routes & 1<<s.job)==0 && (attempted & 1<<s.job)==0;
+        if (s.job==ARENA) return arena.accepts(s,d);
+        if (s.type==LEGEND_OPEN) return s.job==LEGEND && !legendEntered && legendCourse.isEmpty() && !s.key.isEmpty();
+        if (s.type==LEGEND_SAMPLE) return s.job==LEGEND && !legendEntered;
+        if (s.type==LEGEND_ENTER) return s.job==LEGEND && !legendEntered && !legendCourse.isEmpty() && legendCourse.equals(s.key);
+        if (s.type==LEGEND_VIEW) return s.job==LEGEND && legendEntered && !legendViewed;
+        if (s.type==LEGEND_DONE) return s.job==LEGEND && legendEntered;
         if (s.type==PICK) return s.job==SHOP && s.value>0 && Integer.bitCount(s.value)==1 && (picked & s.value)==0;
         if (s.type==RECEIVED) return (rewardMask & ~emptyPages & s.value)!=0;
         if (s.type==CLAIM) return (rewardMask & ~claimed & s.value)!=0;
-        if (s.type==SENT || s.type==RACED || s.type==RESULT) return (attempted & (1<<s.job))!=0;
+        if (s.type==SENT || s.type==RACED) return (attempted & (1<<s.job))!=0;
         return (attempted & (1<<s.job))==0;
     }
 
@@ -51,6 +65,11 @@ final class DailyFlow {
     }
 
     void submitted(Step s) {
+        if (s.type==HOME) {routes|=1<<s.job;return;}
+        if (s.job==ARENA) {arena.submit(s);return;}
+        if (s.type==LEGEND_OPEN) {legendCourse=s.key;return;}
+        if (s.type==LEGEND_ENTER) {legendEntered=true;attempted|=1<<LEGEND;return;}
+        if (s.type==LEGEND_VIEW) {legendViewed=true;return;}
         if (s.type==PICK) {picked|=s.value;return;}
         if (s.type==ITEM) {choosingItem=true;chosen=s.key;return;}
         if (s.type==SEND) {choosingItem=false;chosen="";}

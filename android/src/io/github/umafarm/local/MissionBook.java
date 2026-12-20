@@ -17,10 +17,27 @@ final class MissionBook {
                 .replace('丝','絲').replace('国','國').replace('计','計')
                 .replace('达','達').replace('签','簽').replace('读','讀').replace('剧','劇');
     }
+    static boolean progress(String fraction,int filled,int total) {
+        if(total<=0 || filled<0 || filled>total || !fraction.matches("[0-9]{1,9}/[1-9][0-9]{0,8}")) return false;
+        int at=fraction.indexOf('/');
+        int now=Integer.parseInt(fraction.substring(0,at)),goal=Integer.parseInt(fraction.substring(at+1));
+        return now<=goal && Math.abs((double)now/goal-(double)filled/total)<0.035;
+    }
+    static String caption(String upper,String lower,boolean overview) {
+        if (upper.isEmpty()) return "";
+        String label=(upper+lower).replace("隧伍競技場","隊伍競技場").replace("秋季G丨","秋季GI").replace("秋季G|","秋季GI");
+        if (label.contains("聲援任務") || label.startsWith("【朝日")) {
+            label=label.replaceAll("朝日[盂歪杯]?FS","朝日盃FS");
+        }
+        if (label.contains("知名訓員之路")) label=label.replace("知名訓員之路","知名訓練員之路");
+        if (overview && lower.isEmpty() && label.contains("聲援任務")) return "";
+        return label;
+    }
     static int type(String text) {
         String s=key(text);
         if (DailyText.sensitive(text)) return 8;
         if (s.matches(".*(活動|事件)(PT|點數|積分).*")) return 0;
+        if (s.matches(".*(聲援任務|声援任務|朝日盃FS|希望S|東京大賞典|有馬紀念).*")) return 3;
         if (s.matches(".*(競技場|競技塲|隊伍競技|RP比賽).*")) return 2;
         if (s.matches(".*(全國巡演|巡演|全國興行).*")) return 7;
         if (s.matches(".*(粉絲|FANS).*")) return 4;
@@ -51,6 +68,7 @@ final class MissionBook {
         private int tab=-1;
         private String prior="";
         private boolean ended;
+        void interrupted() {prior="";}
         int read(int page,String text,boolean special) {
             if (ended || (page!=1 && page!=3) || (tab>=0 && page!=tab)) return end();
             tab=page;

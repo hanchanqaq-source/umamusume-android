@@ -170,6 +170,18 @@ final class DailyCheck {
                         DailyFlow.ticketBatch(rows,true,0)<0,"拦截缺字与相似版本");
             } finally {wrong.recycle();}
             missions(reader,out);
+            Canvas edge=new Canvas(b);
+            Paint ink=new Paint();
+            ink.setColor(0xff000000);
+            edge.drawRect(0,0,720,15,ink);
+            edge.drawRect(0,1263,720,1280,ink);
+            boolean recognized=GameViewport.daily(720,1280,(y,row)->b.getPixels(row,0,720,0,y,720,1))!=null;
+            if (first!=null) edge.drawRect(125,640,516,830,ink);
+            result(out,recognized && first!=null && first.same(RewardReader.read(b,reader,"claim_daily")),"暗边和背景变化 · 保留相同按钮");
+            b.eraseColor(0xff000000);
+            ink.setColor(0xffd75442);
+            edge.drawRect(462,270,720,365,ink);
+            result(out,GameViewport.daily(720,1280,(y,row)->b.getPixels(row,0,720,0,y,720,1))==null,"拦截仅有停止浮窗的黑屏");
             b.eraseColor(0xff000000);
             result(out,!visible(b),"拦截黑屏");
         } finally {b.recycle();}

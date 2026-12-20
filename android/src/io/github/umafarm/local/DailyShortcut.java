@@ -41,6 +41,10 @@ final class DailyShortcut {
             this.captcha = captcha;
         }
 
+        int raceNumber() {
+            return pageId!=null && pageId.length()>2 && pageId.charAt(1)=='|' ? pageId.charAt(0)-'0' : 0;
+        }
+
         private boolean safe() {
             return foreground && stadiumVerified && !resourcePrompt && !captcha &&
                     pageId != null && !pageId.trim().isEmpty() && shortMode != null;

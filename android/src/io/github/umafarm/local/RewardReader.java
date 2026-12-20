@@ -73,6 +73,8 @@ final class RewardReader {
     }
 
     static int current(Bitmap image,Ocr ocr) throws Exception {
+        int current=MissionCards.tab(image,ocr);
+        if (current>=0) return current;
         String title=RewardPolicy.canonical(read(ocr,image,360,64,113,23));
         if (title.matches("禮物盒|禮物箱|禮物|信箱")) return 2;
         if (!title.equals("任務")) return -1;
@@ -90,6 +92,8 @@ final class RewardReader {
 
     static RewardPolicy.Frame read(Bitmap image,Ocr ocr,String mode,StringBuilder samples) throws Exception {
         if (image.getWidth()!=720 || image.getHeight()!=1280) return null;
+        RewardPolicy.Frame tw=MissionCards.claim(image,ocr,RewardPolicy.index(mode));
+        if (tw!=null) return tw;
         String title=read(ocr,image,360,64,113,23);
         if (title.isEmpty()) return null;
         String tab="";

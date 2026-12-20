@@ -64,9 +64,9 @@ final class DailyChecklist {
     }
 
     String arenaStatus() {
-        String progress=limited ? "活动 · "+rounds+" / "+goal+" 轮" : "自然 RP · 第 5 场快进";
+        String progress=limited ? "活动 · "+rounds+" / "+goal+" 轮" : "现有队伍 · 自然 RP";
         return progress+(capped() ? " · 已达上限" : empty ? " · 等待恢复" :
-            limited ? " · "+(budget==0 ? "不补 RP" : "最多补 "+budget+" RP") : "");
+            limited ? " · "+(budget==0 ? "不补 RP" : "补充上限 "+budget+" RP") : "");
     }
 
     String summary() {

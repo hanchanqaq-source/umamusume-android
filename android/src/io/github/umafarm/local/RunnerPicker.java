@@ -214,7 +214,7 @@ final class RunnerPicker {
             LinearLayout box = new LinearLayout(host);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(host.dp(12), host.dp(2), host.dp(12), 0);
-            if (legend) host.label(box,"繁中服 · 截至 2026 年 7 月 23 日。点头像选目标。读到持有数后显示升星差额。",14,MUTED,false,4);
+            if (legend) host.label(box,"繁中服 · 截至 2026 年 7 月 23 日。按版本记住碎片，已够或满星的排在后面。",14,MUTED,false,4);
             else if (!manage) {
                 LinearLayout bar = new LinearLayout(host);
                 box.addView(bar,host.full(4));
@@ -421,6 +421,7 @@ final class RunnerPicker {
             RunnerCatalog.ListMode mode = legend ? RunnerCatalog.ListMode.LEGEND :
                     ownedOnly ? RunnerCatalog.ListMode.OWNED : RunnerCatalog.ListMode.ALL;
             visible.addAll(catalog.browse(search, mode, RunnerPicker.this::stars));
+            if (legend) visible.sort(java.util.Comparator.comparing(e->ShardDialog.met(host,e.fullName)));
             dialog.setTitle((manage ? "图鉴补录 · " : legend ? "传奇碎片 · " :
                     ownedOnly ? "已拥有 · " : "全部角色 · ") + visible.size());
             empty.setText(ownedOnly ? "没有符合条件的持有记录" : "没有匹配的版本");
@@ -479,7 +480,7 @@ final class RunnerPicker {
                 version.setText(entry.costume);
                 String status = legend ? ShardDialog.summary(host,entry.fullName) : rating(entry);
                 grade.setText(status);
-                grade.setTextColor(legend ? GREEN : stars(entry) > 0 ? 0xffac5c00 : stars(entry) == 0 ? 0xffa44231 : MUTED);
+                grade.setTextColor(legend ? (ShardDialog.met(host,entry.fullName) ? MUTED : GREEN) : stars(entry) > 0 ? 0xffac5c00 : stars(entry) == 0 ? 0xffa44231 : MUTED);
                 setContentDescription(entry.fullName + "，" + status + (selected ? "，当前选择" : ""));
             }
         }
