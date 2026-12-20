@@ -1,0 +1,57 @@
+{
+  "plans": [
+    {"name":"仅日常一次","input":{"daily":true,"career":false,"runs":5},"expected":["daily"]},
+    {"name":"仅育成一次","input":{"daily":false,"career":true,"runs":1},"expected":["career"]},
+    {"name":"仅育成五次","input":{"daily":false,"career":true,"runs":5},"expected":["career","career","career","career","career"]},
+    {"name":"先日常后育成一次","input":{"daily":true,"career":true,"runs":1},"expected":["daily","career"]},
+    {"name":"先日常后育成五次","input":{"daily":true,"career":true,"runs":5},"expected":["daily","career","career","career","career","career"]},
+    {"name":"其他正整数","input":{"daily":true,"career":true,"runs":2},"expected":["daily","career","career"]},
+    {"name":"全关","input":{"daily":false,"career":false,"runs":1},"expected":"REJECT"},
+    {"name":"开关非布尔","input":{"daily":1,"career":true,"runs":1},"expected":"REJECT"},
+    {"name":"零次","input":{"daily":true,"career":true,"runs":0},"expected":"REJECT"},
+    {"name":"负次数","input":{"daily":false,"career":true,"runs":-1},"expected":"REJECT"},
+    {"name":"小数","input":{"daily":false,"career":true,"runs":1.5},"expected":"REJECT"},
+    {"name":"数字字符串","input":{"daily":false,"career":true,"runs":"5"},"expected":"REJECT"},
+    {"name":"布尔冒充整数","input":{"daily":false,"career":true,"runs":true},"expected":"REJECT"}
+  ],
+  "catalog": [
+    {"title":"霧港的紙燈","options":["繪製星圖","拾取光砂","收起紙燈"],"target":"拾取光砂","effect":"光砂加一"},
+    {"title":"山谷的紙燈","options":["繪製星圖","拾取光砂","收起紙燈"],"target":"拾取光砂","effect":"光砂加二"},
+    {"title":"雙聲亭","options":["搖鈴","敲鼓"],"target":"搖鈴","effect":"回音加一"},
+    {"title":"雙聲亭","options":["搖鈴","敲鼓"],"target":"敲鼓","effect":"回音加二"},
+    {"title":"鏡岸","options":["放舟","放舟"],"target":"放舟","effect":"水紋加一"}
+  ],
+  "frames": {
+    "normal":{"foreground":true,"title":"霧港的紙燈","rows":[["拾取光砂",10],["繪製星圖",20],["收起紙燈",30]]},
+    "reversed":{"foreground":true,"title":"霧港的紙燈","rows":[["收起紙燈",10],["繪製星圖",20],["拾取光砂",30]]},
+    "swapOthers":{"foreground":true,"title":"霧港的紙燈","rows":[["拾取光砂",10],["收起紙燈",20],["繪製星圖",30]]},
+    "shifted":{"foreground":true,"title":"霧港的紙燈","rows":[["拾取光砂",12],["繪製星圖",20],["收起紙燈",30]]},
+    "otherKnown":{"foreground":true,"title":"山谷的紙燈","rows":[["拾取光砂",10],["繪製星圖",20],["收起紙燈",30]]},
+    "unknown":{"foreground":true,"title":"無名岸","rows":[["拾取光砂",10],["繪製星圖",20],["收起紙燈",30]]},
+    "partial":{"foreground":true,"title":"霧港的紙燈","rows":[["拾取光",10],["繪製星圖",20],["收起紙燈",30]]},
+    "missing":{"foreground":true,"title":"霧港的紙燈","rows":[["拾取光砂",10],["繪製星圖",20]]},
+    "extra":{"foreground":true,"title":"霧港的紙燈","rows":[["拾取光砂",10],["繪製星圖",20],["收起紙燈",30],["離港",40]]},
+    "ambiguous":{"foreground":true,"title":"雙聲亭","rows":[["搖鈴",10],["敲鼓",20]]},
+    "duplicate":{"foreground":true,"title":"鏡岸","rows":[["放舟",10],["放舟",20]]},
+    "background":{"foreground":false,"title":"霧港的紙燈","rows":[["拾取光砂",10],["繪製星圖",20],["收起紙燈",30]]},
+    "unverified":{"foreground":null,"title":"霧港的紙燈","rows":[["拾取光砂",10],["繪製星圖",20],["收起紙燈",30]]}
+  },
+  "events": [
+    {"name":"稳定正序","pair":["normal","normal"],"expected":{"status":"WOULD_SELECT","row":1,"text":"拾取光砂"}},
+    {"name":"稳定反序随文字移动","pair":["reversed","reversed"],"expected":{"status":"WOULD_SELECT","row":3,"text":"拾取光砂"}},
+    {"name":"跨帧反序","pair":["normal","reversed"],"expected":"HOLD"},
+    {"name":"仅其他行换位","pair":["normal","swapOthers"],"expected":"HOLD"},
+    {"name":"目标行原地偏移","pair":["normal","shifted"],"expected":"HOLD"},
+    {"name":"两已知事件切换","pair":["normal","otherKnown"],"expected":"HOLD"},
+    {"name":"未知事件","pair":["unknown","unknown"],"expected":"HOLD"},
+    {"name":"选项漏字","pair":["partial","partial"],"expected":"HOLD"},
+    {"name":"缺少非目标行","pair":["missing","missing"],"expected":"HOLD"},
+    {"name":"多出选项","pair":["extra","extra"],"expected":"HOLD"},
+    {"name":"同名多匹配","pair":["ambiguous","ambiguous"],"expected":"HOLD"},
+    {"name":"目标文字重复","pair":["duplicate","duplicate"],"expected":"HOLD"},
+    {"name":"切出前台","pair":["normal","background"],"expected":"HOLD"},
+    {"name":"刚切回前台","pair":["background","normal"],"expected":"HOLD"},
+    {"name":"前台无法核对","pair":["unverified","unverified"],"expected":"HOLD"},
+    {"name":"仅一帧","pair":["normal"],"expected":"HOLD"}
+  ]
+}

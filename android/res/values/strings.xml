@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">育成助手</string>
+    <string name="service_info">在你启动计划后，核对繁中服游戏前台并在本机识别屏幕。只读模式不会点击。执行模式可按计划点按游戏，可能影响游戏进度。可点悬浮条停止，或在此关闭服务。</string>
+</resources>

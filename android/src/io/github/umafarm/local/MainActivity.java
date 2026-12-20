@@ -1,0 +1,406 @@
+package io.github.umafarm.local;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
+import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
+public final class MainActivity extends Activity {
+    private static final String GAME = "com.komoe.umamusumeofficial";
+    private static final String[] FOCUS = {"speed", "stamina", "power", "guts", "wisdom"};
+    private static final String[] LABELS = {"速度", "耐力", "力量", "毅力", "智力"};
+    private static final int INK = 0xff15352f, MUTED = 0xff516761, GREEN = 0xff00765e;
+    private static final int WHITE = 0xffffffff, MINT = 0xffa6f2d3, PALE = 0xffe4f2eb;
+
+    private SharedPreferences plan;
+    private TextView state, hint, saved, count, status, log;
+    private Button settings, connect;
+    private LinearLayout readyActions, runningActions;
+    private RadioGroup focus;
+    private SeekBar limit, stamina, risk;
+
+    @SuppressWarnings("deprecation") // Android 15 already lays out a target-35 window edge to edge.
+    @Override protected void onCreate(Bundle bundle) {
+        super.onCreate(bundle);
+        plan = getSharedPreferences("plan", MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT < 35) getWindow().setDecorFitsSystemWindows(false);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(14), dp(16), dp(26));
+        scroll.addView(page, MATCH_PARENT, WRAP_CONTENT);
+        buildControls(page);
+        buildPlan(page);
+        buildLog(page);
+        setContentView(scroll);
+    }
+
+    private void buildControls(LinearLayout page) {
+        LinearLayout header = row(page, 0);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(getApplicationInfo().icon);
+        header.addView(mark, dp(42), dp(42));
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(10), 0, 0, 0);
+        header.addView(brand, weighted(0));
+        label(brand, "育成助手", 20, INK, true, 0);
+        label(brand, "繁中服 · 本机识别", 12, MUTED, false, 0);
+        settings = button("服务设置", GREEN, PALE, v -> openSettings());
+        header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
+
+        LinearLayout hero = card(page, 0xff123f39);
+        GradientDrawable surface = (GradientDrawable) hero.getBackground();
+        surface.setColors(new int[]{0xff123b36, 0xff145b50});
+        surface.setOrientation(GradientDrawable.Orientation.TL_BR);
+        state = label(hero, "", 22, WHITE, true, 0);
+        state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hint = label(hero, "", 14, 0xffd4eae4, false, 5);
+        connect = button("打开无障碍设置", INK, MINT, v -> openSettings());
+        hero.addView(connect, full(16));
+
+        readyActions = row(hero, 16);
+        readyActions.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout regular = row(readyActions, 0);
+        regular.addView(button("只读识别", INK, MINT,
+                v -> start("observe")), weighted(0));
+        regular.addView(button("开始执行", WHITE, 0xff317468,
+                v -> confirmRun()), weighted(10));
+        readyActions.addView(button("游戏自主培育 · 单局", 0xff5e3905, 0xffffdfa2,
+                v -> confirmNative()), full(10));
+        runningActions = row(hero, 16);
+        runningActions.addView(button("返回游戏", INK, MINT,
+                v -> openGame(null)), weighted(0));
+        runningActions.addView(button("停止计划", 0xff7c2420, 0xffffe3dd,
+                v -> {
+                    FarmService.stopPlan();
+                    render();
+                }), weighted(10));
+
+        label(page, "逐回合执行仅支持已有培育的部分操作。自主培育单局消耗 15 点自然 TP。未知页面会暂停，不处理登录、付费或连续开局。自动点按有账号风险。",
+                13, MUTED, false, 12);
+    }
+
+    private void buildPlan(LinearLayout page) {
+        LinearLayout panel = card(page, WHITE);
+        saved = section(panel, "逐回合参数");
+        label(panel, "优先训练", 14, MUTED, false, 14);
+        focus = new RadioGroup(this);
+        focus.setOrientation(RadioGroup.HORIZONTAL);
+        focus.setBackground(shape(0xfff0f4f2, 13));
+        focus.setPadding(dp(3), dp(3), dp(3), dp(3));
+        panel.addView(focus, full(6));
+        String selected = plan.getString("focus", "speed");
+        int checked = android.R.attr.state_checked;
+        ColorStateList colors = new ColorStateList(new int[][]{{checked}, {}}, new int[]{WHITE, INK});
+        for (int i = 0; i < FOCUS.length; i++) {
+            RadioButton option = new RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setButtonDrawable(null);
+            option.setGravity(Gravity.CENTER);
+            option.setText(LABELS[i]);
+            option.setTextSize(14);
+            option.setTextColor(colors);
+            option.setMinHeight(dp(48));
+            option.setPadding(0, 0, 0, 0);
+            StateListDrawable tile = new StateListDrawable();
+            tile.addState(new int[]{checked}, shape(GREEN, 10));
+            tile.addState(new int[]{}, shape(0, 10));
+            option.setBackground(tile);
+            focus.addView(option, new RadioGroup.LayoutParams(0, WRAP_CONTENT, 1));
+            if (i == 0 || FOCUS[i].equals(selected)) focus.check(option.getId());
+        }
+        limit = slider(panel, "自动动作上限", "limit", 1, 200, 10, " 次");
+        stamina = slider(panel, "休息体力线", "stamina", 10, 80, 40, "%");
+        risk = slider(panel, "最高失败率", "risk", 0, 30, 5, "%");
+        focus.setOnCheckedChangeListener((group, id) -> savePlan());
+    }
+
+    private SeekBar slider(LinearLayout parent, String name, String key,
+                           int min, int max, int initial, String unit) {
+        LinearLayout line = row(parent, 12);
+        line.addView(text(name, 15, INK, false), weighted(0));
+        TextView value = text("", 17, GREEN, true);
+        line.addView(value);
+        SeekBar bar = new SeekBar(this);
+        bar.setContentDescription(name);
+        bar.setMax(max);
+        bar.setMin(min);
+        bar.setKeyProgressIncrement(1);
+        bar.setProgress(plan.getInt(key, initial));
+        value.setText(bar.getProgress() + unit);
+        bar.setStateDescription(value.getText());
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar view, int progress, boolean user) {
+                value.setText(progress + unit);
+                view.setStateDescription(value.getText());
+            }
+            @Override public void onStartTrackingTouch(SeekBar view) {}
+            @Override public void onStopTrackingTouch(SeekBar view) { savePlan(); }
+        });
+        parent.addView(bar, MATCH_PARENT, dp(48));
+        return bar;
+    }
+
+    private void buildLog(LinearLayout page) {
+        LinearLayout panel = card(page, WHITE);
+        count = section(panel, "本地日志");
+        status = label(panel, "", 14, GREEN, true, 10);
+        log = label(panel, "", 13, MUTED, false, 8);
+        log.setTextIsSelectable(true);
+        log.setLineSpacing(dp(4), 1f);
+        label(page, "助手无需联网或 Root。可在系统无障碍设置中随时关闭服务。",
+                12, MUTED, false, 14);
+    }
+
+    private int selection() {
+        return focus.indexOfChild(focus.findViewById(focus.getCheckedRadioButtonId()));
+    }
+
+    private void savePlan() {
+        plan.edit().putString("focus", FOCUS[selection()]).putInt("limit", limit.getProgress())
+                .putInt("stamina", stamina.getProgress()).putInt("risk", risk.getProgress()).apply();
+    }
+
+    private void openSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            message("请在系统设置中找到「无障碍」，手动开启「育成助手」。");
+        }
+    }
+
+    private void confirmRun() {
+        new AlertDialog.Builder(this)
+                .setTitle("开始逐回合执行？")
+                .setMessage("优先训练" + LABELS[selection()] + "，最多执行 " + limit.getProgress()
+                        + " 次动作。\n休息体力线 " + stamina.getProgress() + "%，最高失败率 "
+                        + risk.getProgress() + "%。\n\n识别可能出错，自动点按可能影响进度并带来账号风险。"
+                        + "请留意游戏画面，随时可点悬浮条停止。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("开始执行", (dialog, which) -> start("run"))
+                .show();
+    }
+
+    private void confirmNative() {
+        new AlertDialog.Builder(this)
+                .setTitle("消耗 15 点自然 TP？")
+                .setMessage("仅限 URA 自主训练最后确认页。请先关闭所有道具、闹钟和再次挑战。\n\n"
+                        + "本局沿用游戏内已确认的配队、赛程和技能设定，不使用助手的逐回合参数。"
+                        + "助手只点一次开始，随后由游戏自行培育。停止助手无法撤销该局。\n\n"
+                        + "识别可能出错。自动点按有账号风险，请自行核对设置并承担风险。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认开局", (dialog, which) -> start("native"))
+                .show();
+    }
+
+    private void start(String mode) {
+        savePlan();
+        if (!plan.getBoolean("running", false)) openGame(mode);
+    }
+
+    // A null mode only returns to an existing plan and must preserve its action count.
+    private void openGame(String mode) {
+        try {
+            PackageManager pm = getPackageManager();
+            Intent intent = pm.getLaunchIntentForPackage(GAME);
+            if (intent == null) {
+                intent = new Intent(Intent.ACTION_MAIN).setPackage(GAME);
+                ResolveInfo entry = pm.resolveActivity(intent, 0);
+                if (entry != null && entry.activityInfo != null && entry.activityInfo.exported
+                        && GAME.equals(entry.activityInfo.packageName)) {
+                    intent.setComponent(new ComponentName(GAME, entry.activityInfo.name));
+                }
+            }
+            if (intent.getComponent() == null || !GAME.equals(intent.getComponent().getPackageName())) {
+                if (mode == null) FarmService.stopPlan();
+                message("找不到繁中服官网版入口，请确认游戏已安装。");
+                return;
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            if (mode != null && !FarmService.startPlan(mode)) {
+                message("无障碍服务尚未连接，请检查服务设置。");
+                return;
+            }
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            FarmService.stopPlan();
+            message("无法打开游戏。请手动确认游戏可启动后再试。");
+        } finally {
+            render();
+        }
+    }
+
+    private void message(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    // A settings change and an actual service connection can arrive at different times.
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            render();
+            state.postDelayed(this, 750);
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        refresh.run();
+    }
+
+    @Override protected void onPause() {
+        state.removeCallbacks(refresh);
+        savePlan();
+        super.onPause();
+    }
+
+    private void render() {
+        boolean connected = FarmService.connected();
+        boolean active = connected && plan.getBoolean("running", false);
+        String mode = plan.getString("mode", "observe");
+        int actions = plan.getInt("count", 0);
+        settings.setVisibility(connected ? View.VISIBLE : View.GONE);
+        connect.setVisibility(connected ? View.GONE : View.VISIBLE);
+        readyActions.setVisibility(connected && !active ? View.VISIBLE : View.GONE);
+        runningActions.setVisibility(active ? View.VISIBLE : View.GONE);
+        if (!connected) {
+            update(state, "无障碍服务未连接");
+            update(hint, "请在系统设置中手动开启「育成助手」，再回来选择只读识别或自动点按。启动计划后才会识别游戏画面。");
+        } else if (!active) {
+            update(state, "服务已连接");
+            update(hint, "「开始执行」用于已有培育回合。单局自主培育请先进入 URA 自主训练最后确认页。建议先用只读识别核对画面。");
+        } else if ("native".equals(mode)) {
+            update(state, "游戏自主培育 · 单局");
+            update(hint, "助手仅在 URA 最后确认页点一次开始。游戏接手后，停止助手无法撤销该局。");
+        } else {
+            boolean observe = "observe".equals(mode);
+            update(state, observe ? "只读识别中" : "正在自动执行");
+            update(hint, (observe ? "本次只识别画面，不会点按。" : "已执行 " + actions + " / "
+                    + limit.getProgress() + " 次动作。") + "可在游戏内点悬浮条停止。");
+        }
+        for (int i = 0; i < focus.getChildCount(); i++) focus.getChildAt(i).setEnabled(!active);
+        limit.setEnabled(!active);
+        stamina.setEnabled(!active);
+        risk.setEnabled(!active);
+        update(saved, active ? "运行中锁定" : "自动保存");
+        update(count, "已执行 " + actions + " 次");
+        update(status, plan.getString("status", "尚未启动计划"));
+        String history = plan.getString("log", "");
+        update(log, history.isEmpty() ? "识别结果和操作记录将显示在这里，最新记录在前。" : history);
+    }
+
+    private static void update(TextView view, String value) {
+        if (!TextUtils.equals(view.getText(), value)) view.setText(value);
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private LinearLayout.LayoutParams full(int margin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        params.topMargin = dp(margin);
+        return params;
+    }
+
+    private LinearLayout.LayoutParams weighted(int margin) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
+        params.setMarginStart(dp(margin));
+        return params;
+    }
+
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setCornerRadius(dp(radius));
+        drawable.setColor(color);
+        return drawable;
+    }
+
+    private LinearLayout card(LinearLayout parent, int background) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(shape(background, 20));
+        box.setPadding(dp(18), dp(18), dp(18), dp(18));
+        parent.addView(box, full(14));
+        return box;
+    }
+
+    private LinearLayout row(LinearLayout parent, int margin) {
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        parent.addView(line, full(margin));
+        return line;
+    }
+
+    private TextView section(LinearLayout parent, String title) {
+        LinearLayout line = row(parent, 0);
+        TextView heading = text(title, 18, INK, true);
+        heading.setAccessibilityHeading(true);
+        line.addView(heading, weighted(0));
+        TextView detail = text("", 13, MUTED, false);
+        line.addView(detail);
+        return detail;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView text = new TextView(this);
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(color);
+        if (bold) text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setLineSpacing(dp(2), 1f);
+        return text;
+    }
+
+    private TextView label(LinearLayout parent, String value, int size, int color, boolean bold, int margin) {
+        TextView label = text(value, size, color, bold);
+        parent.addView(label, full(margin));
+        return label;
+    }
+
+    private Button button(String title, int color, int fill, View.OnClickListener click) {
+        Button button = new Button(this);
+        button.setStateListAnimator(null);
+        button.setText(title);
+        button.setTextSize(15);
+        button.setTextColor(color);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24000000), shape(fill, 13), null));
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
+        button.setOnClickListener(click);
+        return button;
+    }
+}
