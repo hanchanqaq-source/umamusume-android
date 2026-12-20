@@ -129,6 +129,32 @@ public final class SkillTiming {
                 s.stamina >= 0 && s.stamina <= 9999 && s.staminaGoal > 0 && s.staminaGoal <= 9999;
     }
 
+    /**
+     * Optional early exception for the verified wisdom card. A qualifying entry is
+     * a new speed skill, never another level of a skill already counted by the card.
+     * Use only the reviewed, discounted candidates with at least one training left.
+     */
+    public static Report trainingBonus(State s, boolean verified, int alreadyCounted,
+                                       int costLimit, int expectedCount, Skill... skills) {
+        Report baseline = plan(s, verified, expectedCount, skills);
+        if (baseline.status == Status.HOLD || s.stage != Stage.EARLY) return baseline;
+        if (alreadyCounted < 0 || alreadyCounted > 9999 || costLimit < 0 || costLimit > 99999)
+            return stop(Status.HOLD,"需核对速度技能数量和愿意提前花费的点数");
+        if (alreadyCounted >= 5) return stop(Status.SAVE,"已达五项训练加成上限，等待折扣");
+        int budget = Math.min(costLimit, s.points - s.reserve);
+        Pick best = null;
+        for (Skill k : skills) {
+            if (k.effect != Effect.SPEED || !k.matches(s) || k.fit < 4 ||
+                    !k.requires.isEmpty() || k.price > budget) continue;
+            Pick pick = new Pick(k, Collections.singletonList(k.name), k.price, false);
+            if (pick.betterThan(best, false)) best = pick;
+        }
+        if (best == null) return baseline;
+        return new Report(Status.PLAN, Collections.singletonList(best), best.cost,
+                "智力卡燦爛 · 预计卡片训练效果由 " + (alreadyCounted*4) + "% 到 " +
+                        ((alreadyCounted+1)*4) + "%，核对后再评估下一项");
+    }
+
     public static Report plan(State s, boolean verified, int expectedCount, Skill... skills) {
         if (!verified || !valid(s) || skills == null || expectedCount != skills.length || expectedCount < 1)
             return stop(Status.HOLD, "需核对赛道、脚质、耐力、预算和完整技能清单");

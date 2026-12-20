@@ -70,6 +70,8 @@ final class CareerReviewDialog {
         host.label(panel, "支援卡与赛程", 16, MainActivity.GREEN, true, 16);
         host.label(panel, "中山庆典 · 两个选项都加羁绊时，按后续赛场选提示。皋月赏和有马纪念在中山，宝冢纪念通常在阪神，先核对实际赛场。\n\n神鹰 · 法国菜事件有多种结果。需要体力时考虑稳妥回复，优先速度与提示时再选有波动的分支。", 14, MainActivity.INK, false, 6);
         host.label(panel, "技能点何时用", 16, MainActivity.GREEN, true, 14);
+        host.label(panel, "带「燦爛」目白拉茉奴智力卡时，已学的速度技能每项可给该卡增加 4% 训练效果，上限 20%。若仍有多次训练，先看折扣高且后续赛程能用的速度技能。加速、回复、同一技能升级须另行核对。",
+                14, MainActivity.INK, false, 6);
         host.label(panel, "能稳定过关就等灵感降价。重要比赛前有明确短板时，只补当前赛道和前列能用的技能。收官按剩余点数、含前置的总价和目标白因子排序。", 14, MainActivity.INK, false, 6);
         new AlertDialog.Builder(host).setTitle(RunnerNames.presets()[0]).setView(scroll)
                 .setNegativeButton("关闭",null).show();

@@ -42,10 +42,10 @@ public final class FarmService extends AccessibilityService {
 
     static Ordinary current() { return live == null ? null : live.ordinary; }
 
-    static void newOrdinary(int minimum, int ceiling, String target) {
+    static void newOrdinary(int minimum, int ceiling, String target, ClockPolicy clocks) {
         FarmService s = live;
         if (s == null || s.running || s.ordinary != null) return;
-        s.ordinary = new Ordinary(minimum, ceiling, target);
+        s.ordinary = new Ordinary(minimum, ceiling, target, clocks);
         s.prefs.edit().putString("mode", "ordinary").putBoolean("ordinaryPending", true).apply();
         s.record(s.ordinary.status());
     }

@@ -48,6 +48,15 @@ public final class SkillTimingTest {
         State speed = state(BEFORE_RACE,SPEED,800,220);
         State last = state(FINAL,NONE,810,170);
         stopped(plan(early,true,2,SMALL,BIG),SAVE);
+        planIs(trainingBonus(early,true,2,80,2,SMALL,SIMPLE),80,"通用/");
+        stopped(trainingBonus(early,true,5,80,1,SIMPLE),SAVE);
+        stopped(trainingBonus(early,true,-1,80,1,SIMPLE),HOLD);
+        stopped(trainingBonus(early,true,0,79,1,SIMPLE),SAVE);
+        stopped(trainingBonus(early,true,0,210,2,ENTRY,TARGET),SAVE);
+        stopped(trainingBonus(early,false,2,80,1,SIMPLE),HOLD);
+        stopped(trainingBonus(early,true,2,80,1,skill("冲刺",20,"",ACCELERATION,5,false)),SAVE);
+        stopped(trainingBonus(state(EARLY,NONE,800,99),true,0,80,1,SIMPLE),SAVE);
+        planIs(trainingBonus(danger,true,1,90,2,SMALL,SIMPLE),70,"回复甲/");
         stopped(plan(state(EARLY,NONE,790,220),true,1,SMALL),HOLD);
         stopped(plan(ready,true,1,SMALL),SAVE);
         planIs(plan(danger,true,3,SIMPLE,BIG,SMALL),70,"回复甲/");

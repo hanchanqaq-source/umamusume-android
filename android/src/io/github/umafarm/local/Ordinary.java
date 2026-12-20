@@ -6,6 +6,7 @@ import static io.github.umafarm.local.ScreenClassifier.Page.*;
 /** One foreground service session. Each call consumes at most one independent review.
  * No gesture targets or automatic retries. The operator confirms the action between pairs. */
 final class Ordinary {
+    final ClockPolicy clocks;
     private final int minimum, ceiling;
     private final String target;
     private Page last, beforeSkills, lastNonEvent;
@@ -35,6 +36,10 @@ final class Ordinary {
 
     Ordinary() { this(40, 5, "速度"); }
     Ordinary(int minimum, int ceiling, String target) {
+        this(minimum,ceiling,target,new ClockPolicy());
+    }
+    Ordinary(int minimum, int ceiling, String target, ClockPolicy clocks) {
+        this.clocks = clocks;
         this.minimum = minimum;
         this.ceiling = ceiling;
         this.target = target;
@@ -138,7 +143,8 @@ final class Ordinary {
                 case RACE:
                     if (last == RACE || (last == SKILLS && beforeSkills != RACE))
                         return "暂停 · 比赛未推进";
-                    next = "目标比赛入口 · 核对条件、跑法和技能后手动上场，赛后复核，失败请报告";
+                    next = "目标比赛入口 · 核对条件、跑法和技能后手动上场，赛后复核。" +
+                            (clocks.enabled() ? "失利且能重赛时，先核对本局闹钟。" : "本局未启用闹钟。");
                     break;
                 case SKILLS:
                     if (last != CAREER && last != RACE) return "暂停 · 技能入口不符";

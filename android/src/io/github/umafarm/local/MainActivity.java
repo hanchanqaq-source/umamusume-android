@@ -45,7 +45,8 @@ public final class MainActivity extends Activity {
     private SharedPreferences plan;
     private TextView state, hint, saved, count, status, log;
     private Button settings, connect, calibration, ordinaryButton, pause;
-    private Button chooseScenario, nativeButton;
+    private Button chooseScenario, nativeButton, clockButton;
+    private ClockPolicy nextClock = new ClockPolicy();
     private TextView scenarioState, scenarioTitle, scenarioDetail;
     private LinearLayout readyActions, runningActions;
     private TextView dailyStatus;
@@ -98,6 +99,12 @@ public final class MainActivity extends Activity {
             if (canEditScenario()) ScenarioDialog.show(this, plan);
         });
         guide.addView(chooseScenario, full(12));
+        clockButton = button("", GREEN, PALE, v -> {
+            Ordinary run = FarmService.current();
+            ClockPolicy clocks = run == null ? nextClock : run.clocks;
+            if (clockEditable(run,clocks)) new ClockDialog(this,run,clocks).open();
+        });
+        guide.addView(clockButton,full(8));
         guide.addView(button("历战复盘 · 原皮小栗帽", GREEN, PALE,
                 v -> CareerReviewDialog.show(this)), full(8));
 
@@ -141,6 +148,11 @@ public final class MainActivity extends Activity {
 
     private boolean canEditScenario() {
         return FarmService.current() == null && !(FarmService.connected() && plan.getBoolean("running", false));
+    }
+
+    boolean clockEditable(Ordinary session, ClockPolicy clocks) {
+        return session == FarmService.current() && !plan.getBoolean("running",false) &&
+                (session == null ? nextClock == clocks : session.clocks == clocks && !session.done());
     }
 
     private boolean nativeAllowed() {
@@ -192,7 +204,8 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("普通培育 · 单局只读")
                     .setMessage("从主页或普通编组页开始。每步双帧核对后暂停，需手动确认并在游戏内操作，再回助手复核。请先设置训练参数。禁止补药、用宝石、转移或删除。服务关闭会中断本局。")
                     .setPositiveButton("开始一局", (d,w) -> {
-                        FarmService.newOrdinary(stamina.getProgress(), risk.getProgress(), LABELS[selection()]);
+                        FarmService.newOrdinary(stamina.getProgress(), risk.getProgress(), LABELS[selection()], nextClock);
+                        if (FarmService.current() != null) nextClock = new ClockPolicy();
                         render();
                         if (FarmService.current() != null) ordinaryDialog();
                     }).setNegativeButton("返回", null).show();
@@ -621,6 +634,11 @@ public final class MainActivity extends Activity {
         runningActions.setVisibility(active ? View.VISIBLE : View.GONE);
         boolean idle = !active && session == null;
         renderScenario(idle);
+        ClockPolicy clocks = session == null ? nextClock : session.clocks;
+        clockButton.setEnabled(!active);
+        clockButton.setAlpha(active ? 0.48f : 1f);
+        update(clockButton, (session == null ? "下一局闹钟" : "本局闹钟") +
+                (clocks.enabled() ? " · 已用 " + clocks.used() + " / " + clocks.limit() + " · 核对" : " · 关闭"));
         setDailyEnabled(dailyGame, idle && connected);
         setDailyEnabled(dailyLocal, idle);
         update(dailyStatus, active ? "运行中锁定" : session != null ? "普通单局中锁定" :
