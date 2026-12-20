@@ -3,8 +3,8 @@ package io.github.umafarm.local;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 
-import java.util.ArrayList;
-import java.util.Collections;
+import io.github.umafarm.local.EventLines.Box;
+import static io.github.umafarm.local.EventLines.MARGIN;
 import java.util.List;
 
 /** Read-only event replay. The caller owns the software bitmap and the OCR session. */
@@ -12,7 +12,6 @@ final class EventReader {
     // Example for a synthetic panel. Real frames need user-supplied calibration.
     static final String EXAMPLE_REGIONS = "70,225,650,295\n70,480,650,900";
     private static final int WIDTH = 720, HEIGHT = 1280;
-    private static final int MARGIN = 7;
     private final Ocr ocr;
     private final Rect titleArea, optionsArea;
 
@@ -57,16 +56,16 @@ final class EventReader {
                 bitmap.getWidth() * 16L != bitmap.getHeight() * 9L) return unknown;
         Bitmap screen = Bitmap.createScaledBitmap(bitmap, WIDTH, HEIGHT, true);
         try {
-            List<Rect> titles = lines(screen, titleArea, 1);
+            List<Box> titles = lines(screen, titleArea, 1);
             if (titles.size() != 1) return unknown;
-            List<Rect> options = lines(screen, optionsArea, 3);
+            List<Box> options = lines(screen, optionsArea, 3);
             if (options.size() < 2) return unknown;
             String title = readLine(screen, titles.get(0));
             if (title.isEmpty()) return unknown;
             String[] rows = new String[options.size()];
             int[] y = new int[rows.length];
             for (int i = 0; i < rows.length; i++) {
-                Rect line = options.get(i);
+                Box line = options.get(i);
                 rows[i] = readLine(screen, line);
                 if (rows[i].isEmpty()) return unknown;
                 y[i] = line.centerY();
@@ -78,7 +77,7 @@ final class EventReader {
     }
 
     // The recognizer suppresses low-confidence lines. Require agreement under two crops too.
-    private String readLine(Bitmap screen, Rect line) throws Exception {
+    private String readLine(Bitmap screen, Box line) throws Exception {
         String text = ocr.readEvent(screen, line.left - 4, line.top - 4, line.right + 4, line.bottom + 4);
         if (text.isEmpty()) return "";
         String check = ocr.readEvent(screen, line.left - MARGIN, line.top - MARGIN,
@@ -86,53 +85,8 @@ final class EventReader {
         return text.equals(check) ? text : "";
     }
 
-    // Only accept dark single-line labels on light panels. A panel may contain all choices.
-    // Derive y from the ink in this frame, never from the configured rectangle or a rule.
-    private static List<Rect> lines(Bitmap screen, Rect area, int maxLines) {
-        List<Rect> found = new ArrayList<>();
-        int[] pixels = new int[area.width()];
-        Rect line = null;
-        int clear = 0, panelHeight = 0, panelLines = 0;
-        for (int y = area.top; y <= area.bottom; y++) {
-            int light = 0, left = area.right, right = area.left;
-            if (y < area.bottom) {
-                screen.getPixels(pixels, 0, pixels.length, area.left, y, pixels.length, 1);
-                for (int i = 0; i < pixels.length; i++) {
-                    int c = pixels[i];
-                    if ((c >>> 24) != 255) return Collections.emptyList();
-                    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-                    if (r >= 215 && g >= 215 && b >= 215) light++;
-                    if (r + g + b < 480) {
-                        left = Math.min(left, area.left + i);
-                        right = area.left + i + 1;
-                    }
-                }
-            }
-            if (light * 2 < pixels.length) {
-                // The final sentinel row also checks the trailing margin and empty panels.
-                if (line != null || (panelHeight >= 26 && panelLines == 0)) return Collections.emptyList();
-                clear = panelHeight = panelLines = 0;
-                continue;
-            }
-            panelHeight++;
-            if (left < right) {
-                if (left - area.left < MARGIN || area.right - right < MARGIN) return Collections.emptyList();
-                if (line == null) {
-                    if (clear < MARGIN || found.size() == maxLines) return Collections.emptyList();
-                    line = new Rect(left, y, right, y + 1);
-                } else {
-                    line.union(left, y, right, y + 1);
-                }
-                clear = 0;
-            } else if (++clear == MARGIN && line != null) {
-                if (line.height() < 12 || line.height() > 55 || line.width() < 16 ||
-                        (!found.isEmpty() && line.centerY() - found.get(found.size() - 1).centerY() < 65))
-                    return Collections.emptyList();
-                found.add(line);
-                panelLines++;
-                line = null;
-            }
-        }
-        return found;
+    private static List<Box> lines(Bitmap screen, Rect area, int maxLines) {
+        return EventLines.find(area.left, area.top, area.width(), area.bottom, maxLines,
+                (y, pixels) -> screen.getPixels(pixels, 0, pixels.length, area.left, y, pixels.length, 1));
     }
 }

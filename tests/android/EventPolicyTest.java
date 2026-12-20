@@ -48,8 +48,9 @@ public final class EventPolicyTest {
         Frame background = new Frame(false, TITLE, ROWS, Y);
         // Only a verified Boolean.TRUE from the caller can count as foreground.
         Frame unverified = new Frame(Boolean.TRUE.equals(null), TITLE, ROWS, Y);
-        check("稳定正序", CATALOG, NORMAL, NORMAL, 1, TARGET, "光砂加一");
-        check("稳定反序随文字移动", CATALOG, reversed, reversed, 3, TARGET, "光砂加一");
+        check("稳定正序", CATALOG, NORMAL, new Frame(true, TITLE, ROWS, Y), 1, TARGET, "光砂加一");
+        check("稳定反序随文字移动", CATALOG, reversed, new Frame(true, TITLE, reversed.rows(), Y),
+                3, TARGET, "光砂加一");
         hold("跨帧反序", CATALOG, NORMAL, reversed);
         hold("仅其他行换位", CATALOG, NORMAL, swap);
         hold("目标行原地偏移", CATALOG, NORMAL, shifted);
@@ -73,7 +74,8 @@ public final class EventPolicyTest {
         Entry[] scoped = {a, b};
         Frame first = new Frame(true, TITLE, ROWS, Y, "甲");
         Frame second = new Frame(true, TITLE, ROWS, Y, "乙");
-        check("按上下文消歧", scoped, second, second, 3, "收起紙燈", "光砂加二");
+        check("按上下文消歧", scoped, second, new Frame(true, TITLE, ROWS, Y, "乙"),
+                3, "收起紙燈", "光砂加二");
         hold("缺少限定上下文", scoped, NORMAL, NORMAL);
         hold("上下文变化", scoped, first, second);
         hold("上下文不匹配", new Entry[]{a}, second, second);
@@ -83,6 +85,7 @@ public final class EventPolicyTest {
     }
 
     private static void edgeCases() {
+        hold("同一次观测重复传入", CATALOG, NORMAL, NORMAL);
         hold("仅非目标行偏移", CATALOG, NORMAL, new Frame(true, TITLE, ROWS, new int[]{10, 21, 30}));
         hold("缺位置", new Frame(true, TITLE, ROWS, new int[]{10, 20}));
         hold("位置为空", new Frame(true, TITLE, ROWS, null));

@@ -137,6 +137,8 @@ public final class EventPolicy {
         int row = match.targetRow(current.rows);
         if (row < 0) return hold("目标文字重复");
         if (row == 0) return hold("选项中找不到目标文字");
+        // The capture layer must additionally verify the session and capture times.
+        if (before == current) return hold("不能重复使用同一次观测");
         return new Decision(row, match.target, match.effect, "");
     }
 }
