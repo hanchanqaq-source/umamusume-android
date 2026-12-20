@@ -11,11 +11,13 @@ public final class DailyCardsTest {
         check(ids.size()==40 && ids.contains(44) && ids.contains(179));
         for (int i=0;i<TourPlan.SITES.length;i++) for (String item : TourPlan.rewards(i))
             check(ids.contains(TourPlan.icon(item)));
-        for (int mask=0;mask<128;mask++) {
+        for (int mask=0;mask<256;mask++) {
             DailyChecklist d=new DailyChecklist(mask,1,0,0,0,0);
             check(!d.greeting().isEmpty() && !d.following().isEmpty());
             if ((mask&16)!=0) check(d.greeting().contains("活动"));
             else if ((mask&4)!=0) check(d.greeting().contains("竞技场"));
+            check(d.permits("race_daily")==((mask&128)!=0));
+            check(d.permits("daily_flow")==(mask!=0));
             check(d.permits("club_stream")==((mask&1)!=0));
             check(d.permits("legend_bind")==((mask&2)!=0));
             check(d.permits("stadium")==((mask&4)!=0));

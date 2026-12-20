@@ -84,19 +84,25 @@ final class BreedingDialog {
         LinearLayout box = form(scroll);
         host.label(box,"结算核对用途 · " + purpose(id),16,GREEN,true,0);
         hint(box,"与种马页当前保存的筛选用途同步。只计算建议，不会用 TP 或宝石。");
-        CheckBox reroll = check(box,"建议用 TP 重抽因子",plans.getBoolean(key+"reroll",false));
+        CheckBox reroll = check(box,"开启结算重抽建议",plans.getBoolean(key+"reroll",false));
+        CheckBox freeOnly = check(box,"仅活动免费时建议重抽",plans.getBoolean(key+"freeOnly",false));
         LinearLayout line = row(box);
         EditText limit = field(line,"每局最多次数",plans.getString(key+"limit","1"),true);
         EditText reserve = field(line,"抽后保留 TP",plans.getString(key+"reserve","0"),true);
         line.setVisibility(reroll.isChecked() ? View.VISIBLE : View.GONE);
-        reroll.setOnCheckedChangeListener((v,on) -> line.setVisibility(on ? View.VISIBLE : View.GONE));
-        hint(box,"开启后，在「种马 → 手动核对本局因子」填写本局 TP 和价格。已有保留价值时不建议重抽。");
+        freeOnly.setVisibility(line.getVisibility());
+        reroll.setOnCheckedChangeListener((v,on) -> {
+            line.setVisibility(on ? View.VISIBLE : View.GONE);
+            freeOnly.setVisibility(line.getVisibility());
+        });
+        hint(box,"平时只考虑自然恢复的 TP。以游戏实际显示价格为准，30 TP 也会扣体力。活动免费另选。不会补药或用宝石。");
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle("TP 重抽建议")
                 .setView(scroll).setNegativeButton("取消",null).setPositiveButton("保存",null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (!host.canEditScenario()) { notice("计划已锁定"); return; }
             SharedPreferences.Editor save = plans.edit().putBoolean(key+"reroll",reroll.isChecked());
             if (reroll.isChecked()) {
+                save.putBoolean(key+"freeOnly",freeOnly.isChecked());
                 int n = number(limit), r = number(reserve);
                 if (n < 1 || n > 99 || r < 0 || r > 999) { notice("最多次数填 1–99，保留 TP 填 0–999"); return; }
                 save.putString(key+"limit",String.valueOf(n)).putString(key+"reserve",String.valueOf(r));
@@ -335,6 +341,7 @@ final class BreedingDialog {
             p.minHits = number(hits);
             p.minWhites = number(total);
             p.wanted = names(wanted);
+            p.freeOnly = plans.getBoolean(key+"freeOnly",false);
             p.reroll = plans.getBoolean(key+"reroll",false);
             if (p.reroll) {
                 p.limit = StableFilter.number(plans.getString(key+"limit","1"));
@@ -399,10 +406,13 @@ final class BreedingDialog {
         found.setHint("用逗号分开");
         CheckBox complete = check(box,"已核对整份因子列表",false);
         if (p.reroll) hint(box,"仅在游戏明确只消耗 TP 时填写价格。没有重抽过请填 0 次。");
+        CheckBox free=check(box,"本次已确认活动免费 · 0 TP",false);
+        if (!p.reroll) free.setVisibility(View.GONE);
         LinearLayout budget = row(box);
         EditText price = field(budget,"单次 TP","",true);
         EditText tp = field(budget,"当前 TP","",true);
-        EditText used = field(budget,"本局已抽","",true);
+        EditText used = field(budget,"本局已抽","0",true);
+        free.setOnCheckedChangeListener((v,on)->{price.setEnabled(!on);tp.setEnabled(!on);});
         budget.setVisibility(p.reroll ? View.VISIBLE : View.GONE);
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle("本局核对 · " + p.distance + " · " + p.style)
                 .setView(scroll).setPositiveButton("查看建议",null).setNegativeButton("返回",null)
@@ -435,7 +445,8 @@ final class BreedingDialog {
                 for (CheckBox match : matches) if (match.isChecked()) selected.add(match.getText().toString());
                 s.whites = selected.toArray(new String[0]);
             }
-            s.priceTp = number(price);
+            s.verifiedFree=free.isChecked();
+            s.priceTp = s.verifiedFree ? 0 : number(price);
             s.currentTp = number(tp);
             s.used = number(used);
             result(p,s,chosen,"");

@@ -48,7 +48,7 @@ final class DailyCapture {
         bind = "legend_bind".equals(mode);
         legend = bind || "legend".equals(mode);
         if ("shop".equals(mode) != (shopLedger != null) ||
-                (shopLedger == null && !legend && !"club".equals(mode) && !"club_stream".equals(mode) &&
+                (shopLedger == null && !legend && !"daily_flow".equals(mode) && !"club".equals(mode) && !"club_stream".equals(mode) &&
                         !preview && roster==null && claim.isEmpty() && scan<0)) throw new IllegalArgumentException();
         ledger = shopLedger;
         shop = ledger == null ? null : new ShopPolicy();

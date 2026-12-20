@@ -38,7 +38,9 @@ final class DailyCheck {
             host.runOnUiThread(()->{
                 busy=false;
                 if (!dialog.isShowing() || host.isFinishing() || host.isDestroyed()) return;
-                state.setText("示例检查结果");
+                int count=0;
+                for (String line:results) if (line.startsWith("✓")) count++;
+                state.setText("示例识别通过 "+count+" / "+results.size());
                 for (String line : results) host.label(list,line,15,line.startsWith("✓") ? GREEN : 0xff984607,true,8);
             });
         },"local-daily-check").start();
@@ -73,6 +75,33 @@ final class DailyCheck {
         rows.add((ok ? "✓  " : "未通过 · ")+label);
     }
 
+    private static Bitmap fixture(String title,String... rows) {
+        Bitmap b=sample(title,"","略過");
+        Canvas c=new Canvas(b);
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTextLocale(java.util.Locale.TAIWAN);
+        p.setColor(BG);
+        c.drawRect(0,100,720,900,p);
+        p.setTextSize(27);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setColor(TEXT);
+        for (int i=0;i<rows.length;i++) c.drawText(rows[i],360,288+94*i,p);
+        return b;
+    }
+
+    private static void race(Ocr reader,List<String> out,boolean support) throws Exception {
+        String name=support ? "木星盃" : "月光賞";
+        Bitmap page=fixture("每日競賽",name,"每日競賽券持有數 3","使用每日競賽券 "+(support ? 2 : 3));
+        try {
+            List<String> rows=DailyTextReader.lines(page,reader,"",true);
+            DailyFlow.Step s=DailyRoutine.race(page,reader,rows,support,support ? 2 : 0);
+            boolean ok=s!=null && s.type==DailyFlow.SKIP && s.value==(support ? 2 : 3) &&
+                    DailyRoutine.race(page,reader,rows,!support,s.value)==null &&
+                    DailyRoutine.race(page,reader,rows,support,1)==null;
+            result(out,ok,name+(support ? " · 指定 2 张券" : " · 全部 3 张券")+(ok ? "" : " "+reader.readEvent(page,269,42,451,88)+" "+new java.util.LinkedHashSet<>(rows)));
+        } finally {page.recycle();}
+    }
+
     static void verify(Ocr reader,List<String> out) throws Exception {
         Bitmap b=sample("任務","每日","全部領取");
         try {
@@ -86,7 +115,7 @@ final class DailyCheck {
                 String next=DailyTextReader.read(other,reader,false,false);
                 result(out,fresh && stock.endsWith("\n128") && next.equals(stock),"两次读到库存 128");
                 result(out,task.contains("培育") && DailyTextReader.read(other,reader,true,false).equals(task),"活动任务文字");
-                result(out,first!=null && first.same(RewardReader.read(other,reader,"claim_daily")),"每日领取按钮 · 仅定位");
+                result(out,RewardReader.current(other,reader)==0 && first!=null && first.same(RewardReader.read(other,reader,"claim_daily")),"每日领取按钮 · 仅定位");
                 result(out,RewardReader.read(other,reader,"claim_mail")==null,"拦截错误的领奖页");
             } finally {other.recycle();}
             String[][] more={{"任務","限定","claim_limited","限定任务"},{"任務","活動","claim_event","活动奖励"},
@@ -95,7 +124,7 @@ final class DailyCheck {
                 Bitmap page=sample(type[0],type[1],"全部領取");
                 try {
                     StringBuilder labels=new StringBuilder();
-                    boolean found=RewardReader.read(page,reader,type[2],labels)!=null;
+                    boolean found=RewardReader.current(page,reader)==RewardPolicy.index(type[2]) && RewardReader.read(page,reader,type[2],labels)!=null;
                     result(out,found,type[3]+" · 仅定位"+(found ? "" : "　样例读数 "+labels));
                 }
                 finally {page.recycle();}
@@ -103,6 +132,21 @@ final class DailyCheck {
             Bitmap purchase=sample("任務","每日","全部兌換");
             try {result(out,RewardReader.read(purchase,reader,"claim_daily")==null,"拦截兑换按钮");}
             finally {purchase.recycle();}
+            race(reader,out,false);
+            race(reader,out,true);
+            Bitmap piece=fixture("持有道具","小栗帽［奇蹟白星］碎片","持有數 128");
+            try {
+                List<String> rows=DailyTextReader.lines(piece,reader,"小栗帽［奇蹟白星］",false);
+                boolean ok=DailyFlow.fragments("小栗帽［奇蹟白星］",rows)==128 &&
+                        DailyFlow.fragments("小栗帽［星光躍動］",rows)<0;
+                result(out,ok,"同名角色 · 碎片与版本"+(ok ? "" : " "+new java.util.LinkedHashSet<>(rows)));
+            } finally {piece.recycle();}
+            Bitmap wrong=fixture("每日競賽","月光","木星臺","小栗帽［奇幻白星］碎片","持有數 128","每日競賽券持有數 3","使用每日競賽券 3");
+            try {
+                List<String> rows=DailyTextReader.lines(wrong,reader,"小栗帽［奇蹟白星］",true);
+                result(out,DailyFlow.fragments("小栗帽［奇蹟白星］",rows)<0 && DailyFlow.ticketBatch(rows,false,0)<0 &&
+                        DailyFlow.ticketBatch(rows,true,0)<0,"拦截缺字与相似版本");
+            } finally {wrong.recycle();}
             b.eraseColor(0xff000000);
             result(out,!visible(b),"拦截黑屏");
         } finally {b.recycle();}

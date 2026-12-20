@@ -175,7 +175,7 @@ def add_portraits(out):
 def add_materials(out):
     """Optional local item artwork. Use explicit IDs, never include the whole directory."""
     directory = BUILD / "items"
-    ids = {1, 4, 7, 10, 13, 32, 34, 35, 44, 58, 59, *range(69, 93), 95, 97,
+    ids = {1, 4, 7, 10, 13, 32, 34, 35, 44, 58, 59, *range(69, 93), 95, 96, 97, 110,
            *range(101, 107), 134, 168, 175, 176, 177, 179}
     for key in sorted(ids):
         image = directory / f"{key}.png"

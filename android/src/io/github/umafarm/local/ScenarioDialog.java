@@ -39,7 +39,8 @@ final class ScenarioDialog {
         draft.filter=group==4 ? 1 : group;
         draft.targets.surface=group==4 ? 1 : 0;
         draft.targets.style=pick.style();
-        draft.targets.skills=PlanTargets.template(pick.style(),draft.filter);
+        draft.targets.skills=SkillPlan.recommended(pick.style(),1<<draft.filter);
+        draft.targets.unique="";draft.targets.inheritanceStyle=-1;draft.targets.skillDistances=1<<draft.filter;
         draft.targets.manualPair="";
         draft.targets.schedule=new RaceDraft(null);
         draft.book=draft.targets.ordered(draft.goal,draft.filter).get(0);
@@ -69,6 +70,9 @@ final class ScenarioDialog {
         int style = plan.getInt("scenarioStyle",4);
         targets.style = style >= 0 && style < 5 ? style : 4;
         targets.skills = plan.getString("scenarioSkills","");
+        targets.inheritanceStyle=plan.getInt("inheritStyle",-1);
+        targets.skillDistances=plan.getInt("skillDistances",0)&15;
+        targets.unique=plan.getString("wantUnique","");
         targets.manualPair=plan.getString("parentSelection","");
         syncDefault = plan.getBoolean("scenarioSync",true);
     }
@@ -137,7 +141,7 @@ final class ScenarioDialog {
             String text=ParentPairDialog.select(host,runnerName(),goal,filter,targets,true,this::refresh);
             if (targets.parents.isEmpty()) host.message(text);
         });
-        host.label(form,"先比计划里的技能因子和目标红因子，再比共同 GⅠ、目标蓝星。点推荐组合可自己换。",13,MainActivity.MUTED,false,6);
+        host.label(form,"录入候选后自动推荐双亲。先比技能和红因子，再比共同 GⅠ、蓝星。可自行更换，固有版本需另核对。",13,MainActivity.MUTED,false,6);
         field(form, () -> ParentPairDialog.show(host,runnerName(),goal,filter,targets,this::refresh))
                 .setText("添加双亲候选 · 查看战绩");
         supports = field(form, () -> showGuide(true));
@@ -194,37 +198,9 @@ final class ScenarioDialog {
     }
 
     private void skillGoals() {
-        ScrollView scroll = new ScrollView(host);
-        LinearLayout list = form(scroll);
-        host.label(list,goal == ScenarioGuide.BLUE ? "希望后代继承的技能提示" : "本局想学的技能",
-                16,MainActivity.INK,true,0);
-        host.label(list,SkillGroups.NOTES[targets.style],14,MainActivity.MUTED,false,6);
-        EditText input = input(list,"输入技能原名，用顿号分隔");
-        input.setSingleLine(false);
-        input.setMaxLines(4);
-        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(160)});
-        input.setText(targets.skills);
         String aptitude=host.runners.traits(runner);
         int distance=goal==ScenarioGuide.RACE ? filter : aptitude==null ? -1 : PlanTargets.initialDistance(aptitude);
-        String template=PlanTargets.template(targets.style,distance);
-        host.label(list,(runner.isEmpty() ? "" : RunnerCatalog.title(runner)+" · ")+(distance<0 ? "适性待确认" : ScenarioGuide.DISTANCE[distance])+" · "+SkillGroups.NAMES[targets.style],
-                14,MainActivity.GREEN,true,8);
-        host.label(list,template,14,MainActivity.INK,false,6);
-        if (distance>=0) field(list,()->input.setText(template)).setText("套用跑法＋距离模板");
-        field(list,()->input.setText(SkillGroups.EXAMPLES[targets.style])).setText("只用跑法模板");
-        field(list,()->{input.setText("");input.requestFocus();}).setText("清空后自定义");
-        for (String name : SkillGroups.EXAMPLES[targets.style].split("、")) {
-            field(list,() -> {
-                String text = input.getText().toString().trim();
-                for (String s : text.split("[、,，]")) if (SkillGroups.key(s).equals(SkillGroups.key(name))) return;
-                input.setText(text + (text.isEmpty() ? "" : "、") + name);
-            }).setText("＋  " + name);
-        }
-        host.label(list,"套用会替换输入框，保存前可增删。种马距离按本机适性建议，双亲推荐会比较整组。",13,MainActivity.MUTED,false,10);
-        new AlertDialog.Builder(host).setTitle(SkillGroups.NAMES[targets.style] + " · 技能目标").setView(scroll)
-                .setNegativeButton("取消",null).setPositiveButton("应用",(d,i) -> {
-                    targets.skills = input.getText().toString().trim(); refresh();
-                }).show();
+        new SkillPlanDialog(host,targets,goal==ScenarioGuide.BLUE,distance,this::refresh);
     }
 
     private void style() {
@@ -250,10 +226,11 @@ final class ScenarioDialog {
         surface.setVisibility(race ? View.VISIBLE : View.GONE);
         surface.setText("场地 · " + PlanTargets.SURFACES[targets.surface]);
         style.setVisibility(race || parent ? View.VISIBLE : View.GONE);
-        style.setText("目标跑法 · " + SkillGroups.NAMES[targets.style]);
+        style.setText( "本局跑法 · " + SkillGroups.NAMES[targets.style]);
         skills.setVisibility(style.getVisibility());
         skills.setText((parent ? "想传的技能" : "想学的技能") + " · " +
-                (targets.skills.isEmpty() ? "选例子或填写" : targets.skills));
+                (parent && targets.inheritanceStyle>=0 && targets.inheritanceStyle<5 ? SkillGroups.NAMES[targets.inheritanceStyle]+" · " : "")+
+                SkillPlan.summary(targets.skills)+(targets.unique.isEmpty() ? "" : "\n固有 · "+targets.unique));
         explanation.setVisibility(goal == ScenarioGuide.ALL ? View.GONE : View.VISIBLE);
         int size = ScenarioGuide.ordered(goal, filter).size();
         String caption = book == null ? "选择剧本" : "climax".equals(book.id) ? "巅峰杯" : book.name;

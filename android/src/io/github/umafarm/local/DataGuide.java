@@ -37,12 +37,12 @@ final class DataGuide {
         host.label(list,"我的资料 · 只保存在本机",16,GREEN,true,6);
         item(host,list,"可培育角色",host.runners.counts(),
                 "默认显示全部版本，只有已确认拥有的版本能选入计划。抽到新角色到「培育计划 → 选角色 → 更新已拥有」。");
-        item(host,list,"日常与仓库",host.jobsEditor.read().summary(),
-                "任务开关、库存和目标长期保留，台服 05:00 清当天进度。社团读清单，仓库读单件持有数，均需核对后保存。");
+        item(host,list,"日常和每日竞赛",host.jobsEditor.read().summary(),
+                "台服 05:00 更新进度。社团只选道具。每日竞赛可选金币或支援 Pt，按指定张数或剩余票券安排。");
         item(host,list,"竞技场和巡演","5 个赛道 · 3 组巡演",
                 "用本机持有版本的初始适性推荐五组练马人选。巡演按地点或材料选路线，不消耗 TP。");
         item(host,list,"每日传奇",host.runners.legendCount()+" 个目标",
-                "按版本记录碎片数量和升星差额。传奇赛主要报酬另用样本核对，不能当作库存。");
+                "选头像即可。只用匹配版本的碎片详情持有数计算差额，奖励与挑战券不计入。");
         item(host,list,"成品马库",rows + " 行",
                 "已练完的马。在「种马」按技能和蓝因子整理，给大赛马留位置。只建议标记，不会删除。");
         item(host,list,"双亲候选",parents + " 条",

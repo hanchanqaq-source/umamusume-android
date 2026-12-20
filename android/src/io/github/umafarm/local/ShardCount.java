@@ -7,10 +7,10 @@ final class ShardCount {
 
     static String describe(int held,int stars,int custom) {
         int target=custom>0 ? custom : next(stars);
-        String have=held<0 ? "数量待填" : "持有 "+held;
+        String have=held<0 ? "待识别" : "持有 "+held;
         if (stars==5) return have+" · 满星";
         if (target==0) return have;
-        if (held<0) return "待填 / "+target;
+        if (held<0) return "待读取 · 目标 "+target;
         return have+(held>=target ? " · 已够" : " · 差 "+(target-held));
     }
 }

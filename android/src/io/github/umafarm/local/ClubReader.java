@@ -95,6 +95,55 @@ final class ClubReader {
                 + " 项，请回助手核对名称和库存", view, signature);
     }
 
+    // The request flow compares the exact label only. Inventory, ordering and ties are irrelevant.
+    private static boolean sameLabel(Bitmap b,Ocr reader,Rect area,String item,String category) throws Exception {
+        String full=twice(b,reader,area);
+        if (item.equals(full.replace('赛','賽'))) return true;
+        String prefix=label(b,reader,area,category).replace('赛','賽');
+        if (item.equals(prefix)) return true;
+        // 盃 is absent in the OCR alphabet. Require the full width and the unique venue on both screens.
+        if (!"一哩CS南部盃優勝錦旗".equals(item) || area.width()<235 || area.width()>258) return false;
+        for (int pad : new int[]{3,5}) if (!reader.readEvent(b,area.left-pad,area.top-pad,area.right+pad,area.bottom+pad)
+                .matches("一哩CS南部[盃盂]?優勝錦旗")) return false;
+        return true;
+    }
+
+    static int requestRow(Bitmap b,Ocr ocr,String selected) throws Exception {
+        if (selected.isEmpty() || !"要求道具".equals(ocr.readEvent(b,285,42,432,87))) return -1;
+        boolean shoes=selected.endsWith(SHOES);
+        if (!tab(b,65,shoes) || !tab(b,414,!shoes)) return -1;
+        String section=shoes ? SHOES : FLAGS;
+        if (!section.equals(shoes ? ocr.readEvent(b,138,123,264,149) : ocr.readEvent(b,470,120,590,152))) return -1;
+        int found=-1;
+        for (int i=0;i<(shoes ? 5 : 6);i++) {
+            int y=ROWS[i];
+            Line name=ink(b,151,y-14,530,28);
+            if (name==null || name.area.left>168 || name.area.width()<90) continue;
+            if (!sameLabel(b,ocr,name.area,selected,section)) continue;
+            if (found>=0) return -1;
+            found=y+33;
+        }
+        return found;
+    }
+
+    static boolean confirmRequest(Bitmap b,Ocr ocr,String selected) throws Exception {
+        if (selected.isEmpty() || !tabAt(b,80,415) || !tabAt(b,420,831) || !tabAt(b,590,832)) return false;
+        if (!ocr.readEvent(b,290,393,429,434).matches("確[認认]?要求") ||
+                !ocr.readEvent(b,213,737,507,772).matches("8小時[內内]無法提出新的要求") ||
+                !"取消".equals(ocr.readEvent(b,164,816,238,856)) ||
+                !"捐贈上限".equals(ocr.readEvent(b,287,610,387,647))) return false;
+        Line name=ink(b,151,487,530,33);
+        return name!=null && name.area.left<=168 && name.area.width()>=90 &&
+                sameLabel(b,ocr,name.area,selected,selected.endsWith(SHOES) ? SHOES : FLAGS);
+    }
+
+    private static boolean tabAt(Bitmap b,int x,int y) {
+        int[] pixel=new int[9];
+        b.getPixels(pixel,0,3,x,y,3,3);
+        for (int c : pixel) if ((c>>8&255)<172 || (c&255)>60 || (c>>8&255)-(c>>16&255)<28) return false;
+        return true;
+    }
+
     private static boolean tab(Bitmap image, int x, boolean selected) {
         int[] pixels = new int[9];
         image.getPixels(pixels, 0, 3, x, 132, 3, 3);

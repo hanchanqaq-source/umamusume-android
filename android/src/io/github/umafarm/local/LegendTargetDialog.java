@@ -75,7 +75,7 @@ final class LegendTargetDialog {
             boolean same = bound != null && RunnerCatalog.title(bound.label).equals(label);
             p.edit().putString("draft",same ? "" : label).remove("draftFull").remove("draftAlias").apply();
             host.render();
-            ShardDialog.show(host,label);
+            host.message("已选择 "+label);
         });
     }
 

@@ -13,7 +13,7 @@ public final class BreedingPolicy {
         public String blue = ANY, red = ANY, distance = "一哩", style = "前列";
         public int minSelf = 3, minFamily = 9, minRed = 1, minHits, minWhites;
         public String[] wanted = {};
-        public boolean reroll;
+        public boolean reroll, freeOnly;
         public int reserveTp, limit = 1;
     }
 
@@ -24,6 +24,7 @@ public final class BreedingPolicy {
         public String blue, red;
         public int self = -1, family = -1, redStars = -1, whiteCount = -1;
         public String[] whites;
+        public boolean verifiedFree;
         public int priceTp = -1, currentTp = -1, used = -1;
     }
 
@@ -133,7 +134,8 @@ public final class BreedingPolicy {
                 p.minSelf > 0 || p.minFamily > 0 || p.minRed > 0;
         if (!factorTarget && p.minHits == 0 && p.minWhites == 0)
             return new Result("不标记",purpose,"未设置筛选条件。",hits,false,"未设置目标，不建议重抽。");
-        if (p.reroll && (!within(s.priceTp,1,999) || !within(s.currentTp,0,999) || !within(s.used,0,99)))
+        if (p.reroll && (!within(s.used,0,99) || (s.verifiedFree ? s.priceTp!=0 :
+                !within(s.priceTp,1,999) || !within(s.currentTp,0,999))))
             return hold("请核对仅用 TP 的重抽价格、当前 TP 和本局已用次数");
         boolean blueOk = (ANY.equals(p.blue) || blue(p.blue).equals(blue(s.blue)))
                 && s.self >= p.minSelf && s.family >= p.minFamily;
@@ -154,6 +156,11 @@ public final class BreedingPolicy {
         if (!p.reroll) budget = "重抽开关已关闭。";
         else if (!"不标记".equals(mark)) budget = "建议保留当前因子，不重抽。";
         else if (s.used >= p.limit) budget = "达到本局重抽上限。";
+        else if (s.verifiedFree) {
+            suggest=true;
+            budget="本次已核对活动免费，可考虑手动重抽 1 次。下一次需重新核对。";
+        }
+        else if (p.freeOnly) budget="当前仅允许活动免费。此次需 TP，跳过。";
         else if (s.currentTp - s.priceTp < p.reserveTp) budget = "可用 TP 不足或低于预留量，不重抽。";
         else {
             suggest = true;

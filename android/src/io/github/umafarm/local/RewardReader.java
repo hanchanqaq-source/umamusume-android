@@ -15,7 +15,7 @@ final class RewardReader {
     }
 
     /** Isolate the white label from the green control without shrinking it into the surrounding padding. */
-    private static String control(Ocr ocr,Bitmap b,int[] bounds,int halfHeight,StringBuilder samples) throws Exception {
+    static String control(Ocr ocr,Bitmap b,int[] bounds,int halfHeight,StringBuilder samples) throws Exception {
         int x=bounds[0],y=bounds[1],w=bounds[2],width=w*2,height=halfHeight*2;
         int[] pixels=new int[width*height];
         b.getPixels(pixels,0,width,x-w,y-halfHeight,width,height);
@@ -49,7 +49,7 @@ final class RewardReader {
     }
 
     // Returns null if more than one plausible activated control exists in the region.
-    private static int[] find(Bitmap b,int start,int end,int minWidth) {
+    static int[] find(Bitmap b,int start,int end,int minWidth) {
         int[] pixels=new int[(end-start)*720];
         b.getPixels(pixels,0,720,0,start,720,end-start);
         int[] result=null;
@@ -70,6 +70,18 @@ final class RewardReader {
             }
         }
         return result;
+    }
+
+    static int current(Bitmap image,Ocr ocr) throws Exception {
+        String title=RewardPolicy.canonical(read(ocr,image,360,64,113,23));
+        if (title.matches("禮物盒|禮物箱|禮物|信箱")) return 2;
+        if (!title.equals("任務")) return -1;
+        int[] selected=find(image,94,252,100);
+        if (selected==null) return -1;
+        String tab=control(ocr,image,selected,19,null);
+        for (int i : new int[]{0,1,3})
+            if (RewardPolicy.verify(RewardPolicy.MODES[i],title,tab,"全部領取",400,1100)!=null) return i;
+        return -1;
     }
 
     static RewardPolicy.Frame read(Bitmap image,Ocr ocr,String mode) throws Exception {

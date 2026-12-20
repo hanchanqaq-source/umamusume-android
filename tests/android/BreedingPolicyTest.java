@@ -123,6 +123,16 @@ public final class BreedingPolicyTest {
         p.reserveTp = 30;
         Result r = review(p,s);
         check(!r.paused && r.suggestReroll && r.rerollReason.contains("30"));
+        p.freeOnly=true;
+        check(!review(p,s).suggestReroll);
+        s.verifiedFree=true;
+        hold(p,s);
+        s.priceTp=0;
+        check(review(p,s).suggestReroll);
+        s.verifiedFree=false;
+        hold(p,s);
+        p.freeOnly=false;
+        s.priceTp=30;
         check(review(p,s).suggestReroll && s.used == 0 && s.currentTp == 60);
         s.currentTp = 59;
         label(p,s,"不标记");

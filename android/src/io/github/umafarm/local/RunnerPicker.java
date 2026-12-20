@@ -205,7 +205,7 @@ final class RunnerPicker {
             LinearLayout box = new LinearLayout(host);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(host.dp(12), host.dp(2), host.dp(12), 0);
-            if (legend) host.label(box,"繁中服 · 截至 2026 年 7 月 23 日。点头像选择并填写碎片数，绿色边框为当前选择。",14,MUTED,false,4);
+            if (legend) host.label(box,"繁中服 · 截至 2026 年 7 月 23 日。点头像选目标。读到持有数后显示升星差额。",14,MUTED,false,4);
             else if (!manage) {
                 LinearLayout bar = new LinearLayout(host);
                 box.addView(bar,host.full(4));

@@ -10,6 +10,8 @@ final class PlanTargets {
     static final String[] JOBS = {"社团 · 读取库存", "传奇 · 核对碎片", "竞技场 · 已报名第 5 场快进"};
     static final String[] MODES = {"club","legend","stadium"};
     int extra = -1, surface, style = 4;
+    int inheritanceStyle=-1, skillDistances;
+    String unique="";
     String skills = "", manualPair = "", parents = "";
 
     static String template(int style,int distance) {

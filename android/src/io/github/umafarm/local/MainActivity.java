@@ -333,14 +333,14 @@ public final class MainActivity extends Activity {
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hint = label(operations, "", 14, MUTED, false, 5);
         daily = new CheckBox(this);
-        daily.setText("这次只做日常");
+        daily.setText("先做已勾选的日常");
         daily.setTextColor(INK);
         daily.setTextSize(16);
         daily.setMinHeight(dp(44));
-        daily.setChecked(plan.getBoolean("dailyOnly",false));
+        daily.setChecked(plan.getBoolean("dailyBeforeTrain",false));
         operations.addView(daily, full(0));
         daily.setOnCheckedChangeListener((button,checked) -> {
-            plan.edit().putBoolean("dailyOnly",checked).apply();
+            plan.edit().putBoolean("dailyBeforeTrain",checked).remove("dailyStartBeforeTrain").apply();
             render();
         });
         launch = button("",WHITE,GREEN,v -> launchSelected());
@@ -348,13 +348,15 @@ public final class MainActivity extends Activity {
         readyActions = row(operations, 6);
         readyActions.setOrientation(LinearLayout.VERTICAL);
         moreActions = new LinearLayout(this);
-        moreToggle = disclosure(readyActions, moreActions, "其他培育方式");
+        moreToggle = disclosure(readyActions, moreActions, "只看建议、比赛快进和游戏自主培育");
         moreActions.addView(button("只看下一步建议",GREEN,PALE,v -> start("observe")), full(0));
-        moreActions.addView(button("巅峰杯 · 赛后快进一场", GREEN, PALE,
+        label(moreActions,"只读当前页面并给出选择建议，不会点按。",13,MUTED,false,5);
+        moreActions.addView(button("巅峰杯 · 快进已报名的一场", GREEN, PALE,
                 v -> confirmCareerRace()), full(8));
+        label(moreActions,"需先在巅峰杯报名。仅尝试本场快进和赛后页面，未实局验收。",13,MUTED,false,6);
         nativeButton = button("", 0xff694004, 0xffffe6b7, v -> confirmNative());
         moreActions.addView(nativeButton, full(8));
-        label(moreActions, "自主培育单局消耗 15 点自然 TP。游戏接手后无法撤销。", 13, MUTED, false, 8);
+        label(moreActions, "仅限 URA，由游戏自己的功能跑一局，沿用游戏内编组。消耗 15 点自然 TP，不用下面的训练参数。", 13, MUTED, false, 8);
         buildPlan(page);
         LinearLayout reference=row(page,8);
         reference.addView(button("技能与事件资料",GREEN,PALE,v->ReferenceDialog.open(this)),weighted(0));
@@ -363,53 +365,31 @@ public final class MainActivity extends Activity {
     }
 
     private void launchSelected() {
-        if (!daily.isChecked()) { confirmRun(); return; }
-        selectPage(0);
-        pages[0].scrollTo(0,0);
-    }
-
-    void launchJob(int i) {
-        DailyChecklist d=jobsEditor.read();
-        if (!canEditScenario() || !d.pending(i)) return;
-        switch(i) {
-            case DailyChecklist.EVENT: selectPage(1);return;
-            case DailyChecklist.TOUR: TourDialog.show(this);return;
-            case DailyChecklist.REWARD: RewardDialog.launch(this);return;
-            case DailyChecklist.ARENA:
-                if (d.canRefill()) jobsEditor.refill();
-                else confirmStadium();
-                return;
-            case DailyChecklist.LEGEND:
-                if (LegendTargetDialog.selected(this).isEmpty()) {LegendTargetDialog.choose(this);return;}
-                new AlertDialog.Builder(this).setTitle("每日传奇 · 只读核对")
-                        .setMessage("先在游戏里打开「"+LegendTargetDialog.selected(this)+"」的竞赛详情。读取后 2 分钟内核对样本，确认后可比对碎片。不会参赛。")
-                        .setNeutralButton("核对样本",(b,w)->LegendTargetDialog.show(this))
-                        .setNegativeButton("返回",null)
-                        .setPositiveButton(LegendTargetDialog.ready(this) ? "比对碎片" : "读取样本",
-                                (b,w)->start(LegendTargetDialog.ready(this) ? "legend" : "legend_bind")).show();
-                return;
-            default: readDaily(i==DailyChecklist.SHOP);
+        if (daily.isChecked() && jobsEditor.hasStart() && !dailyStarted()) {
+            jobsEditor.startDaily();
+            if (plan.getBoolean("running",false) && "daily_flow".equals(plan.getString("mode","")))
+                plan.edit().putLong("dailyStartBeforeTrain",jobsEditor.read().day).apply();
+            return;
         }
+        confirmRun();
     }
 
-    private void readDaily(boolean shop) {
-        new AlertDialog.Builder(this).setTitle(shop ? "检查特卖 · 不兑换" : "读取社团库存")
-                .setMessage((shop ? "先打开限时特卖的商品列表，回到顶部，取消所有勾选。只核对金币、商品和按钮，不花金币。需 720 × 1280。" :
-                        "先打开社团 → 要求道具，选择运动鞋或锦旗，按持有数升序回到顶部。读当前可见项，回助手核对保存。读仓库单件详情，请点「选道具 → 读仓库单件详情」。")+
-                        "\n\n请保持游戏全屏。若普通截图黑屏，选系统共享。本次只读两帧，不录音、不存图。")
-                .setNegativeButton("返回",null).setNeutralButton("普通截图",(b,w)->start(shop ? "shop_preview" : "club"))
-                .setPositiveButton("系统共享",(b,w)->requestProjection(shop ? SHOP_DISPLAY : CLUB_DISPLAY)).show();
+    private boolean dailyStarted() {
+        return plan.getLong("dailyStartBeforeTrain",-1)==jobsEditor.read().day;
     }
 
     void shopOptions() {
-        boolean on=jobsEditor.read().pending(DailyChecklist.SHOP);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("限时特卖")
-                .setMessage((on ? "" : "请先勾选限时特卖，已完成时可撤销记录。\n\n")+
-                        "勾选仅开放检查。只读检查不会购买。手动开启整店兑换会花费普通金币，请核对所有商品。")
-                .setNegativeButton("返回",null).setPositiveButton("只读检查",(b,w)->readDaily(true))
-                .setNeutralButton("整店兑换说明",(b,w)->confirmShop()).show();
-        d.getButton(-1).setEnabled(on);
-        d.getButton(-3).setEnabled(on);
+        boolean on=jobsEditor.read().selected(DailyChecklist.SHOP);
+        new AlertDialog.Builder(this).setTitle("限时特卖 · 普通金币全买")
+                .setMessage("勾选后，启动日常并打开特卖列表顶部，助手会全选本店商品并兑换，无需逐次确认。包括屏幕外商品，可能花完金币。\n\n只认普通金币，每天最多 3 次。余额、价格或回执不清就停，不使用宝石。")
+                .setNegativeButton("返回",null)
+                .setPositiveButton(on && plan.getBoolean("shopAllCoins",false) ? "关闭全买" : "开启金币全买",(b,w)->{
+                    if (!canEditScenario()) return;
+                    boolean next=!(on && plan.getBoolean("shopAllCoins",false));
+                    int bit=1<<DailyChecklist.SHOP, mask=jobsEditor.read().mask;
+                    plan.edit().putBoolean("shopAllCoins",next).putInt("jobs",next ? mask|bit : mask&~bit).apply();
+                    render();
+                }).show();
     }
 
     private int alternate() {
@@ -478,11 +458,14 @@ public final class MainActivity extends Activity {
                 .putString("planParents",book==null ? "" : targets.parents);
         edit.putInt("alternate",next).putBoolean("scenarioSync",book == null || syncFocus);
         if (book == null) {
-            edit.remove("scenarioExtra").remove("scenarioSurface").remove("scenarioStyle").remove("scenarioSkills");
+            edit.remove("scenarioExtra").remove("scenarioSurface").remove("scenarioStyle").remove("scenarioSkills")
+                    .remove("inheritStyle").remove("skillDistances").remove("wantUnique");
         } else {
             edit.putInt("scenarioExtra", goal == ScenarioGuide.BLUE ? targets.extra : -1)
                     .putInt("scenarioSurface",targets.surface).putInt("scenarioStyle",targets.style)
-                    .putString("scenarioSkills",targets.skills);
+                    .putString("scenarioSkills",targets.skills)
+                    .putInt("inheritStyle",goal==ScenarioGuide.BLUE ? targets.inheritanceStyle : -1)
+                    .putInt("skillDistances",targets.skillDistances).putString("wantUnique",targets.unique);
         }
         int primary = PlanTargets.primary(goal,filter);
         if (sync) edit.putString("focus", FOCUS[primary]);
@@ -601,23 +584,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void confirmShop() {
-        new AlertDialog.Builder(this).setTitle("用普通金币全选兑换本店商品？")
-                .setMessage("请先逐项核对本次限时特卖的全部商品和价格，再回到列表顶部，保持全未选。\n\n"
-                        + "确认后自动全选当前店的可选商品，包括屏幕外的商品，并点按「决定」和「兑换」。仅限普通金币，不使用宝石或付费。\n\n"
-                        + "助手只能核对前 3 项商品图标和金币总额，无法逐项核实屏外商品。可能花完现有金币，自动点按有账号风险。\n\n"
-                        + "本机每天最多 3 次，台服时间 05:00 换日。确认前预留一次，未核实回执则暂停当天自动兑换，次日少一次。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确认全选并用金币兑换", (dialog, which) -> start("shop"))
-                .show();
-    }
-
     private void buildRecognition(LinearLayout page) {
         LinearLayout test = featureCard(page);
         LinearLayout heading = featureHeading(test, "离线自检    /    不进游戏", R.drawable.recognition);
         label(heading, "本机运行检查", 21, WHITE, true, 5).setAccessibilityHeading(true);
-        label(test, "用示例图检查库存、任务文字和领取按钮识别。", 14, 0xffe2fff3, false, 6);
-        test.addView(button("检查 9 个示例", INK, MINT, v -> DailyCheck.open(this)), full(12));
+        label(test, "本机核对任务、邮箱、竞赛券和角色碎片。", 14, 0xffe2fff3, false, 6);
+        test.addView(button("检查日常识别", INK, MINT, v -> DailyCheck.open(this)), full(12));
 
         LinearLayout panel = card(page, WHITE);
         section(panel, "识别游戏画面").setText("只读测试");
@@ -803,7 +775,11 @@ public final class MainActivity extends Activity {
         planSummary = label(box, "", 14, MUTED, false, 0);
         planSummary.setOnClickListener(v -> planToggle.performClick());
         LinearLayout panel = parameters;
-        label(panel, "保存计划时带入训练方向。手动换属性会切回单项，体力线、失败率和动作上限保留你的设置。", 14, MUTED, false, 6);
+        label(panel,"不熟悉参数就选「稳妥试跑」。保存计划时可带入主副属性。下面控制单次动作数和休息条件，不会自动学习。",14,MUTED,false,6);
+        LinearLayout presets=row(panel,8);
+        presets.addView(button("稳妥试跑",WHITE,GREEN,v->preset(1,50,0)),weighted(0));
+        presets.addView(button("恢复默认",GREEN,PALE,v->preset(10,40,5)),weighted(8));
+        label(panel,"自定义 · 手动换属性会切回单项",14,INK,true,9);
         focus = new RadioGroup(this);
         focus.setOrientation(RadioGroup.HORIZONTAL);
         focus.setBackground(shape(0xfff0f4f2, 13));
@@ -889,6 +865,15 @@ public final class MainActivity extends Activity {
         return focus.indexOfChild(focus.findViewById(focus.getCheckedRadioButtonId()));
     }
 
+    private void preset(int actions,int rest,int failure) {
+        if (!canEditScenario()) return;
+        limit.setProgress(actions);
+        stamina.setProgress(rest);
+        risk.setProgress(failure);
+        savePlan();
+        render();
+    }
+
     private void savePlan() {
         plan.edit().putString("focus", FOCUS[selection()]).putInt("limit", limit.getProgress())
                 .putInt("stamina", stamina.getProgress()).putInt("risk", risk.getProgress()).apply();
@@ -921,7 +906,7 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
-    private void confirmRun() {
+    void confirmRun() {
         String runner = plan.getString("scenarioRunner","");
         if (!runners.selectable(runner)) { message("没有确认持有这个版本，请先更新选马。"); return; }
         new AlertDialog.Builder(this)
@@ -1033,17 +1018,17 @@ public final class MainActivity extends Activity {
         update(ordinaryButton, session == null ? "逐步核对一局 · 测试用" : "继续核对 / 报告失败 / 取消本局");
         pause.setVisibility(active && session != null ? View.VISIBLE : View.GONE);
         boolean choosing = !active && session == null;
-        boolean jobs = daily.isChecked();
+        boolean jobs = daily.isChecked() && !dailyStarted() && jobsEditor.hasStart();
         daily.setVisibility(choosing ? View.VISIBLE : View.GONE);
         DailyChecklist tasks = jobsEditor.read();
         jobsEditor.render(tasks,choosing);
         eventTarget.setVisibility(tasks.pending(DailyChecklist.EVENT) ? View.VISIBLE : View.GONE);
         if (tasks.pending(DailyChecklist.EVENT)) update(eventTarget,"今日活动 · "+jobsEditor.description(DailyChecklist.EVENT,tasks)+
-                (jobs ? "\n准备训练时，请取消「这次只做日常」。" : ""));
+                (jobs ? "\n已选择先做日常。" : ""));
         tpBudget.setEnabled(choosing);
         tpBudget.setAlpha(choosing ? 1f : .5f);
         launch.setVisibility(choosing ? View.VISIBLE : View.GONE);
-        update(launch, jobs ? "查看今天的安排" : "启动培育");
+        update(launch, jobs ? "先启动日常" : daily.isChecked() && dailyStarted() ? "继续培育" : "启动培育");
         launch.setEnabled((connected || jobs) && choosing);
         launch.setAlpha(launch.isEnabled() ? 1f : 0.5f);
         readyActions.setVisibility(connected && choosing && !jobs ? View.VISIBLE : View.GONE);
@@ -1067,9 +1052,12 @@ public final class MainActivity extends Activity {
             update(state, active ? "普通单局 · 只读核对中" : "普通单局暂停 · 去工具页继续");
             update(hint, plan.getString("status", "") + (active ? "" : "\n上次记录（换页后请重新核对） · " + session.status()));
         } else if (!active) {
-            update(state, jobs ? "只做日常" : "接手当前培育");
-            update(hint, jobs ? "到日常页按卡片操作，完成后再登记。不会开始培育。" :
+            update(state, jobs ? "日常完成后再培育" : "接手当前培育");
+            update(hint, jobs ? "先执行已开启的日常。回到助手点「继续培育」，接手已开局的训练页。" :
                     "从已开局的训练页继续。请在游戏中自行处理比赛和技能。");
+        } else if ("daily_flow".equals(mode)) {
+            update(state,"日常执行中");
+            update(hint,plan.getString("status","")+"。点悬浮条停止。");
         } else if ("shop".equals(mode)) {
             update(state, "限时特卖 · 金币兑换");
             update(hint, plan.getString("status", "") + "。点悬浮条可停止，已提交的兑换无法撤销。");

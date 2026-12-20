@@ -33,7 +33,7 @@ public final class DailySettingsTest {
         check(!ClockPolicy.warning(10,10).isEmpty() && !ClockPolicy.warning(0,10).isEmpty());
         check(ShardCount.next(3)==200 && ShardCount.next(4)==300 && ShardCount.next(0)==0);
         check(ShardCount.describe(101,3,0).contains("差 99") && ShardCount.describe(212,3,0).contains("已够"));
-        check(ShardCount.describe(3,5,99).contains("满星") && ShardCount.describe(-1,2,0).contains("待填"));
+        check(ShardCount.describe(3,5,99).contains("满星") && ShardCount.describe(-1,2,0).contains("待读取"));
         for (int i=0;i<TourPlan.SITES.length;i++) check(TourPlan.rewards(i).size()>=2);
         check(TourPlan.rewards(0).contains(TourPlan.SHOES[3]) && TourPlan.rewards(2).contains(TourPlan.SHOES[2]));
         System.out.println("Daily settings OK");

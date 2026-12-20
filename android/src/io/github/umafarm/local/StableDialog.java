@@ -66,7 +66,8 @@ final class StableDialog {
         int goal = ScenarioGuide.fromStorage(plan.getInt("scenarioGoal",ScenarioGuide.ALL));
         int focus = goal == ScenarioGuide.BLUE ? plan.getInt("scenarioFilter",-1) : -1;
         if (focus >= 5) focus = -1;
-        int current = style == -1 ? plan.getInt("scenarioStyle",4) : style;
+        int inherit=goal==ScenarioGuide.BLUE ? plan.getInt("inheritStyle",-1) : -1;
+        int current = style == -1 ? (inherit>=0 && inherit<5 ? inherit : plan.getInt("scenarioStyle",4)) : style;
         String skills = style == -1 ? plan.getString("scenarioSkills","") : "";
         boolean chosen = current>=0 && current<4;
         String label = chosen ? SkillGroups.NAMES[current] : "自动比较四种";

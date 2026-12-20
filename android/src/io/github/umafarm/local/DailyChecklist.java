@@ -1,10 +1,10 @@
 package io.github.umafarm.local;
 
-/** Only the user can attest to a completed game action. Never infer it from a click or a read. */
+/** Skip only an explicit completion or a matched game receipt. */
 final class DailyChecklist {
-    static final int CLUB=0, LEGEND=1, ARENA=2, SHOP=3, EVENT=4, TOUR=5, REWARD=6;
-    static final int[] ORDER = {EVENT, ARENA, CLUB, LEGEND, TOUR, SHOP, REWARD};
-    static final String[] NAMES = {"社团道具请求","每日传奇","竞技场","限时特卖","活动任务","全国巡演","任务与邮箱"};
+    static final int CLUB=0, LEGEND=1, ARENA=2, SHOP=3, EVENT=4, TOUR=5, REWARD=6, RACE=7;
+    static final int[] ORDER = {EVENT, ARENA, CLUB, RACE, LEGEND, TOUR, SHOP, REWARD};
+    static final String[] NAMES = {"社团道具请求","每日传奇","竞技场","限时特卖","活动任务","全国巡演","任务与邮箱","每日竞赛"};
     final int mask, goal, done, rounds, refills, budget;
     final boolean limited, empty;
     final long day;
@@ -15,11 +15,11 @@ final class DailyChecklist {
 
     DailyChecklist(int selected,int goal,int done,int rounds,long recorded,long now,
                    boolean limited,boolean empty,int refills,int budget) {
-        mask = selected & 127;
+        mask = selected & 255;
         this.goal = goal >= 1 && goal <= 999 ? goal : 1;
         day = day(now);
         boolean today = recorded == day;
-        this.done = today ? done & 123 : 0;
+        this.done = today ? done & 251 : 0;
         this.rounds = today ? Math.max(0,Math.min(999,rounds)) : 0;
         this.refills = today ? Math.max(0,Math.min(999,refills)) : 0;
         this.budget = budget>=0 && budget<=999 ? budget : 0;
@@ -42,6 +42,8 @@ final class DailyChecklist {
 
     static int job(String mode) {
         if ("stadium".equals(mode)) return ARENA;
+        if ("race_daily".equals(mode)) return RACE;
+        if ("club_send".equals(mode)) return CLUB;
         if ("mission_stream".equals(mode)) return EVENT;
         if ("stock_stream".equals(mode) || "club".equals(mode) || "club_stream".equals(mode)) return CLUB;
         if ("shard_stream".equals(mode) || "legend".equals(mode) || "legend_bind".equals(mode)) return LEGEND;
@@ -51,6 +53,7 @@ final class DailyChecklist {
     }
 
     boolean permits(String mode) {
+        if ("daily_flow".equals(mode)) return next()>=0;
         int i = job(mode);
         return i<0 || pending(i) && (i!=ARENA || !empty);
     }
@@ -61,9 +64,9 @@ final class DailyChecklist {
     }
 
     String arenaStatus() {
-        String count = limited ? rounds + " / " + goal + " 轮" : "已打 " + rounds + " 轮";
-        return count + (capped() ? " · 达到上限" : empty ? canRefill() ? " · 等你确认补充" : " · 等待恢复" :
-                limited ? " · 已补 " + refills + "/" + budget + " 次" : " · 自然 RP 用完即停");
+        String progress=limited ? "活动 · "+rounds+" / "+goal+" 轮" : "自然 RP · 第 5 场快进";
+        return progress+(capped() ? " · 已达上限" : empty ? " · 等待恢复" :
+            limited ? " · "+(budget==0 ? "不补 RP" : "最多补 "+budget+" RP") : "");
     }
 
     String summary() {
@@ -74,18 +77,19 @@ final class DailyChecklist {
         if (mask==0) return "今天想做什么？";
         int next=next();
         if (next<0) return selected(ARENA) && empty && !capped() ? "等竞技场 RP 恢复" : "今天的安排已完成";
-        String[] verbs={"发社团请求","打每日传奇","打竞技场","检查限时特卖","看活动任务","安排全国巡演","领任务和邮箱奖励"};
+        String[] verbs={"发社团请求","打每日传奇","打竞技场","检查限时特卖","看活动任务","安排全国巡演","领任务和邮箱奖励","打每日竞赛"};
         return "今天先"+(next==ARENA && canRefill() ? "核对竞技场 RP" : verbs[next]);
     }
 
     String following() {
         java.util.List<String> rest=new java.util.ArrayList<>();
         int first=next();
-        for (int i : ORDER) if (i!=first && pending(i)) rest.add(NAMES[i]);
+        String[] brief={"社团请求","传奇","竞技场","特卖","活动","巡演","领奖","每日竞赛"};
+        for (int i : ORDER) if (i!=first && pending(i)) rest.add(brief[i]);
         if (!rest.isEmpty()) return "接着做　"+String.join("、",rest);
         if (mask==0) return "勾选想做的项目，以后每天自动沿用。";
-        if (first<0) return selected(ARENA) && empty && !capped() ? "恢复后到「次数与补充」取消暂停。" :
+        if (first<0) return selected(ARENA) && empty && !capped() ? "RP 恢复后可以重新启动日常。" :
                 "明天会保留目标，从头记录进度。";
-        return "点下方卡片设置目标，完成后再登记。";
+        return "按下面的设置执行，完成的项目会跳过。";
     }
 }
