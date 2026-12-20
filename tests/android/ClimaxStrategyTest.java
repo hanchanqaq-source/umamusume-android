@@ -111,6 +111,12 @@ public final class ClimaxStrategyTest {
         hold(rank(white,healthy,0));
         hold(rank(white,healthy,1,(Option[])null));
         Config ss = Config.allSS(RACE_WHITE, "目标杯");
+        check(recoveryOrGuts(ss,ZERO,30,108,true).best.name.equals("体力 +15"));
+        check(recoveryOrGuts(ss,ZERO,30,108,false).best.name.equals("毅力 +15"));
+        check(recoveryOrGuts(ss,ZERO,108,108,true).ranked.get(1).score == 0);
+        check(recoveryOrGuts(ss,ZERO,102,108,true).ranked.get(1).score == 6);
+        hold(recoveryOrGuts(ss,ZERO,109,108,true));
+        check(ss.energyWeight == 1);
         for (int target : ss.targets) check(target == 1100);
         Option power = new Option(TRAIN,"力量",new int[]{0,0,10,0,0},0,0,0,NONE);
         Option sprint = new Option(TRAIN,"速度",new int[]{10,0,0,0,0},0,0,0,NONE);

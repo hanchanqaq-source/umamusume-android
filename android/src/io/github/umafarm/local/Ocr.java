@@ -44,6 +44,7 @@ public final class Ocr implements AutoCloseable {
     private final FloatBuffer input = floats(channels.length);
     private final FloatBuffer output;
     private final float[] scores;
+    private final OcrLineCache cache = new OcrLineCache();
     private boolean closed;
 
     public Ocr(Context context) throws Exception {
@@ -108,10 +109,16 @@ public final class Ocr implements AutoCloseable {
                 Math.round(right * sx), Math.round(bottom * sy));
         if (src.isEmpty()) return "";
         int width = Math.min(MAX_WIDTH, (int) Math.ceil(HEIGHT * (double) src.width() / src.height()));
-        int padded = Math.max(320, (width + STRIDE - 1) / STRIDE * STRIDE);
+        // Transparent pixels must not blend with the previous line in the shared bitmap.
+        if (screen.hasAlpha()) line.eraseColor(0);
         canvas.drawBitmap(screen, src, new Rect(0, 0, width, HEIGHT), filter);
         line.getPixels(pixels, 0, width, 0, 0, width, HEIGHT);
+        return cache.read(left, top, right, bottom, screen.getWidth(), screen.getHeight(),
+                threshold, pixels, width * HEIGHT, () -> infer(width, threshold));
+    }
 
+    private String infer(int width, float threshold) throws OrtException {
+        int padded = Math.max(320, (width + STRIDE - 1) / STRIDE * STRIDE);
         // PP-OCRv4 takes BGR planes in [-1, 1] with zero padding on the right.
         int plane = HEIGHT * padded;
         Arrays.fill(channels, 0, plane * 3, 0f);
@@ -158,9 +165,14 @@ public final class Ocr implements AutoCloseable {
         return Normalizer.normalize(text, Normalizer.Form.NFKC).replaceAll("\\s+", "");
     }
 
+    synchronized void clearCache() {
+        cache.clear();
+    }
+
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
+        clearCache();
         line.recycle();
         try {
             session.close();

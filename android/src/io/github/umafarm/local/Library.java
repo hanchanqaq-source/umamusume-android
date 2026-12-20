@@ -35,6 +35,14 @@ final class Library {
         private final List<String> records = new ArrayList<>();
         private final List<EventPolicy.Entry> events = new ArrayList<>();
         private final Map<String, String[]> masks = new HashMap<>();
+        private final Map<String, String> guides = new HashMap<>();
+
+        // A guide is reference text. It cannot create an EventPolicy.Entry.
+        String guide(String title) {
+            if (title == null || damaged) return "";
+            String value = guides.get(EventRule.canonical(title));
+            return value == null ? "" : value;
+        }
         boolean hasMasks() { return !masks.isEmpty(); }
 
         EventPolicy.Frame lookup(String signature, int top) {
@@ -174,7 +182,14 @@ final class Library {
                 result.events.add(entry);
                 String scope = context.startsWith("TW2.") ? "繁中双选画面" : f[4];
                 row += "\n上下文 " + scope + " · 目标 " + f[5] + " · 选项 " + String.join(" / ", original);
-            } else require(f.length == 4, error);
+            } else {
+                require(f.length == 4, error);
+                if (type == 2 && f[1].startsWith("guide.")) {
+                    String title = EventRule.canonical(f[2]);
+                    // Suppress ambiguous references, including equivalent Unicode spellings.
+                    result.guides.put(title, result.guides.containsKey(title) ? "" : f[3]);
+                }
+            }
             result.records.add(row);
         }
         require(types.size() == TYPES.size(), "四类资料均须提供");

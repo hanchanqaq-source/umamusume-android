@@ -114,6 +114,23 @@ public final class ClimaxStrategy {
 
     private ClimaxStrategy() {}
 
+    /** Equal bond gain cancels. Recovery must not score beyond this run's energy cap. */
+    public static Report recoveryOrGuts(Config c, int[] stats, int energy, int cap, boolean raceNext) {
+        if (!configValid(c) || energy < 0 || energy > cap || cap < 100 || cap > 120)
+            return hold("需核对体力上限与目标");
+        int recovery = Math.min(15, cap - energy);
+        // Preserve the caller's plan. A point of energy is worth more before a planned race.
+        Config copy = new Config(c.goal,c.targets,c.wantedG1);
+        copy.statWeights = c.statWeights.clone();
+        copy.catchUpWeight = c.catchUpWeight;
+        copy.energyWeight = raceNext && energy < c.minRaceEnergy ? 5 : 1;
+        State state = new State(RunnerNames.presets()[0], Math.min(energy,100-recovery),
+                0,0,stats,new int[]{0});
+        return rank(copy,state,2,
+                new Option(Kind.EVENT,"体力 +" + recovery,new int[5],recovery,0,0,new int[]{0}),
+                new Option(Kind.EVENT,"毅力 +15",new int[]{0,0,0,15,0},0,0,0,new int[]{0}));
+    }
+
     private static Report hold(String reason) {
         return new Report(Collections.emptyList(), null, reason);
     }

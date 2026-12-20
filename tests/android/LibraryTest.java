@@ -47,6 +47,29 @@ public final class LibraryTest {
             byte[] one = pack(1, DATA);
             reject(new Library(dir), one);
             Library db = new Library(dir, "SYNTHETIC");
+            String info = "character\tguide.one\t練習Ａ\t只读参考\n";
+            String duplicate = "character\tguide.two\t練習A\t有歧义\n";
+            Library sample = new Library(new File(dir,"guides"),"SYNTHETIC");
+            File temp = new File(dir,"guides");
+            check(temp.mkdir());
+            try {
+                sample.install(new ByteArrayInputStream(pack(1, DATA + info)));
+                check(sample.load().guide("練習A").equals("只读参考"));
+                check(sample.load().guide("練習").isEmpty());
+                ScreenReview preview = new ScreenReview(10,null);
+                preview.prepare(sample,"");
+                String message = "";
+                for (int i = 1; i <= 2; i++)
+                    message = preview.accept(i,i,i,true,EVENT,"panel",720,1280,0,
+                            new EventPolicy.Frame(true,"練習A",new String[]{"甲","乙"},new int[]{100,200}));
+                check(message.contains("只读参考") && message.contains("暂停"));
+                check(preview.suggestion()==null && preview.verifiedPage()==ScreenClassifier.Page.UNKNOWN);
+                sample.install(new ByteArrayInputStream(pack(2, DATA + info + duplicate)));
+                check(sample.load().guide("練習Ａ").isEmpty());
+            } finally {
+                for (File file : temp.listFiles()) Files.delete(file.toPath());
+                Files.delete(temp.toPath());
+            }
             String key = "TW2." + String.join("", java.util.Collections.nCopies(64, "a"));
             String tagged = DATA.replace("\t-\t", "\t" + key + "\t");
             reject(db, pack(1, tagged.replace(key, "TW2.missing")));

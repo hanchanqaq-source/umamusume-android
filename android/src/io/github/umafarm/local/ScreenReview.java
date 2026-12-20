@@ -99,6 +99,10 @@ final class ScreenReview {
                 // An unmatched but stable observation is useful as a note, never as a verified step.
                 if (!verified && now >= firstCheck && (long) w * h <= Integer.MAX_VALUE)
                     notebookEvent = frame;
+                if (notebookEvent != null && snapshot != null && d.reason.equals(EventPolicy.MISSING)) {
+                    String info = snapshot.guide(frame.title());
+                    if (!info.isEmpty()) return "未核实选项，暂停 · 同名离线攻略 · " + info;
+                }
                 if (d.matched) suggestion = libraryWarning + "事件 · 第 " + d.row + " 项 · " + d.effect;
                 if (d.matched && "自选规则".equals(d.effect))
                     return libraryWarning + "事件 · 自选规则对应第 " + d.row + " 项，未点击";

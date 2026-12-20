@@ -87,7 +87,7 @@ public final class MainActivity extends Activity {
         brand.setPadding(dp(10), 0, 0, 0);
         header.addView(brand, weighted(0));
         label(brand, "育成助手", 20, INK, true, 0);
-        label(brand, "繁中服 · 离线 0.4.0", 12, MUTED, false, 0);
+        label(brand, "繁中服 · 离线 0.5 开发版", 12, MUTED, false, 0);
         settings = button("服务设置", GREEN, PALE, v -> openSettings());
         header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
 
@@ -126,6 +126,8 @@ public final class MainActivity extends Activity {
         readyActions.setOrientation(LinearLayout.VERTICAL);
         readyActions.addView(button("只读识别 · 核对两帧", INK, MINT,
                 v -> start("screen")), full(0));
+        readyActions.addView(button("巅峰杯 · 赛后快进一场", WHITE, GREEN,
+                v -> confirmCareerRace()), full(10));
         LinearLayout regular = row(readyActions, 10);
         regular.addView(button("训练预览", INK, PALE,
                 v -> start("observe")), weighted(0));
@@ -522,6 +524,16 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void confirmCareerRace() {
+        new AlertDialog.Builder(this).setTitle("巅峰杯 · 赛后快进")
+                .setMessage("仅限 720 × 1280。先在游戏中手动报名，停在有「觀看結果」的出赛准备页。\n\n"
+                        + "每步核对两帧。点击观看结果后，仅在确认第一名时继续点过对手、积分、名次和奖励，跳过演唱会。最多 6 次。\n\n"
+                        + "不会报名、重赛或选事件。遇到未识别画面会等待或暂停。运行时请勿操作游戏，可点悬浮条停止。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("已报名，快进一场", (dialog, which) -> start("career_race"))
+                .show();
+    }
+
     private void confirmStadium() {
         new AlertDialog.Builder(this).setTitle("日常 · 竞技场快进")
                 .setMessage("请先手动选择对手并完成报名。仅支持 720 × 1280 队伍竞技场，第 4 场已结束、第 5 场参赛前的准备页。双帧核对后仅点一次免费「觀看結果」。\n\n"
@@ -654,7 +666,7 @@ public final class MainActivity extends Activity {
             if ("ordinary".equals(mode)) {
                 update(state, plan.getString("status", "请核对本局记录"));
             }
-            boolean daily = "shop".equals(mode) || "stadium".equals(mode) || "club".equals(mode) ||
+            boolean daily = "career_race".equals(mode) || "shop".equals(mode) || "stadium".equals(mode) || "club".equals(mode) ||
                     "legend".equals(mode) || "legend_bind".equals(mode);
             update(hint, daily ? plan.getString("status", "请核对日常记录") :
                     "先用只读识别核对页面，或用训练预览检查已有培育回合。只有执行模式会自动点按。");
@@ -665,6 +677,9 @@ public final class MainActivity extends Activity {
             update(state, "club".equals(mode) ? "社团 · 读取库存" :
                     "legend_bind".equals(mode) ? "每日传奇 · 读取样本" : "每日传奇 · 核对衣装");
             update(hint, "正在核对两帧。只读，不会发送请求、参赛或消耗资源。");
+        } else if ("career_race".equals(mode)) {
+            update(state, "巅峰杯 · 赛后快进");
+            update(hint, "已点 " + actions + " 次，最多 6 次。点悬浮条可停止。");
         } else if ("stadium".equals(mode)) {
             update(state, "日常 · 竞技场快进");
             update(hint, "只核对已报名的第 5 场，最多点一次免费观看结果。点悬浮条可停止。");

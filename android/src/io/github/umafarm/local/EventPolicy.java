@@ -101,6 +101,8 @@ public final class EventPolicy {
         }
     }
 
+    static final String MISSING = "未匹配标题、完整选项和上下文";
+
     static Decision hold(String reason) {
         return new Decision(0, "", "", reason);
     }
@@ -154,7 +156,7 @@ public final class EventPolicy {
             if (match != null) return hold("多条事件规则同时匹配");
             match = entry;
         }
-        if (match == null) return hold("未匹配标题、完整选项和上下文");
+        if (match == null) return hold(MISSING);
 
         int row = match.targetRow(current.rows);
         if (row < 0) return hold("目标文字重复");

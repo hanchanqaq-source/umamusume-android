@@ -6,14 +6,20 @@
 
 [V0.1 至 V1.0 版本表](docs/ROADMAP.md) · [V0.2 操作说明和测试报告](docs/V0.2.md)
 
-当前为 **0.4.0 开发测试版**。已在本地构建 APK。普通单局由玩家操作并逐步核对，因子和保存分别确认。完整无人值守育成还未通过实机验收。见 [V0.4 使用和验证](docs/V0.4.md)、[按目标挑选剧本](docs/SCENARIOS.md)、[巅峰杯回合与技能策略](docs/STRATEGY.md)。保留 [V0.3 离线库](docs/V0.3.md)，默认空库，未附实机截图或个人资料包。
+当前为 **[0.5.0-dev 开发版](docs/V0.5.md)**。「历战复盘」可自定五维目标，按剩余回合算出平均还需补多少，并离线比较事件选项。自定义赛程和无人值守育成仍待完成。
+
+**巅峰杯单场快进尚不可依赖。** 该实验入口具备点按能力，但本轮在游戏前台测试时未能启动快进，记录为 0 次点按。请手动完成比赛。
+
+普通单局继续由玩家操作并逐步核对，因子和保存分别确认。见 [V0.4 使用和验证](docs/V0.4.md)、[按目标挑选剧本](docs/SCENARIOS.md)、[巅峰杯回合与技能策略](docs/STRATEGY.md)。[V0.3 离线库](docs/V0.3.md)默认空库，仓库未附实机截图或个人资料包。
 
 ## 当前进度
 
 | 模块 | 已有实现 | 尚待确认 |
 | --- | --- | --- |
 | [排程](android/src/io/github/umafarm/local/TaskPlan.java) | 日常一次、练马 N 局、组合顺序、暂停恢复、结算回执去重 | 界面接入、真实日常完成信号与稳定的结算编号 |
-| [事件判断](android/src/io/github/umafarm/local/EventPolicy.java) | 支持手动规则和离线库规则，冲突暂停。比对两份观测、标题、选项与行位置，只给出建议 | 未附真实事件数据，不计算分支收益 |
+| [事件判断](android/src/io/github/umafarm/local/EventPolicy.java) | 双帧核对标题、完整选项、位置和上下文。唯一规则给建议，未匹配时可显示同名离线攻略，冲突暂停 | 尚未将查表文字自动转换为收益或点按 |
+| [历战复盘](android/src/io/github/umafarm/local/CareerReviewDialog.java) | 自填当前五维、目标、剩余回合和体力。三个加权示例，另有四个原皮小栗帽事件按属性缺口比较 | 只读复盘，未保存为计划或接入整局执行 |
+| [巅峰杯快进](android/src/io/github/umafarm/local/RaceFlow.java) | 设计范围为 720 × 1280 全屏、已手动报名的单场比赛，最多点按 6 次 | 前台运行未通过，需排查首次取帧与页面核对 |
 | [事件读图](android/src/io/github/umafarm/local/EventReader.java) | 留空尝试繁中双选，支持本地样本和未核实笔记。浅底区域可手动标注 | 需继续验证繁中字典缺字、不同衣装、三选和遮挡 |
 | [日常](android/src/io/github/umafarm/local/DailyCapture.java) | 竞技场第 5 场快进、单次限时金币特卖。社团库存和每日传奇目标只读 | 手动进入对应页面。尚未串联整套任务 |
 | [画幅](android/src/io/github/umafarm/local/GameViewport.java)与[连续采样](android/src/io/github/umafarm/local/EventSequence.java) | 核对居中游戏区、会话、时效、序号和尺寸 | 真实设备黑边、分辨率和响应时间待验证 |
@@ -23,6 +29,8 @@
 页面核对完成即停止，结果不会触发点按。现有执行模式会改变游戏进度。阅读需求和离线测试无需安装游戏、开启无障碍、登录账号或使用真实资源。
 
 ## 离线验证记录
+
+本版通过 29 条 Python 合成样例和 23 套 JVM 测试。[V0.5 复验说明](docs/V0.5.md)分别记录安卓离线回放、游戏前台测试和后续验收方案。下表保留此前版本的记录。
 
 | 复验项 | 结果 | 适用范围 |
 | --- | --- | --- |
