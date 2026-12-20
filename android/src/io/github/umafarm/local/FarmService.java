@@ -178,14 +178,32 @@ public final class FarmService extends AccessibilityService {
             if (!inGame) {
                 inGame = true;
                 showStop();
-                if (review != null) monitorReview(token);
+                if (review != null) {
+                    monitorReview(token);
+                    if (!valid(token)) return;
+                    final ScreenReview pending = review;
+                    final String rule = manualRule;
+                    // Reading both copies must not consume the two-frame time budget.
+                    worker.execute(() -> {
+                        try {
+                            pending.prepare(new Library(getFilesDir()), rule);
+                            main.post(() -> {
+                                if (valid(token) && review == pending) again(650);
+                            });
+                        } catch (RuntimeException | LinkageError e) {
+                            main.post(() -> {
+                                if (valid(token)) finish("资料库无法加载，停止核对");
+                            });
+                        }
+                    });
+                    return;
+                }
                 again(650);
                 return;
             }
             final Coach coach = plan;
             final ScreenReview check = review;
             final String regions = eventAreas;
-            final String rule = manualRule;
             final long frameTime = SystemClock.elapsedRealtime();
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 public void onFailure(int code) {
@@ -206,7 +224,6 @@ public final class FarmService extends AccessibilityService {
                                 if (reader == null) reader = new Ocr(getApplicationContext());
                                 int width = b.getWidth(), height = b.getHeight();
                                 if (check != null) {
-                                    check.prepare(new Library(getFilesDir()), rule);
                                     ScreenReader.Observation seen = new ScreenReader(reader, regions).read(b, true);
                                     main.post(() -> {
                                         if (!valid(token) || review != check) return;

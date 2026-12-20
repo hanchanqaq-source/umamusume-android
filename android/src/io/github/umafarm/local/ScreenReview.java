@@ -13,19 +13,20 @@ final class ScreenReview {
     private Page page;
     private String signature;
     private EventPolicy.Frame event;
-    private boolean closed;
+    private boolean prepared, closed;
 
     ScreenReview(long session, EventPolicy.Entry[] rules) {
         this.session = session;
         this.events = new EventSequence(session, MAX_AGE, rules);
     }
 
-    // Called on the serial OCR worker before posting the first observation.
+    // Pin one snapshot on the serial worker before starting the first screenshot.
     void prepare(Library library, String manual) {
-        if (page != null) return;
+        if (prepared || page != null || closed) return;
         Library.Snapshot data = library.load();
         events = new EventSequence(session, MAX_AGE, data.rules(manual));
         if (data.damaged) libraryWarning = data.status() + " · ";
+        prepared = true;
     }
 
     String accept(long captured, long now, long stamp, boolean foreground, Page current, String marks,

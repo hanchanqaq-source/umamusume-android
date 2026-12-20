@@ -146,10 +146,11 @@ final class Library {
             String row = LABELS[type] + " [" + f[1] + "] " + f[2] + " · " + f[3];
             if (type == 0) {
                 require(f.length == 8 || f.length == 9, error);
-                String[] options = Arrays.copyOfRange(f, 6, f.length);
+                String[] original = Arrays.copyOfRange(f, 6, f.length);
+                String[] options = new String[original.length];
                 Set<String> unique = new HashSet<>();
                 for (int j = 0; j < options.length; j++) {
-                    options[j] = EventRule.canonical(options[j]);
+                    options[j] = EventRule.canonical(original[j]);
                     require(!options[j].isEmpty() && unique.add(options[j]), error);
                 }
                 String context = f[4].equals("-") ? "" : f[4];
@@ -157,7 +158,7 @@ final class Library {
                         EventRule.canonical(f[5]), "资料库 v" + result.version + " [" + f[1] + "] " + f[3], context);
                 require(entry.valid(), error);
                 result.events.add(entry);
-                row += "\n上下文 " + f[4] + " · 目标 " + f[5] + " · 选项 " + String.join(" / ", options);
+                row += "\n上下文 " + f[4] + " · 目标 " + f[5] + " · 选项 " + String.join(" / ", original);
             } else require(f.length == 4, error);
             result.records.add(row);
         }
@@ -171,10 +172,11 @@ final class Library {
         String[] parts = line.split("\t", -1);
         for (String field : parts) {
             require(field.length() <= 512 && !EventRule.canonical(field).isEmpty(), error);
-            for (int i = 0; i < field.length(); i++) {
-                char c = field.charAt(i);
+            for (int i = 0; i < field.length();) {
+                int c = field.codePointAt(i);
                 require(!Character.isISOControl(c) && Character.getType(c) != Character.FORMAT
                         && c != '\u2028' && c != '\u2029', error);
+                i += Character.charCount(c);
             }
         }
         return parts;

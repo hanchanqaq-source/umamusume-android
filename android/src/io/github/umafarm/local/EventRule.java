@@ -3,9 +3,11 @@ package io.github.umafarm.local;
 import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Optional, user-entered reference for one read-only event. Never infer a default choice. */
 final class EventRule {
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private EventRule() {}
 
     static EventPolicy.Entry[] parse(String input) {
@@ -34,6 +36,6 @@ final class EventRule {
     }
 
     static String canonical(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFKC).replaceAll("\\s+", "");
+        return WHITESPACE.matcher(Normalizer.normalize(text, Normalizer.Form.NFKC)).replaceAll("");
     }
 }

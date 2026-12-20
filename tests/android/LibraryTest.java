@@ -49,6 +49,7 @@ public final class LibraryTest {
             Library db = new Library(dir, "SYNTHETIC");
             check(review(db.load(), "合成题\n*甲\n乙").contains("对应第 2 项"));
             reject(db, pack(1, DATA.replace("指定乙", "")));
+            reject(db, pack(1, DATA.replace("指定乙", "\uDB40\uDC61")));
             reject(db, pack(1, DATA.replace("race\tr", "race\ts")));
             reject(db, pack(1, DATA.replace("\t甲\t乙", "\t甲\t甲")));
             reject(db, pack(1, DATA.replace("乙\t甲", "丙\t甲")));
@@ -72,11 +73,18 @@ public final class LibraryTest {
             byte[] two = pack(2, DATA + "event\te2\t合成题\t指定甲\t-\t甲\t甲\t乙\n");
             ScreenReview pinned = new ScreenReview(8, null);
             pinned.prepare(db, "");
+            ScreenReview beforeCapture = new ScreenReview(9, null);
+            beforeCapture.prepare(db, "");
             int[] y = {100, 200};
             String[] rows = {"甲", "乙"};
             check(pinned.accept(1, 1, 1, true, EVENT, "same", 720, 1280, 0,
                     new EventPolicy.Frame(true, "合成题", rows, y)) == null);
             db.install(new ByteArrayInputStream(two));
+            beforeCapture.prepare(db, "");
+            check(beforeCapture.accept(1, 1, 1, true, EVENT, "same", 720, 1280, 0,
+                    new EventPolicy.Frame(true, "合成题", rows, y)) == null);
+            check(beforeCapture.accept(2, 2, 2, true, EVENT, "same", 720, 1280, 0,
+                    new EventPolicy.Frame(true, "合成题", rows, y)).contains("资料库 v1"));
             pinned.prepare(db, "");
             check(pinned.accept(2, 2, 2, true, EVENT, "same", 720, 1280, 0,
                     new EventPolicy.Frame(true, "合成题", rows, y)).contains("资料库 v1"));
@@ -90,6 +98,12 @@ public final class LibraryTest {
             for (File file : dir.listFiles()) Files.write(file.toPath(), broken);
             check(db.load().damaged && db.load().version == 0);
             check(review(db.load(), "").contains("暂停"));
+            db.install(new ByteArrayInputStream(pack(4, DATA.replace("\t甲\t乙", "\tＡ Ｂ\t乙"))));
+            Library.Snapshot original = db.load();
+            check(original.search("Ａ Ｂ").size() == 1);
+            EventPolicy.Frame a = new EventPolicy.Frame(true, "合成题", new String[]{"AB","乙"}, y);
+            EventPolicy.Frame b = new EventPolicy.Frame(true, "合成题", new String[]{"AB","乙"}, y);
+            check(EventPolicy.evaluate(original.rules(""), a, b).row == 2);
             System.out.println("PASS LibraryTest (synthetic only)");
         } finally {
             for (File file : dir.listFiles()) Files.delete(file.toPath());
