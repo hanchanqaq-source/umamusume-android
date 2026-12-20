@@ -54,6 +54,18 @@ public final class StableFilterTest {
         check(white.rows.get(0).line == 1 && white.rows.get(1).line == 3);
         check(white.rows.get(0).tied && white.rows.get(1).rank == 1 && white.rows.get(2).rank == 3);
         check(review(scores, "甲技、乙技", 1, 2).rows.get(0).line == 2);
+        Report split = review("a|甲|3速|6耐3速|1|直線一口氣\nb|乙|耐3|9耐|1|直线一口气\nc|丙|3|9|1|直线一口气","直线一口气",1,4);
+        check(split.counts[0]==3 && split.rows.get(0).line==2 && split.rows.get(1).line==1);
+        check(split.rows.get(1).factor.contains("6耐3速") && split.rows.get(1).skill==3);
+        check(split.rows.get(2).factor.contains("属性未录") && split.rows.get(2).rank==3);
+        check(review("a|甲|3速|6耐+3速|1|先鋒","先锋",1,0).rows.get(0).skill==0);
+        check(review("a|甲|3|9|1|先發必勝","先鋒",1,0).rows.get(0).hits==0);
+        check(review("a|甲|3|9|2|先鋒、直線一口氣","先锋、直线一口气",1,0).rows.get(0).skill==-2);
+        for (String value : new String[]{"3速|9耐","2速|9速","3耐|5耐4速","2速1耐|9","3耐|3耐3耐3速",
+                "3耐|6耐3速+","3力|6耐3速","3|4速4耐1智","3|1速1耐1力","3|未知"})
+            protectedRows(review("a|甲|" + value + "|0|无","先鋒",1,0));
+        for (String state : new String[]{"大赛主力","大赛替补"})
+            protectedRows(review("a|甲|||||" + state,"先鋒",1,0));
         System.out.println("StableFilter OK " + checks);
     }
 }

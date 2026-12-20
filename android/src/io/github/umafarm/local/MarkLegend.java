@@ -32,24 +32,32 @@ final class MarkLegend {
             "蓝、红因子有一项没达标，但指定白因子命中数和白因子总数都达到要求。适合留作技能或赛事因子的备选。"
     };
     private static final String[] REVIEW = {
-            "先看距离和跑法是否符合下一局，再比较本体和双亲的因子。",
+            "先核对想传的技能，再看本体与双亲分别有几耐、几速。",
             "先看本体蓝因子的种类和星数，再核对含双亲的蓝星合计，以及目标红因子的种类和星数。",
             "逐项核对想继承的白因子名称和等级。白因子总数多，也可能缺少你想要的那一项。"
     };
     private static final String[] IDEAS = {
-            "偏爱角色", "待复核亲本", "红因子", "蓝因子", "赛事白因子", "短距离",
-            "耐力亲本", "回复技能", "加速技能", "活动留念", "中距离", "沙地", "一哩", "长距离", "配对备选"
+            "种马优选", "蓝因子候选", "目标技能候选", "大赛主力", "大赛替补", "领头 · 先鋒",
+            "蓝因子组合", "回复技能", "加速技能", "赛事白因子", "居中 · 弯道", "通用技能", "前列 · 正面對決", "后追 · 直線一口氣", "双亲备选"
     };
     private static final String[] EXAMPLES = {
-            "想保留喜欢的角色时，可以把不同衣装放在一起。", "暂时拿不定主意时，可以留到下次择亲前复核。",
-            "遇到想留的距离、场地或跑法红因子时，可以记下来。", "想攒特定属性的蓝因子时，可以先收在一起。",
-            "想保留指定比赛的白因子时，可以按赛事整理。", "为短距离育成挑亲本时，可以留意短距离红因子。",
-            "想补耐力时，可以留意本体耐力星数和双亲蓝因子。", "长距离缺回复时，可以收集带有目标回复技能的亲本。",
-            "想传承特定加速技能时，可以记下命中目标的亲本。", "想纪念一次特别的育成时，可以单独留个记号。",
-            "准备中距离比赛时，可以一起看中距离红因子和终盘技能。", "准备沙地比赛时，可以先收集沙地适性和相关技能。",
-            "准备一哩比赛时，可以留意一哩红因子和适配的白因子。", "准备长距离比赛时，可以一起看长距离红因子和回复技能。",
-            "挑好一位亲本后，可以把另一侧的备选放在一起比较。"
+            "想留作亲本时，一起核对技能和蓝因子。", "暂时拿不定主意时留到下次择亲前复核。",
+            "保留能传目标技能的亲本。", "这匹直接上场。看赛道、跑法、五维和已经学会的技能，不按三蓝淘汰。",
+            "备用阵容或不同赛道需要的成品。同样从种马淘汰候选中排除。", "",
+            "家族合计 9 蓝可能是 9 耐，也可能是 6 耐 3 速。按实际分布核对。", "留作回复技能的亲本。",
+            "按目标赛道核对终盘加速技能。", "想保留指定比赛的白因子时，可以按赛事整理。",
+            "", "", "", "", "挑好一位亲本后，把另一侧的备选放在一起比较。"
     };
+    static int suggested(MainActivity host, StableFilter.Row row, int[] icons) {
+        int fallback = row.group < 3 ? icons[row.group] : -1;
+        int icon = row.raceIcon;
+        if (icon < 0 && row.skill >= 0 && (row.group == 0 || row.group == 2)
+                && icons[row.group] == row.group) icon = SkillGroups.ICONS[row.skill];
+        if (icon < 0 || !host.getSharedPreferences("mark_legend",0).getString("icon."+icon,"").isEmpty()) return fallback;
+        for (int used : icons) if (used == icon) return fallback;
+        return icon;
+    }
+
     private final MainActivity host;
     private final SharedPreferences notes;
     private final int[] uses = new int[ICONS.length];
@@ -73,8 +81,8 @@ final class MarkLegend {
     private void open() {
         ScrollView scroll = new ScrollView(host);
         LinearLayout list = form(scroll);
-        host.label(list, "点图标看用法、写备注。备注在本机各组共用，不改变游戏里的收藏。", 14, MUTED, false, 0);
-        host.label(list, "当前收藏用途", 16, INK, true, 14).setAccessibilityHeading(true);
+        host.label(list, "先分上场和留种。点图标看技能、用途或写备注。每匹只建议一个标记。", 14, MUTED, false, 0);
+        host.label(list, "种马 · 本局结算", 16, INK, true, 14).setAccessibilityHeading(true);
         for (int i = 0; i < USES.length; i++) {
             for (int icon = 0; icon < uses.length; icon++)
                 if (Integer.lowestOneBit(uses[icon]) == (1 << i)) addIcon(row(list), icon);
@@ -82,9 +90,9 @@ final class MarkLegend {
         host.label(list, "以下为建议用途，可点图标修改备注。未分配的图标不代表淘汰。", 13, MUTED, false, 3);
         android.content.res.Configuration config = host.getResources().getConfiguration();
         int columns = config.screenWidthDp < 340 || config.fontScale > 1.2f ? 1 : 2;
-        group(list, columns, "因子与配对", 1, 2, 3, 4, 6, 14);
-        group(list, columns, "距离与场地", 5, 12, 10, 13, 11);
-        group(list, columns, "技能与收藏", 7, 8, 9, 0);
+        group(list, columns, "大赛马 · 直接上场", 3, 4);
+        group(list, columns, "种马 · 想传的技能", SkillGroups.ICONS);
+        group(list, columns, "种马 · 因子与配对", 6, 14, 7, 8, 9, 0, 1, 2);
         host.label(list, "无标记", 16, INK, true, 18).setAccessibilityHeading(true);
         Button none = host.button("无设定  ·  保留角色，不加图标", MUTED, 0xfff2f5f5, v ->
                 new AlertDialog.Builder(host).setTitle("无设定").setIcon(symbol(host, ICONS.length, 32))
@@ -124,7 +132,7 @@ final class MarkLegend {
     }
 
     private static String caption(int uses) {
-        if (uses == 0) return "未分配";
+        if (uses == 0) return "建议用途";
         return Integer.bitCount(uses) > 1 ? "重复分配" : USES[Integer.numberOfTrailingZeros(uses)];
     }
 
@@ -166,10 +174,14 @@ final class MarkLegend {
         String name = ICONS[icon];
         String key = "icon." + icon;
         if (uses[icon] == 0) {
-            host.label(body, "自定用途示例 · " + IDEAS[icon], 15, GREEN, true, 0);
-            host.label(body, EXAMPLES[icon] + "也可以在下方写自己的用法。", 15, INK, false, 4);
+            host.label(body, "建议用途 · " + IDEAS[icon], 15, GREEN, true, 0);
+            int style = SkillGroups.forIcon(icon);
+            if (style >= 0) {
+                host.label(body, SkillGroups.EXAMPLES[style], 16, INK, true, 6);
+                host.label(body, SkillGroups.NOTES[style] + " 蓝因子单独看实际组合。", 14, MUTED, false, 8);
+            } else host.label(body, EXAMPLES[icon], 15, INK, false, 4);
             host.label(body, "以后怎么筛", 15, GREEN, true, 14);
-            host.label(body, "如果手动标过「" + name + "」，可以在马库按这个图标查找，再按当时的用途核对。", 15, INK, false, 4);
+            host.label(body, "如果手动标过「" + name + "」，可在游戏里按这个图标查找，再按当时的用途核对。", 15, INK, false, 4);
         } else {
             boolean conflict = Integer.bitCount(uses[icon]) > 1;
             if (conflict)

@@ -65,6 +65,12 @@ final class Library {
                     + source + " · " + records.size() + " 条";
         }
 
+        int count(String label) {
+            int n = 0;
+            for (String record : records) if (record.startsWith(label + " [")) n++;
+            return n;
+        }
+
         List<String> search(String query) {
             List<String> hits = new ArrayList<>();
             String key = query.trim();

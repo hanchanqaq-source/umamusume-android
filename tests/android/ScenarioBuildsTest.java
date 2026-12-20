@@ -13,6 +13,17 @@ public final class ScenarioBuildsTest {
             for (int route : new int[]{1,2,4}) {
                 ScenarioBuilds build = forBook(book.id, route);
                 check(build.types.length == 6 && !build.focus.isEmpty() && !build.examples.isEmpty());
+                for (int main=0;main<5;main++) for (int alt=-1;alt<5;alt++) {
+                    int[] adjusted = build.adjusted(main,alt);
+                    check(adjusted != build.types && adjusted.length == 6);
+                    boolean a = false, b = alt < 0;
+                    for (int j=0;j<6;j++) {
+                        if (build.types[j] >= 5) check(adjusted[j] == build.types[j]);
+                        if (adjusted[j]==main) a=true;
+                        if (adjusted[j]==alt) b=true;
+                    }
+                    check(a && b);
+                }
                 int dedicated = 0;
                 for (int t : build.types) {
                     check(t >= 0 && t < SupportPool.TYPES.length);

@@ -293,8 +293,8 @@ final class BreedingDialog {
                 family.setText("9");
                 redStars.setText("1");
                 total.setText("0");
-                String style = new String[]{"領頭","前列","居中","後追"}[id%STYLES.length];
-                wanted.setText(skills ? style+"彎道○、"+style+"直線○、良好場地○" : "");
+                String group = SkillGroups.EXAMPLES[id%STYLES.length];
+                wanted.setText(skills ? group+"、良好場地○" : "");
                 hits.setText(skills ? "2" : "0");
                 refresh.run();
             });

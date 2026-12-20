@@ -5,7 +5,7 @@ import java.util.List;
 
 /** Editorial shortlist for the eleven TW scenarios. No outcome probabilities. */
 final class ScenarioGuide {
-    static final String[] GOALS = {"全部剧本", "培养参赛马", "种马 · 蓝因子", "种马 · 剧本白因子", "日常周回"};
+    static final String[] GOALS = {"全部剧本", "大赛马", "种马", "剧本因子参考", "短流程培育"};
     static final String[] DISTANCE = {"短距离", "一哩", "中距离", "长距离"};
     static final String[] STATS = {"速度", "耐力", "力量", "毅力", "智力"};
     static final int ALL = 0, RACE = 1, BLUE = 2, WHITE = 3, DAILY = 4;
@@ -72,8 +72,8 @@ final class ScenarioGuide {
 
     static String explanation(int goal) {
         switch (goal) {
-            case RACE: return "这匹马要自己上场比赛。选好比赛距离，再按场地、跑法和支援卡挑剧本。";
-            case BLUE: return "想让后代继承某项属性，就优先练这项，争取达到 1100 以上。蓝因子的种类和星级仍有随机性。";
+            case RACE: return "这匹直接上场。按赛道、跑法和想学的技能找合适的亲本和支援卡。";
+            case BLUE: return "选一到两项属性，参考目标各 1100 以上。结算仍随机出一种蓝因子。技能看白因子，传承时有机会拿到提示。";
             case WHITE: return "想让后代通过剧本白因子获得属性加成，先选想补的属性。能否获得该因子仍有随机性。";
             case DAILY: return "想尽快完成一局，优先看流程简单或回合较少的剧本。";
             default: return "选择用途后，推荐的剧本会排在前面。";

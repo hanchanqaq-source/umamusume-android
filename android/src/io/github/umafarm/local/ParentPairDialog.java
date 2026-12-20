@@ -29,8 +29,8 @@ final class ParentPairDialog {
     private final List<Candidate> candidates = new ArrayList<>();
     private LinearLayout list;
 
-    static void show(MainActivity host, String runner) {
-        new ParentPairDialog(host).open(runner == null ? "" : runner.trim());
+    static void show(MainActivity host, String runner, int goal, int filter, PlanTargets targets) {
+        new ParentPairDialog(host).open(runner == null ? "" : runner.trim(),goal,filter,targets);
     }
 
     private ParentPairDialog(MainActivity host) {
@@ -80,16 +80,18 @@ final class ParentPairDialog {
         return line;
     }
 
-    private void open(String runner) {
+    private void open(String runner, int goal, int filter, PlanTargets targets) {
         ScrollView scroll = new ScrollView(host);
         LinearLayout box = body(scroll);
         EditText main = runner.isEmpty() ? input(box, "培育角色", "", "游戏原名，不含版本") : null;
         if (main == null) host.label(box, "培育角色 · " + runner, 16, GREEN, true, 8);
         host.label(box, "手填至少两匹不同角色的成品。排除培育角色，最多借一匹。目标因子只影响排序。", 14, MUTED, false, 5);
         LinearLayout line = row(box);
-        Spinner blue = choice(line, "目标蓝因子", BLUE, BLUE[0]);
-        Spinner red = choice(line, "目标红因子", RED, RED[0]);
-        EditText white = input(box, "目标白因子", "", "可留空，限一个完整名称");
+        Spinner blue = choice(line, "目标蓝因子", BLUE, goal == ScenarioGuide.BLUE ? BLUE[filter+1] : BLUE[0]);
+        Spinner red = choice(line, "目标红因子", RED, goal == ScenarioGuide.RACE ? ScenarioGuide.DISTANCE[filter] : RED[0]);
+        EditText white = input(box, "优先传的技能或白因子",
+                goal == ScenarioGuide.BLUE || goal == ScenarioGuide.RACE ? targets.prioritySkill() : "", "可留空，限一个完整名称");
+        host.label(box,"带入计划中的第一项技能。请核对结算白因子名称，例如「先發必勝」要查「先鋒」。",13,MUTED,false,5);
         list = new LinearLayout(host);
         list.setOrientation(LinearLayout.VERTICAL);
         box.addView(list, host.full(5));

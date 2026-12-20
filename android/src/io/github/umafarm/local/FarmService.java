@@ -166,7 +166,7 @@ public final class FarmService extends AccessibilityService {
         count = 0;
         limit = race != null ? RaceFlow.LIMIT : shop ? 3 : single || stadium != null ? 1
                 : Math.max(1, Math.min(200, prefs.getInt("limit",10)));
-        plan = new Coach(prefs.getString("focus","speed"), prefs.getInt("stamina",40),
+        plan = new Coach(prefs.getString("focus","speed"), prefs.getInt("alternate",-1), prefs.getInt("stamina",40),
                 prefs.getInt("risk",5));
         lastTap = uncertainSince = 0;
         candidate = sent = null;

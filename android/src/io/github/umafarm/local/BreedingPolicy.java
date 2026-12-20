@@ -92,10 +92,7 @@ public final class BreedingPolicy {
         if (raw == null || raw.length > 999) return null;
         Set<String> result = new HashSet<>();
         for (String item : raw) {
-            String key = name(item).replace('◯','○').replace('彎','弯').replace('對','对')
-                    .replace('決','决').replace('覺','觉').replace('場','场').replace('賞','赏')
-                    .replace('靈','灵').replace('馬','马').replace('紀','纪').replace('東','东')
-                    .replace('長','长').replace('離','离').replace('線','线').replace('賽','赛');
+            String key = SkillGroups.key(name(item));
             if (key.isEmpty() || ANY.equals(key) || !result.add(key)) return null;
         }
         return result;

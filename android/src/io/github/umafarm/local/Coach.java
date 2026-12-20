@@ -7,9 +7,10 @@ import android.graphics.Color;
 final class Coach {
     private static final int[] X = {105,232,359,487,614};
     private static final String[] NAMES = {"速度","持久力","力量","意志力","智力"};
-    private final int target, minimum, ceiling;
-    Coach(String focus, int minimum, int ceiling) {
-        this.target = Rules.target(focus);
+    private final int primary, secondary, minimum, ceiling;
+    Coach(String focus, int secondary, int minimum, int ceiling) {
+        this.primary = Rules.target(focus);
+        this.secondary = secondary;
         this.minimum = minimum;
         this.ceiling = ceiling;
     }
@@ -70,8 +71,10 @@ final class Coach {
         }
         String count=o.readNumber(b,15,67,93,120);
         int energy=energy(b);
-        if (!count.matches("[1-9][0-9]?") || energy<0 || target<0) return stop("回合、体力或训练参数缺失");
+        if (!count.matches("[1-9][0-9]?") || energy<0 || primary<0) return stop("回合、体力或训练参数缺失");
         int turns=Integer.parseInt(count);
+        int target = PlanTargets.focus(primary,secondary,turns);
+        if (target < 0) return stop("训练目标不明");
         String state="余 "+turns+" 回合 · 体力 "+energy+"%";
         if (turns<=1) return stop(state+" · 临近目标，请手动处理");
         if (o.read(b,72,991,169,1040).equals("休息") &&

@@ -1,6 +1,11 @@
 package io.github.umafarm.local;
 
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.widget.CheckBox;
+import android.widget.ScrollView;
+import android.widget.Toast;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
@@ -44,6 +49,7 @@ final class RunnerPicker {
 
     RunnerPicker(MainActivity host) {
         this.host = host;
+        saved = host.getSharedPreferences("owned_versions",0);
         try (InputStreamReader reader = new InputStreamReader(
                 host.getAssets().open("portraits/roster.tsv"), "UTF-8")) {
             catalog.load(reader);
@@ -60,23 +66,30 @@ final class RunnerPicker {
         }
     }
 
+    String counts() {
+        int own = 0;
+        for (Entry e : catalog.entries) if (RunnerCatalog.owned(stars(e))) own++;
+        return own + " 个已确认 · " + catalog.entries.size() + " 个版本";
+    }
+
     String traits(String label) {
         Entry entry = catalog.find(label);
         return entry == null ? null : aptitudes.get(entry.id);
     }
 
-    String suitable(int min, int max) {
+    String suitable(int min, int max, PlanTargets race) {
         List<String> matches = new ArrayList<>();
         for (Entry entry : catalog.entries) {
             String stats = aptitudes.get(entry.id);
-            if (RunnerCatalog.owned(entry.stars) && ScenarioBuilds.fits(stats,min,max)) matches.add(entry.fullName);
+            if (RunnerCatalog.owned(stars(entry)) && (race == null ? ScenarioBuilds.fits(stats,min,max) : race.fitsRace(stats,min))) matches.add(entry.fullName);
             if (matches.size() == 3) break;
         }
         return String.join("、",matches);
     }
 
     private String rating(Entry entry) {
-        return RunnerCatalog.owned(entry.stars) ? "★★★★★".substring(0, entry.stars) : "未核对";
+        int value = stars(entry);
+        return RunnerCatalog.owned(value) ? "★★★★★".substring(0, value) : value == 0 ? "未拥有" : "未核对";
     }
 
     private Bitmap portrait(Entry entry) {
@@ -93,7 +106,7 @@ final class RunnerPicker {
 
     boolean selectable(String label) {
         Entry entry = catalog.find(label);
-        return entry == null || RunnerCatalog.owned(entry.stars);
+        return entry == null || RunnerCatalog.owned(stars(entry));
     }
 
     void hero(String label, ImageView image, TextView rating) {
@@ -120,21 +133,42 @@ final class RunnerPicker {
                 (entry == null ? "" : "\n" + rating(entry)));
     }
 
-    void open(String current, Consumer<String> choose, Runnable custom) {
-        new Picker(current, choose, custom).show();
+    private final SharedPreferences saved;
+    private Picker pending;
+
+    private int stars(Entry entry) {
+        return saved.getInt(entry.id, entry.stars);
+    }
+
+    void received(Intent result) {
+        Picker picker = pending;
+        pending = null;
+        if (result == null || picker == null || !picker.dialog.isShowing()) return;
+        new RosterImport(host).read(result,catalog,picker::review);
+    }
+
+    private void notice(String message) {
+        Toast.makeText(host,message,Toast.LENGTH_LONG).show();
+    }
+
+    void open(String current, Consumer<String> choose, Runnable custom, Runnable changed) {
+        new Picker(current, choose, custom, changed, false).show();
     }
 
     private final class Picker extends BaseAdapter {
         final Entry current;
         final Consumer<String> choose;
-        final Runnable custom;
+        final Runnable custom, changed;
+        final boolean manage;
         final List<Entry> visible = new ArrayList<>();
         AlertDialog dialog;
         EditText query;
         TextView empty;
         GridView grid;
 
-        Picker(String label, Consumer<String> choose, Runnable custom) {
+        Picker(String label, Consumer<String> choose, Runnable custom, Runnable changed, boolean manage) {
+            this.changed = changed;
+            this.manage = manage;
             this.current = catalog.find(label);
             this.choose = choose;
             this.custom = custom;
@@ -144,6 +178,8 @@ final class RunnerPicker {
             LinearLayout box = new LinearLayout(host);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(host.dp(12), host.dp(2), host.dp(12), 0);
+            if (!manage) box.addView(host.button("更新已拥有",WHITE,GREEN,v -> update()),host.full(0));
+            else host.label(box,"点头像核对版本和当前星数，保存后返回选马。",14,MUTED,false,4);
             query = new EditText(host);
             query.setHint("搜索角色名或版本名");
             query.setSingleLine(true);
@@ -158,13 +194,14 @@ final class RunnerPicker {
             grid.setVerticalSpacing(host.dp(8));
             grid.setOnItemClickListener((parent, view, index, id) -> {
                 Entry entry = visible.get(index);
-                if (RunnerCatalog.owned(entry.stars)) {
+                if (manage) { correct(entry); return; }
+                if (RunnerCatalog.owned(stars(entry))) {
                     dialog.dismiss();
                     choose.accept(entry.fullName);
                 }
             });
             android.widget.FrameLayout list = new android.widget.FrameLayout(host);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH_PARENT, host.dp(432), 1);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH_PARENT, host.dp(372), 1);
             lp.topMargin = host.dp(8);
             box.addView(list, lp);
             list.addView(grid, MATCH_PARENT, MATCH_PARENT);
@@ -173,10 +210,10 @@ final class RunnerPicker {
             empty.setGravity(Gravity.CENTER);
             list.addView(empty, MATCH_PARENT, MATCH_PARENT);
             grid.setEmptyView(empty);
-            dialog = new AlertDialog.Builder(host).setView(box)
-                    .setNeutralButton("自定义", (d,w) -> custom.run())
-                    .setNegativeButton("暂不指定", (d,w) -> choose.accept(""))
-                    .setPositiveButton("返回", null).create();
+            AlertDialog.Builder builder = new AlertDialog.Builder(host).setView(box);
+            if (!manage) builder.setNeutralButton("自定义", (d,w) -> custom.run())
+                    .setNegativeButton("暂不指定", (d,w) -> choose.accept(""));
+            dialog = builder.setPositiveButton("返回", null).create();
             query.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -186,14 +223,135 @@ final class RunnerPicker {
             dialog.show();
         }
 
+        private void update() {
+            ScrollView scroll = new ScrollView(host);
+            LinearLayout list = new LinearLayout(host);
+            list.setPadding(host.dp(18),0,host.dp(18),host.dp(12));
+            list.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(list);
+            AlertDialog popup = new AlertDialog.Builder(host).setTitle("更新已拥有").setView(scroll)
+                    .setNegativeButton("返回", null).create();
+            LinearLayout scan = ScenarioDialog.tile(host,list,0xffe7f5ee,false);
+            host.label(scan,"识别列表截图",17,GREEN,true,0);
+            host.label(scan,"在「培育賽馬娘一覽」截下五列头像和星数。可多选完整竖屏原图，翻页时保留一行重叠。",14,INK,false,6);
+            scan.addView(host.button("选择本机截图 · 可多选",WHITE,GREEN,v -> {
+                popup.dismiss();
+                pending = this;
+                try { new RosterImport(host).pick(); }
+                catch (RuntimeException e) {
+                    pending = null;
+                    notice("无法打开本机图片，请从图鉴补录。");
+                }
+            }),host.full(10));
+            LinearLayout manual = ScenarioDialog.tile(host,list,0xfff1f5f3,false);
+            host.label(manual,"只抽到一两匹？",16,INK,true,0);
+            host.label(manual,"按头像和版本名补录，或改正已有星数。图鉴里没有的可返回选「自定义」。",14,MUTED,false,5);
+            manual.addView(host.button("图鉴补录与校正 · " + catalog.entries.size() + " 个版本",GREEN,WHITE,v -> {
+                popup.dismiss();
+                new Picker(current == null ? "" : current.fullName,choose,custom,this::updated,true).show();
+            }),host.full(10));
+            host.label(list,"截图只在本机处理。确认后才更新，未出现的角色照常保留。",13,MUTED,false,12);
+            popup.show();
+        }
+
+        private void updated() {
+            refresh();
+            changed.run();
+        }
+
+        private void correct(Entry entry) {
+            int was = stars(entry);
+            String[] items = {"未拥有 · 从选马隐藏","★","★★","★★★","★★★★","★★★★★"};
+            int[] value = {was};
+            AlertDialog edit = new AlertDialog.Builder(host).setTitle(entry.fullName)
+                    .setSingleChoiceItems(items,was,(d,i) -> value[0] = i)
+                    .setNegativeButton("取消",null).setPositiveButton("确认持有状态",null).show();
+            edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (!host.canEditScenario() || value[0] < 0) { notice("请核对星数和计划状态"); return; }
+                if (value[0] == 0 && (entry == current || entry == catalog.find(
+                        host.getSharedPreferences("plan",0).getString("scenarioRunner","")))) {
+                    notice("这个版本已在计划中，请先更换角色再隐藏。");
+                    return;
+                }
+                if (was != value[0]) {
+                    saved.edit().putInt(entry.id,value[0]).apply();
+                    notifyDataSetChanged();
+                    changed.run();
+                    notice("已更新 " + entry.fullName + " · " + rating(entry));
+                }
+                edit.dismiss();
+            });
+        }
+
+        private void review(RosterScan.Batch batch) {
+            if (!dialog.isShowing()) return;
+            ScrollView scroll = new ScrollView(host);
+            LinearLayout list = new LinearLayout(host);
+            list.setPadding(host.dp(16),0,host.dp(16),host.dp(12));
+            list.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(list);
+            Map<Entry,CheckBox> options = new java.util.LinkedHashMap<>();
+            int more = 0, upgrade = 0, lower = 0;
+            for (Entry e : catalog.entries) {
+                if (!batch.seen.containsKey(e.id)) continue;
+                if (batch.seen.get(e.id) < stars(e)) lower++;
+                if (!batch.change(e.id,stars(e))) continue;
+                if (stars(e) > 0) upgrade++; else more++;
+                options.put(e,new CheckBox(host));
+            }
+            host.label(list, batch.images + " 张图 · 认出 " + batch.seen.size() + " 个版本",16,INK,true,6);
+            host.label(list, "新增 " + more + "　升星 " + upgrade + "　未扫到的保留",15,GREEN,true,5);
+            if (batch.unreadable + batch.skipped + batch.conflicts.size() + lower > 0)
+                host.label(list, "未读出 " + batch.unreadable + " 张 · 跳过 " + batch.skipped +
+                        " 个不清晰头像 · 重复、星数冲突或降低 " + (batch.conflicts.size()+lower) + " 个版本。可从图鉴校正。",13,0xff935112,false,6);
+            if (batch.seen.isEmpty()) host.label(list, "请选择繁中服五列一览的完整原图（建议 720 × 1280）。请留出完整头像和星数，勿裁剪。",14,MUTED,false,10);
+            else if (options.isEmpty()) host.label(list,"没有需要补录或升星的版本，原名单保持不变。",14,MUTED,false,10);
+            else host.label(list,"请核对头像、版本和星数。只保存勾选的变动。",14,MUTED,false,8);
+            for (Map.Entry<Entry,CheckBox> choice : options.entrySet()) {
+                Entry e = choice.getKey();
+                CheckBox check = choice.getValue();
+                LinearLayout card = ScenarioDialog.tile(host,list,0xffeff6f3,false);
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                ImageView icon = new ImageView(host);
+                icon.setImageBitmap(portrait(e));
+                card.addView(icon,host.dp(48),host.dp(53));
+                check.setText(e.fullName + "\n" + (stars(e) > 0 ? stars(e) + " 星 → " : "新增 · ") + batch.seen.get(e.id) + " 星");
+                check.setTextColor(INK);
+                check.setChecked(true);
+                card.addView(check,host.weighted(6));
+            }
+            AlertDialog.Builder builder = new AlertDialog.Builder(host).setTitle("核对识别结果")
+                    .setView(scroll).setNegativeButton(options.isEmpty() ? "返回" : "取消", null);
+            if (!options.isEmpty()) builder.setPositiveButton("确认更新",(d,i) -> {
+                if (!host.canEditScenario()) { notice("计划已锁定，未更新"); return; }
+                SharedPreferences.Editor editor = saved.edit();
+                int count = 0;
+                for (Map.Entry<Entry,CheckBox> item : options.entrySet()) {
+                    Entry e = item.getKey();
+                    if (item.getValue().isChecked() && batch.change(e.id,stars(e))) {
+                        editor.putInt(e.id,batch.seen.get(e.id));
+                        count++;
+                    }
+                }
+                if (count > 0) {
+                    editor.apply();
+                    query.setText("");
+                    updated();
+                }
+                notice("已更新 " + count + " 个版本");
+            });
+            builder.show();
+        }
+
         private void refresh() {
             visible.clear();
             String search = query.getText().toString().trim();
             for (Entry e : catalog.entries) {
-                if (RunnerCatalog.owned(e.stars) && e.matches(search)) visible.add(e);
+                if ((manage || RunnerCatalog.owned(stars(e))) && e.matches(search)) visible.add(e);
             }
-            dialog.setTitle("已拥有 · " + visible.size());
-            empty.setText(search.isEmpty() ? "还没有已核对的角色" : "已拥有的角色中没有匹配项");
+            dialog.setTitle((manage ? "图鉴补录 · " : "已拥有 · ") + visible.size());
+            empty.setText(manage ? "图鉴中没有匹配项" : search.isEmpty() ? "还没有已核对的角色" : "已拥有的角色中没有匹配项");
             grid.setAdapter(this);
         }
 
@@ -247,7 +405,8 @@ final class RunnerPicker {
                 name.setText(entry.name);
                 version.setText(entry.costume);
                 grade.setText(rating(entry));
-                setContentDescription(entry.fullName + "，" + entry.stars + " 星" + (selected ? "，当前选择" : ""));
+                grade.setTextColor(stars(entry) > 0 ? 0xffac5c00 : MUTED);
+                setContentDescription(entry.fullName + "，" + rating(entry) + (selected ? "，当前选择" : ""));
             }
         }
     }

@@ -78,7 +78,30 @@ final class ScenarioBuilds {
                 "  一哩 " + s.charAt(3) + "  中 " + s.charAt(4) + "  长 " + s.charAt(5);
     }
 
-    String deck() {
+    /** Retain the scenario specialist. Fill a missing target from a duplicated stat slot. */
+    int[] adjusted(int primary, int extra) {
+        int[] result = types.clone();
+        int[] counts = new int[SupportPool.TYPES.length];
+        for (int t : result) counts[t]++;
+        for (int wanted : new int[]{primary,extra}) {
+            if (wanted < 0 || wanted > 4 || counts[wanted] > 0) continue;
+            int swap = -1;
+            for (int i=result.length-1; i>=0; i--) {
+                int type = result[i];
+                if (type >= 5 || counts[type] <= 1) continue;
+                if (swap < 0 || counts[type] > counts[result[swap]]) swap = i;
+            }
+            if (swap < 0) continue;
+            counts[result[swap]]--;
+            result[swap] = wanted;
+            counts[wanted]++;
+        }
+        return result;
+    }
+
+    String deck() { return deck(types); }
+
+    static String deck(int[] types) {
         List<String> result = new ArrayList<>();
         for (int t = 0; t < SupportPool.TYPES.length; t++) {
             int count = 0;
@@ -89,12 +112,19 @@ final class ScenarioBuilds {
     }
 
     String targets(int goal, int filter) {
+        return targets(goal,filter,-1);
+    }
+
+    String targets(int goal, int filter, int extra) {
         int distance = goal == ScenarioGuide.RACE ? filter : max;
         // Staged practice goals, deliberately separate from game caps and win predictions.
         int[][] checkpoints = {{1100,450,900,400,700},{1100,600,900,400,700},
                 {1100,800,850,450,650},{1100,1000,800,450,600}};
         int[] values = checkpoints[distance].clone();
-        if (goal == ScenarioGuide.BLUE) values[filter] = 1100;
+        if (goal == ScenarioGuide.BLUE) {
+            values[filter] = 1100;
+            if (PlanTargets.secondary(filter,extra) >= 0) values[extra] = 1100;
+        }
         List<String> out = new ArrayList<>();
         for (int i=0; i<5; i++) out.add(ScenarioGuide.STATS[i] + " " + values[i]);
         return String.join("　",out);

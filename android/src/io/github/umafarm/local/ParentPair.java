@@ -126,7 +126,9 @@ final class ParentPair {
                     out.append(" · 红").append(c.red.isEmpty() ? "待核对" : red.equals(c.red) ? "命中" : "未中");
                 }
                 if (!white.isEmpty()) {
-                    boolean found = c.white != null && c.white.contains(white);
+                    boolean found = false;
+                    if (c.white != null) for (String skill : c.white)
+                        if (SkillGroups.key(skill).equals(SkillGroups.key(white))) { found = true; break; }
                     if (found) matched++;
                     out.append(" · 白").append(c.white == null ? "待核对" : found ? "命中" : "未中");
                 }

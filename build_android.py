@@ -141,7 +141,7 @@ def add_portraits(out):
     lines = data.splitlines()
     if not 1 <= len(lines) <= 2048:
         raise ValueError("Invalid roster size")
-    seen, owned = set(), set()
+    seen = set()
     for line in lines:
         fields = line.split("\t")
         key = fields[0]
@@ -150,9 +150,7 @@ def add_portraits(out):
                 or fields[5] not in ("-1", "0", "1", "2", "3", "4", "5")):
             raise ValueError("Invalid portrait entry")
         seen.add(key)
-        if fields[5] in ("-1", "0"):
-            continue
-        owned.add(key)
+        # Include templates for future pulls. Only confirmed ownership is selectable.
         image = directory / (key + ".png")
         if image.is_file():
             png = image.read_bytes()
@@ -165,7 +163,7 @@ def add_portraits(out):
         selected = {}
         for row in traits.read_text(encoding="ascii").splitlines():
             key, values = row.split("\t")
-            if key in owned:
+            if key in seen:
                 if key in selected or len(values) != 10 or not set(values) <= set("SABCDEFG"):
                     raise ValueError("Invalid base aptitude")
                 selected[key] = values

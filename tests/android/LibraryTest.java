@@ -84,6 +84,7 @@ public final class LibraryTest {
             reject(db, pack(1, DATA.replace("race\tr\t合成赛\t合成说明\n", "")));
             db.install(new ByteArrayInputStream(one));
             Library.Snapshot first = db.load();
+            check(first.count("角色")==1 && first.count("技能")==2 && first.count("比赛")==1 && first.count("事件")==1);
             check(first.search("同名").size() == 3 && first.search("").size() == 5);
             check(review(first, "").contains("对应第 1 项"));
             check(review(first, "合成题\n*甲\n乙").contains("暂停"));
