@@ -42,15 +42,15 @@ public final class ProjectionProbe extends Service {
             dailyRun=request!=null && request.getBooleanExtra("dailyRun",false);
             String mode=request==null ? "" : request.getStringExtra("mode");
             if (dailyRun && !DailyFrames.supported(mode)) {release();return START_NOT_STICKY;}
-            boolean paging="mission_pages".equals(mode);
+            boolean paging="mission_pages".equals(mode), training="run".equals(mode);
             String channel=dailyRun ? "daily_visible_capture" : CHANNEL;
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(new NotificationChannel(channel,
-                    dailyRun ? "日常取图" : "本机只读识别",NotificationManager.IMPORTANCE_LOW));
+                    dailyRun ? "日常与训练取图" : "本机只读识别",NotificationManager.IMPORTANCE_LOW));
             Notification note = new Notification.Builder(this,channel)
                     .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .setContentTitle(dailyRun ? (paging ? "育成助手 · 活动翻页" : "育成助手 · 日常执行") : "育成助手 · 只读识别")
-                    .setContentText(dailyRun ? (paging ? "只在任务页滑动，点浮窗停止。" : "只处理已勾选的日常，点浮窗停止。") :
+                    .setContentTitle(training ? "育成助手 · 接手训练" : dailyRun ? (paging ? "育成助手 · 活动翻页" : "育成助手 · 日常执行") : "育成助手 · 只读识别")
+                    .setContentText(training ? "按本局计划执行训练，点浮窗停止。" : dailyRun ? (paging ? "只在任务页滑动，点浮窗停止。" : "只处理已勾选的日常，点浮窗停止。") :
                             "仅在游戏前台读取，最多 8 帧，无录音、无存图。").setOngoing(true).build();
             startForeground(604,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             Intent grant = request == null ? null : request.getParcelableExtra("grant");

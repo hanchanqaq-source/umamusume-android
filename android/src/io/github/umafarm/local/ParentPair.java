@@ -66,6 +66,7 @@ final class ParentPair {
         final int stars;
         final boolean borrowed;
         final Set<String> races, white;
+        final Set<String> skillKeys = new HashSet<>();
         final String roleKey, idKey, ancestry;
 
         Candidate(String id, String role, boolean borrowed, String blue, int stars, String red,
@@ -87,6 +88,7 @@ final class ParentPair {
             this.first = clean(first);
             this.second = clean(second);
             white = names(whites, "白因子");
+            if (white!=null) for (String item:white) skillKeys.add(SkillGroups.key(item));
             races = names(wins, "本体 GⅠ 胜场");
             ancestry = shared(names(first, "上代一胜场")) + "、" + shared(names(second, "上代二胜场"));
         }
@@ -109,27 +111,28 @@ final class ParentPair {
     static final class Pair {
         final Candidate left, right;
         final Set<String> shared;
-        final int blueStars, hits;
+        final int blueStars, hits, coverage, redHits;
         final String details;
 
-        Pair(Candidate a, Candidate b, String blue, String red, String white) {
+        Pair(Candidate a, Candidate b, String blue, String red, Set<String> wanted,int style) {
+            Set<String> union=new HashSet<>();
             left = a;
             right = b;
             shared = common(a.races, b.races);
-            int stars = 0, matched = 0;
+            int stars = 0, matched = 0, reds = 0;
             StringBuilder out = new StringBuilder();
             for (Candidate c : new Candidate[]{a, b}) {
                 if (blue.equals(BLUE[0]) || c.blue.equals(blue)) stars += c.stars;
                 out.append("\n").append(c.id).append(" · ").append(c.blue).append(c.stars).append(" 星");
                 if (!red.equals(RED[0])) {
-                    if (red.equals(c.red)) matched++;
+                    if (red.equals(c.red)) {matched++;reds++;}
                     out.append(" · 红").append(c.red.isEmpty() ? "待核对" : red.equals(c.red) ? "命中" : "未中");
                 }
-                if (!white.isEmpty()) {
-                    int found = 0;
-                    for (String target : white.split("、")) {
-                    if (c.white != null) for (String skill : c.white)
-                            if (SkillGroups.key(skill).equals(SkillGroups.key(target))) { found++; break; }
+                if (!wanted.isEmpty()) {
+                    int found=0;
+                    for (String item:c.skillKeys) if (wanted.contains(item)) {
+                        union.add(item);
+                        found++;
                     }
                     matched+=found;
                     out.append(" · 白").append(c.white == null ? "待核对" : found>0 ? "命中 "+found+" 项" : "未中");
@@ -138,6 +141,8 @@ final class ParentPair {
             }
             blueStars = stars;
             hits = matched;
+            coverage=SkillGroups.coverage(union,style);
+            redHits=reds;
             details = out.toString();
         }
     }
@@ -153,6 +158,10 @@ final class ParentPair {
     }
 
     static Report rank(List<Candidate> candidates,String runner,String blue,String red,String white,boolean template) {
+        return rank(candidates,runner,blue,red,white,template,4);
+    }
+
+    static Report rank(List<Candidate> candidates,String runner,String blue,String red,String white,boolean template,int style) {
         if (clean(runner).isEmpty()) throw new IllegalArgumentException("请先填本局培育角色，排除同角色亲本");
         String main = key(character(runner));
         if (candidates == null || candidates.size() > LIMIT) throw new IllegalArgumentException("请核对候选数量");
@@ -160,7 +169,8 @@ final class ParentPair {
             throw new IllegalArgumentException("请核对目标因子");
         Set<String> wanted = names(white, "目标白因子");
         if (!template && wanted != null && wanted.size() != 1) throw new IllegalArgumentException("只填一个目标白因子，或留空");
-        String target = wanted == null ? "" : String.join("、",wanted);
+        Set<String> target=new HashSet<>();
+        if (wanted!=null) for (String item:wanted) target.add(SkillGroups.key(item));
         Set<String> ids = new HashSet<>();
         List<Candidate> eligible = new ArrayList<>();
         Report report = new Report();
@@ -176,14 +186,19 @@ final class ParentPair {
                 Candidate b = eligible.get(j);
                 if (a.roleKey.equals(b.roleKey)) report.same++;
                 else if (a.borrowed && b.borrowed) report.borrowed++;
-                else report.pairs.add(new Pair(a, b, blue, red, target));
+                else report.pairs.add(new Pair(a, b, blue, red, target,style));
             }
         }
         report.pairs.sort((a,b) -> {
-            int n = template ? Integer.compare(b.hits,a.hits) : Integer.compare(b.shared.size(),a.shared.size());
-            if (n == 0) n = template ? Integer.compare(b.shared.size(),a.shared.size()) : Integer.compare(b.hits,a.hits);
-            if (n == 0) n = Integer.compare(b.blueStars, a.blueStars);
-            return n;
+            if (template) {
+                int n=Integer.compare(b.coverage,a.coverage);
+                if (n==0) n=Integer.compare(b.redHits,a.redHits);
+                if (n==0) n=Integer.compare(b.blueStars,a.blueStars);
+                return n==0 ? Integer.compare(b.shared.size(),a.shared.size()) : n;
+            }
+            int n=Integer.compare(b.shared.size(),a.shared.size());
+            if (n==0) n=Integer.compare(b.hits,a.hits);
+            return n==0 ? Integer.compare(b.blueStars,a.blueStars) : n;
         });
         return report;
     }

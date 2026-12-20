@@ -159,9 +159,16 @@ final class ParentPairDialog {
         String blue=goal==ScenarioGuide.BLUE ? BLUE[filter+1] : BLUE[0];
         String red=goal==ScenarioGuide.RACE ? ScenarioGuide.DISTANCE[filter] : RED[0];
         Report report;
-        try {report=rank(form.candidates,runner,blue,red,goal==ScenarioGuide.ALL ? "" : targets.skills,true);}
+        int style=goal==ScenarioGuide.BLUE && targets.inheritanceStyle>=0 ? targets.inheritanceStyle : targets.style;
+        try {report=rank(form.candidates,runner,blue,red,goal==ScenarioGuide.ALL ? "" : targets.skills,true,style);}
         catch (IllegalArgumentException e) {return e.getMessage();}
-        if (report.pairs.isEmpty()) return "还没有可配对的候选";
+        if (report.pairs.isEmpty()) {
+            String local=host.hall.parents(runner,targets.skills,style,goal==ScenarioGuide.BLUE ? filter : -1);
+            if (open) show(host,runner,goal,filter,targets,refresh);
+            if (local.isEmpty()) return "还没有可配对的候选";
+            targets.parents="殿堂试配 · "+local;
+            return targets.parents;
+        }
         Pair best=report.pairs.get(0);
         boolean manual=false;
         for (Pair p : report.pairs) if (identity(p).equals(targets.manualPair)) {
@@ -174,14 +181,14 @@ final class ParentPairDialog {
             labels[0]="使用自动推荐 · 随目标更新";
             int j=1;
             for (Pair pair : report.pairs)
-                labels[j++]=pair.left.label()+" ＋ "+pair.right.label()+"\n因子命中 "+pair.hits+" · 共同 GⅠ "+
+                labels[j++]=pair.left.label()+" ＋ "+pair.right.label()+"\n技能 "+pair.coverage+" 种 · 红 "+pair.redHits+" · 共同 GⅠ "+
                         pair.shared.size()+" · 蓝 "+pair.blueStars+" 星";
             new AlertDialog.Builder(host).setTitle("双亲自选 · 按目标命中排序")
                     .setItems(labels,(b,w)->{
                         targets.manualPair=w==0 ? "" : identity(report.pairs.get(w-1));refresh.run();
                     }).setNegativeButton("返回",null).show();
         }
-        return targets.parents+"\n因子命中 "+best.hits+" · 同胜 GⅠ "+best.shared.size()+" · 蓝 "+best.blueStars+" 星";
+        return targets.parents+"\n技能 "+best.coverage+" 种 · 红 "+best.redHits+" · 同胜 GⅠ "+best.shared.size()+" · 蓝 "+best.blueStars+" 星";
     }
 
     private void edit(Candidate old) {

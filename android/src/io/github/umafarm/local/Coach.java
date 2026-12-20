@@ -8,7 +8,9 @@ final class Coach {
     private static final int[] X = {105,232,359,487,614};
     private static final String[] NAMES = {"速度","持久力","力量","意志力","智力"};
     private final int primary, secondary, minimum, ceiling;
-    Coach(String focus, int secondary, int minimum, int ceiling) {
+    private final TrainingProfile profile;
+    Coach(String focus, int secondary, int minimum, int ceiling,TrainingProfile profile) {
+        this.profile=profile;
         this.primary = Rules.target(focus);
         this.secondary = secondary;
         this.minimum = minimum;
@@ -73,15 +75,21 @@ final class Coach {
         int energy=energy(b);
         if (!count.matches("[1-9][0-9]?") || energy<0 || primary<0) return stop("回合、体力或训练参数缺失");
         int turns=Integer.parseInt(count);
-        int target = PlanTargets.focus(primary,secondary,turns);
+        int target = profile.focus(primary,secondary,turns);
         if (target < 0) return stop("训练目标不明");
         String state="余 "+turns+" 回合 · 体力 "+energy+"%";
         if (turns<=1) return stop(state+" · 临近目标，请手动处理");
+        if (profile.weights.length>0 && profile.share(primary,secondary)>0) {
+            int a=stat(b,o,primary),sub=stat(b,o,secondary);
+            target=profile.adapt(primary,secondary,turns,a,sub);
+            if (target<0) return stop(state+" · 两项达到参考值，请确认后续目标");
+            state+=a>0 && sub>0 ? " · "+NAMES[primary]+a+" "+NAMES[secondary]+sub : " · 按计划配比";
+        }
         if (o.read(b,72,991,169,1040).equals("休息") &&
                 o.read(b,319,990,399,1036).matches("[訓训][練练]?") &&
                 o.read(b,555,990,650,1042).equals("技能")) {
             if (energy<minimum) return action(state+" · 休息",116,1018);
-            return action(state+" · 查看训练",358,1015);
+            return action(state+" · 查看"+NAMES[target]+"训练",358,1015);
         }
         if (!o.read(b,48,1212,122,1254).equals("返回")) return stop(state+" · 未确认训练页");
         int selected=-1;
@@ -100,6 +108,13 @@ final class Coach {
         if (selected!=target) return action(state+" · 预览"+NAMES[target],X[target],1060);
         if (!Rules.canCommit(turns,energy,minimum,risk,ceiling)) return stop(state+" · 超过设定");
         return action(state+" · 确认训练",x,1055);
+    }
+
+    private int stat(Bitmap b,Ocr o,int type) throws Exception {
+        int x=79+113*type;
+        String first=o.readEvent(b,x-3,855,x+55,882);
+        String second=o.readEvent(b,x-4,854,x+56,883);
+        return TrainingProfile.read(first,second);
     }
 
     // Only measurements enter ordinary review. No Step is constructed.

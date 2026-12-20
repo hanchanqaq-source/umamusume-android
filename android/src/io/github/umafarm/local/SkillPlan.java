@@ -6,9 +6,9 @@ import java.util.Map;
 /** Editable shortlists. A unique inheritance goal never counts as a white-factor hit. */
 final class SkillPlan {
     static final String[] CORE={
-        "先鋒、打好基礎、領頭彎道○、領頭直線○",
+        "先鋒、打好基礎、領頭彎道○、領頭直線○、領頭的訣竅○",
         "正面對決、前列彎道○、前列直線○、前列的訣竅○",
-        "居中超前姿勢、居中彎道○、居中直線○、十萬衝勁",
+        "居中超前姿勢、居中彎道○、居中直線○、十萬衝勁、居中的訣竅○",
         "直線一口氣、後追彎道○、後追直線○、後追的訣竅○",
         "彎道靈巧○、直線靈巧、豎起尾巴"
     };
@@ -46,6 +46,11 @@ final class SkillPlan {
 
     static String recommended(int style,int mask) {
         return join(CORE[style],distance(mask),"彎道靈巧○、直線靈巧、豎起尾巴");
+    }
+
+    // The running strategy of the current race is independent of a future parent's wish list.
+    static String inheritance(int style,int mask,boolean youth,String existing) {
+        return join(CORE[style],distance(mask),COMMON,youth ? YOUTH : "",join(CORE),existing);
     }
 
     static String summary(String value) {

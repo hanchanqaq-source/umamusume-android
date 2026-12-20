@@ -18,7 +18,10 @@ final class SkillGroups {
     };
 
     static String key(String item) {
-        return item.trim().replace('◯','○').replace('彎','弯').replace('對','对')
+        return java.text.Normalizer.normalize(item.trim(),java.text.Normalizer.Form.NFKC)
+                .replace('萬','万').replace('衝','冲').replace('勁','劲').replace('勢','势')
+                .replace('礎','础').replace('訣','诀').replace('竅','窍').replace('復','复')
+                .replace('點','点').replace('體','体').replace('豎','竖').replace('◯','○').replace('彎','弯').replace('對','对')
                 .replace('決','决').replace('覺','觉').replace('場','场').replace('賞','赏')
                 .replace('靈','灵').replace('馬','马').replace('紀','纪').replace('東','东')
                 .replace('長','长').replace('離','离').replace('線','线').replace('賽','赛')
@@ -26,10 +29,31 @@ final class SkillGroups {
                 .replace('鋒','锋').replace('氣','气').replace('發','发').replace('勝','胜');
     }
 
+    private static final java.util.Map<String,Integer> GROUPS = new java.util.HashMap<>();
+    static {
+        for (int i=0;i<NAMES.length;i++) {
+            for (String s : EXAMPLES[i].split("、")) GROUPS.put(key(s),i);
+            for (String s : SkillPlan.CORE[i].split("、")) GROUPS.put(key(s),i);
+        }
+        for (String s : SkillPlan.COMMON.split("、")) GROUPS.put(key(s),4);
+    }
+
     static int group(String skill) {
-        for (int i = 0; i < EXAMPLES.length; i++)
-            for (String example : EXAMPLES[i].split("、")) if (key(example).equals(key(skill))) return i;
-        return -1;
+        return GROUPS.getOrDefault(key(skill),-1);
+    }
+
+    static int coverage(java.util.Set<String> names,int style) {
+        int general=0;
+        int[] exclusive=new int[4];
+        for (String name:names) {
+            int g=group(name);
+            if (g>=0 && g<4) exclusive[g]++;
+            else general++;
+        }
+        if (style>=0 && style<4) return general+exclusive[style];
+        int best=0;
+        for (int count:exclusive) best=Math.max(best,count);
+        return general+best;
     }
 
     static int forIcon(int icon) {

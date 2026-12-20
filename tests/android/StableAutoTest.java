@@ -5,6 +5,8 @@ public final class StableAutoTest {
         if (!ok) throw new AssertionError(msg);
     }
     public static void main(String[] args) {
+        StableFilter.Report defaults=StableFilter.automatic("a|甲|3耐|9耐|2|打好基礎、豎起尾巴",0,"",1);
+        check(defaults.rows.get(0).hits==2,"default core names");
         String data="1|甲|3耐|9耐|1|先鋒\n2|乙|3速|6耐3速|2|直線一口氣、後追彎道○\n"
                 +"3|丙|2速|3耐2速|1|直線一口氣\n4|丁|1|3|0|无|大赛主力|中距离·前列\n"
                 +"5|戊|3速|9速|2|先鋒、直線一口氣\n6|己|3|9|1|居中彎道○\n"

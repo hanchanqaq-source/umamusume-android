@@ -22,7 +22,7 @@ final class StableFilter {
         BlueFactors blues;
         Set<String> inherited;
         int points, blue, tag = -1;
-        boolean auto;
+        boolean auto, snapshot, protectedMark;
         String factor = "";
         boolean tied;
         String reason = "";
@@ -64,7 +64,7 @@ final class StableFilter {
         Set<String> names = new LinkedHashSet<>();
         for (String item : clean(raw).split("[,、]", -1)) {
             String key = SkillGroups.key(item);
-            if (!valid(key) || key.matches(".*[;；/].*") || !key.matches(".*\\p{L}.*")) return null;
+            if (!valid(key) || key.matches(".*[;；/].*") || !key.equals("777") && !key.matches(".*\\p{L}.*")) return null;
             names.add(key);
         }
         return names;
@@ -173,7 +173,8 @@ final class StableFilter {
     static Report automatic(String raw, int style, String wanted, int attribute) {
         String custom = wanted == null ? "" : wanted.trim();
         boolean fixed = style >= 0 && style < 4;
-        Report r = review(raw,custom.isEmpty() ? String.join("、",SkillGroups.EXAMPLES) : custom,1,0);
+        String defaults=SkillPlan.join(SkillPlan.join(SkillPlan.CORE),SkillPlan.COMMON,SkillGroups.EXAMPLES[4]);
+        Report r = review(raw,custom.isEmpty() ? defaults : custom,1,0);
         java.util.Arrays.fill(r.counts,0);
         for (Row row : r.rows) {
             row.auto = true;
@@ -182,7 +183,7 @@ final class StableFilter {
                 int match = -1;
                 for (int i=0; i<4; i++) {
                     if (fixed && i != style) continue;
-                    Set<String> group = skills(custom.isEmpty() ? SkillGroups.EXAMPLES[i] + "、" + SkillGroups.EXAMPLES[4] : custom);
+                    Set<String> group = skills(custom.isEmpty() ? defaults : custom);
                     group.retainAll(row.inherited);
                     final int current = i;
                     group.removeIf(name -> {

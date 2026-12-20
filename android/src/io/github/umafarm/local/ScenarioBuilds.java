@@ -117,6 +117,13 @@ final class ScenarioBuilds {
 
     String targets(int goal, int filter, int extra) {
         int distance = goal == ScenarioGuide.RACE ? filter : max;
+        int[] values=milestones(distance,goal,filter,extra);
+        List<String> out = new ArrayList<>();
+        for (int i=0; i<5; i++) out.add(ScenarioGuide.STATS[i] + " " + values[i]);
+        return String.join("　",out);
+    }
+
+    static int[] milestones(int distance,int goal,int filter,int extra) {
         // Staged practice goals, deliberately separate from game caps and win predictions.
         int[][] checkpoints = {{1100,450,900,400,700},{1100,600,900,400,700},
                 {1100,800,850,450,650},{1100,1000,800,450,600}};
@@ -125,8 +132,6 @@ final class ScenarioBuilds {
             values[filter] = 1100;
             if (PlanTargets.secondary(filter,extra) >= 0) values[extra] = 1100;
         }
-        List<String> out = new ArrayList<>();
-        for (int i=0; i<5; i++) out.add(ScenarioGuide.STATS[i] + " " + values[i]);
-        return String.join("　",out);
+        return values;
     }
 }

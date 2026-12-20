@@ -34,7 +34,9 @@ public final class DailyFramesTest {
         check(DailyFrames.observe("daily_probe") && DailyFrames.observe("daily_probe_stream"));
         check(!DailyFrames.observe("daily_flow") && !DailyFrames.observe("mission_pages"));
         for (int n=600;n<=620;n++)
-            check(DailyFrames.supported(DailyFrames.action(n))==(n==613 || n==614 || n==615));
+            check(DailyFrames.supported(DailyFrames.action(n))==(n==613 || n==614 || n==615 || n==617));
+        check("run".equals(DailyFrames.action(617)) && !DailyFrames.supported("native"));
+        check(!DailyFrames.supported("observe") && DailyFrames.action(618).isEmpty());
         DailyFlow f=new DailyFlow();
         DailyChecklist d=new DailyChecklist(1<<REWARD,1,0,0,0,0);
         check(!f.pair(new Step(CLAIM,REWARD,416,1140,1,"daily"),d,15,120,200));

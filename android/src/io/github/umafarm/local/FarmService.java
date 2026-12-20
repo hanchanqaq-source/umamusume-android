@@ -42,10 +42,14 @@ public final class FarmService extends AccessibilityService {
                 ("daily_flow".equals(projectionMode) && routine!=null ||
                  "mission_pages".equals(projectionMode) && daily.pages!=null);
     }
+    private boolean trainingStream() {
+        return streaming && plan!=null && daily==null && ordinary==null && !single &&
+                (execute ? "run" : "observe").equals(projectionMode);
+    }
     static boolean waitingForProjection(String mode,boolean actions) {
         FarmService s=live;
         return s!=null && s.running && s.streaming && s.projectionMode.equals(mode) &&
-                (actions ? s.sharedDaily() : !s.execute && (s.probe!=null || s.daily!=null));
+                (actions ? s.sharedDaily() || s.execute && s.trainingStream() : !s.execute && (s.probe!=null || s.daily!=null || s.trainingStream()));
     }
     static void projectionClosed() {
         if (live!=null && live.running && live.streaming) live.finish("系统共享已停止，未继续操作");
@@ -137,7 +141,7 @@ public final class FarmService extends AccessibilityService {
         super.onDestroy();
     }
     private boolean begin(String mode,boolean shareDaily) {
-        if (shareDaily && !DailyFrames.supported(mode)) return false;
+        if (shareDaily && !DailyFrames.supported(mode) && !"observe".equals(mode)) return false;
         if (running) return false;
         if ("native".equals(mode)) {
             String scenario = prefs.getString("scenarioId", "");
@@ -192,7 +196,7 @@ public final class FarmService extends AccessibilityService {
         limit = paging ? 4 : batch ? (DailyDialog.read(prefs).pending(DailyChecklist.ARENA) ? 100 : 18) : race != null ? RaceFlow.LIMIT : shop ? 3 : reward || single || stadium != null ? 1
                 : Math.max(1, Math.min(200, prefs.getInt("limit",10)));
         plan = new Coach(prefs.getString("focus","speed"), prefs.getInt("alternate",-1), prefs.getInt("stamina",40),
-                prefs.getInt("risk",5));
+                prefs.getInt("risk",5),MainActivity.profile(prefs));
         lastTap = uncertainSince = 0;
         candidate = sent = null;
         began = SystemClock.elapsedRealtime();
@@ -348,7 +352,7 @@ public final class FarmService extends AccessibilityService {
             if (!inGame) {
                 inGame = true;
                 showStop();
-                if (stadium != null || daily != null || race != null) {
+                if (stadium != null || daily != null || race != null || trainingStream()) {
                     if (streaming && !ProjectionProbe.open()) {finish("无法建立共享，请确认系统授权");return;}
                     if (daily != null) {
                         String reason = daily.unavailable();
@@ -394,7 +398,8 @@ public final class FarmService extends AccessibilityService {
             final int[] crop = ordinaryCrop;
             final long frameTime = SystemClock.elapsedRealtime();
             if (streaming) {
-                if (execute && !sharedDaily() || operation==null && (measurement==null || check==null)) {
+                final boolean train=trainingStream();
+                if (!train && (execute && !sharedDaily() || operation==null && (measurement==null || check==null))) {
                     finish("共享只支持读屏"); return;
                 }
                 Bitmap frame = ProjectionProbe.latest();
@@ -403,7 +408,11 @@ public final class FarmService extends AccessibilityService {
                 final long sampled=ProjectionProbe.captureStart(frameTime);
                 worker.execute(() -> {
                     try {
-                        if (operation!=null) readDaily(frame,operation,sampled,timestamp,token);
+                        if (train) {
+                            int w=frame.getWidth(),h=frame.getHeight();
+                            Coach.Step step=coach.inspect(frame,reader);
+                            main.post(()->{if (valid(token) && trainingStream()) decide(step,w,h,sampled,timestamp,token);});
+                        } else if (operation!=null) readDaily(frame,operation,sampled,timestamp,token);
                         else measure(frame,token,measurement,check,regions,frameTime,timestamp);
                     }
                     catch (Exception | LinkageError e) {

@@ -53,6 +53,22 @@ public final class MainActivity extends Activity {
     private LinearLayout root, runningActions, readyActions, parameters, moreActions, logBody;
     private SharedPreferences plan;
     RunnerPicker runners;
+    HallBook hall=new HallBook();
+    private String hallWarning="";
+
+    private void readHall() {
+        java.io.File dir=getExternalFilesDir(null);
+        java.io.File file=dir==null ? null : new java.io.File(dir,"hall.tsv");
+        hall=new HallBook();
+        hallWarning="";
+        if (file==null || !file.isFile()) return;
+        try (java.io.Reader r=new java.io.InputStreamReader(new java.io.FileInputStream(file),"UTF-8")) {
+            if (file.length()>2500000) throw new java.io.IOException();
+            hall=HallBook.read(r);
+        } catch (java.io.IOException | IllegalArgumentException e) {
+            hallWarning="殿堂快照未通过核对，仅显示手动记录";
+        }
+    }
     private ImageView planPortrait;
     private TextView planStars;
     private String shownRunner;
@@ -349,7 +365,7 @@ public final class MainActivity extends Activity {
         readyActions.setOrientation(LinearLayout.VERTICAL);
         moreActions = new LinearLayout(this);
         moreToggle = disclosure(readyActions, moreActions, "只看建议、比赛快进和游戏自主培育");
-        moreActions.addView(button("只看下一步建议",GREEN,PALE,v -> start("observe")), full(0));
+        moreActions.addView(button("只看下一步建议",GREEN,PALE,v -> {if (plan.getBoolean("dailyProjection",true)) requestProjection(DailyFrames.ADVICE); else start("observe");}), full(0));
         label(moreActions,"只读当前页面并给出选择建议，不会点按。",13,MUTED,false,5);
         moreActions.addView(button("巅峰杯 · 快进已报名的一场", GREEN, PALE,
                 v -> confirmCareerRace()), full(8));
@@ -403,8 +419,14 @@ public final class MainActivity extends Activity {
         return LABELS[selection()] + "优先" + (next < 0 ? "" : " · 兼练" + LABELS[next]);
     }
 
+    static TrainingProfile profile(SharedPreferences plan) {
+        return TrainingProfile.of(plan.getString("scenarioId",""),
+                ScenarioGuide.fromStorage(plan.getInt("scenarioGoal",0)),plan.getInt("scenarioFilter",0),
+                plan.getBoolean("scenarioSync",false));
+    }
+
     private String rotation() {
-        return alternate() < 0 ? "" : "余回合数是 3 的倍数时练" + LABELS[alternate()] + "，其他回合优先" + LABELS[selection()] + "。";
+        return profile(plan).plan(selection(),alternate());
     }
 
     void rosterChanged() {
@@ -701,11 +723,11 @@ public final class MainActivity extends Activity {
             return;
         }
         String action=DailyFrames.action(request);
-        if (request==DailyFrames.OBSERVE || !action.isEmpty() || !DailyScanDialog.mode(request).isEmpty() || request==PROBE_DISPLAY || request==CLUB_DISPLAY || request==SHOP_DISPLAY || request==ROSTER_DISPLAY) {
+        if (request==DailyFrames.ADVICE || request==DailyFrames.OBSERVE || !action.isEmpty() || !DailyScanDialog.mode(request).isEmpty() || request==PROBE_DISPLAY || request==CLUB_DISPLAY || request==SHOP_DISPLAY || request==ROSTER_DISPLAY) {
             if (result != RESULT_OK || intent == null) { message("已取消共享，未读屏"); return; }
             if (!canEditScenario() || !FarmService.connected()) { message("请核对服务状态"); return; }
             try {
-                String mode=request==DailyFrames.OBSERVE ? "daily_probe_stream" : !action.isEmpty() ? action : !DailyScanDialog.mode(request).isEmpty() ? DailyScanDialog.mode(request) :
+                String mode=request==DailyFrames.ADVICE ? "observe" : request==DailyFrames.OBSERVE ? "daily_probe_stream" : !action.isEmpty() ? action : !DailyScanDialog.mode(request).isEmpty() ? DailyScanDialog.mode(request) :
                         request==CLUB_DISPLAY ? "club_stream" : request==SHOP_DISPLAY ? "shop_stream" :
                         request==ROSTER_DISPLAY ? "roster_stream" : "stream";
                 if (!action.isEmpty() && !plan.getBoolean("dailyProjection",true)) {
@@ -713,7 +735,7 @@ public final class MainActivity extends Activity {
                 }
                 startForegroundService(new Intent(this,ProjectionProbe.class).putExtra("grant",intent)
                         .putExtra("mode",mode).putExtra("dailyRun",!action.isEmpty()));
-                start(mode,!action.isEmpty());
+                start(mode,!action.isEmpty() || request==DailyFrames.ADVICE);
                 if (request==DailyFrames.BEFORE_TRAIN) rememberDailyLaunch();
             } catch (RuntimeException e) {
                 stopService(new Intent(this,ProjectionProbe.class));
@@ -785,7 +807,7 @@ public final class MainActivity extends Activity {
         planSummary = label(box, "", 14, MUTED, false, 0);
         planSummary.setOnClickListener(v -> planToggle.performClick());
         LinearLayout panel = parameters;
-        label(panel,"不熟悉参数就选「稳妥试跑」。保存计划时可带入主副属性。下面控制单次动作数和休息条件，不会自动学习。",14,MUTED,false,6);
+        label(panel,"保存双属性计划后按剧本分配训练回合。这里设置单次动作数、休息和失败率上限。不会根据历局自动改动。",14,MUTED,false,6);
         LinearLayout presets=row(panel,8);
         presets.addView(button("稳妥试跑",WHITE,GREEN,v->preset(1,50,0)),weighted(0));
         presets.addView(button("恢复默认",GREEN,PALE,v->preset(10,40,5)),weighted(8));
@@ -928,7 +950,10 @@ public final class MainActivity extends Activity {
                         + risk.getProgress() + "%。\n\n识别可能出错，自动点按可能影响进度并带来账号风险。"
                         + "请留意游戏画面，随时可点悬浮条停止。")
                 .setNegativeButton("取消", null)
-                .setPositiveButton("开始执行", (dialog, which) -> start("run"))
+                .setPositiveButton("开始执行", (dialog, which) -> {
+                    if (plan.getBoolean("dailyProjection",true)) requestProjection(DailyFrames.TRAIN);
+                    else start("run");
+                })
                 .show();
     }
 
@@ -1010,6 +1035,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        readHall();
+        if (!hallWarning.isEmpty()) message(hallWarning);
         refresh.run();
     }
 

@@ -15,12 +15,14 @@ final class CareerReviewDialog {
     private CareerReviewDialog() {}
 
     static void show(MainActivity host) {
+        android.content.SharedPreferences saved=host.getSharedPreferences("plan",0);
+        TrainingProfile profile=MainActivity.profile(saved);
         ScrollView scroll = new ScrollView(host);
         LinearLayout panel = new LinearLayout(host);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(host.dp(20), host.dp(4), host.dp(20), host.dp(14));
         scroll.addView(panel);
-        host.label(panel, "巅峰杯 · 前列 · 目标进度", 17, MainActivity.GREEN, true, 0);
+        host.label(panel, profile.weights.length==0 ? "巅峰杯 · 前列 · 目标进度" : "计划缺口 · 附巅峰杯示例", 17, MainActivity.GREEN, true, 0);
         host.label(panel, "上排填当前值，下排填目标值。初始为五项 SS 的复盘示例，不会操作游戏。", 14, MainActivity.MUTED, false, 6);
         EditText[] inputs = new EditText[5];
         EditText[] targets = new EditText[5];
@@ -103,7 +105,7 @@ final class CareerReviewDialog {
                 int value = Integer.parseInt(energy.getText().toString());
                 int max = Integer.parseInt(cap.getText().toString());
                 if (max < 100 || max > 120 || value < 0 || value > max) throw new NumberFormatException();
-                result.setText(GoalCurve.summary(current,goals,remaining)
+                result.setText(GoalCurve.summary(current,goals,remaining)+profile.review(current,goals,remaining)
                         + (remaining == 0 ? "" : replay(current,goals,noGuts.isChecked(),value,max,next.isChecked())));
             } catch (NumberFormatException invalid) {
                 result.setText("体力上限请填 100 到 120，当前体力介于 0 和上限之间");

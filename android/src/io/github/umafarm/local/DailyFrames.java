@@ -3,15 +3,16 @@ package io.github.umafarm.local;
 /** Quality gate for fixed-size daily screens. It never authorizes a gesture. */
 final class DailyFrames {
     static final int ATTEMPTS=12;
-    static final int FLOW=613, PAGES=614, BEFORE_TRAIN=615, OBSERVE=616;
+    static final int FLOW=613, PAGES=614, BEFORE_TRAIN=615, OBSERVE=616, TRAIN=617, ADVICE=618;
     static boolean observe(String mode) {
         return "daily_probe".equals(mode) || "daily_probe_stream".equals(mode);
     }
     static String action(int request) {
+        if (request==TRAIN) return "run";
         return request==FLOW || request==BEFORE_TRAIN ? "daily_flow" : request==PAGES ? "mission_pages" : "";
     }
     static boolean supported(String mode) {
-        return "daily_flow".equals(mode) || "mission_pages".equals(mode);
+        return "run".equals(mode) || "daily_flow".equals(mode) || "mission_pages".equals(mode);
     }
 
     static String prompt(boolean projection,int misses,String issue) {

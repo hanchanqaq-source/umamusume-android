@@ -78,8 +78,8 @@ final class StableDialog {
                     render();
                 })),host.full(4));
         hint(main, "目标技能每项 100 分，同属性蓝星每星 10 分，本体蓝每星再加 1 分。本次看" + blue + "。");
-        if (!skills.isEmpty()) hint(main,"培育计划 · " + skills);
-        else if (chosen) hint(main, SkillGroups.EXAMPLES[current] + "、" + SkillGroups.EXAMPLES[4]);
+        if (!skills.isEmpty()) hint(main,"培育计划 · " + SkillPlan.summary(skills));
+        else if (chosen) hint(main, SkillPlan.CORE[current] + "、" + SkillPlan.COMMON);
         main.addView(host.button("录入马库与自定条件", WHITE, GREEN, v -> edit()),host.full(8));
         main.addView(host.button("查看跑法、权重和标记",GREEN,MINT_BG,v -> explain()),host.full(6));
         main.addView(host.button("查看筛选示例 · 不保存",GREEN,MINT_BG,v -> {
@@ -87,6 +87,8 @@ final class StableDialog {
             ranked(form(scroll),EXAMPLE,4,"",-1);
             new AlertDialog.Builder(host).setTitle("自动排序示例").setView(scroll).setNegativeButton("返回",null).show();
         }),host.full(6));
+        if (!host.hall.entries.isEmpty())
+            hint(main,"殿堂快照 "+host.hall.entries.size()+" 匹 · 本机自动标记。仅统计识别到的技能因子，保留游戏原标记。");
         ranked(main,rows,current,skills,focus);
         if (!prefs.getString("targets","").trim().isEmpty())
             main.addView(host.button("按自定条件复查",GREEN,MINT_BG,v ->
@@ -94,7 +96,8 @@ final class StableDialog {
     }
 
     private void ranked(LinearLayout list,String rows,int current,String skills,int focus) {
-        Report r = automatic(rows,current,skills,focus);
+        Report r = list==main && !host.hall.entries.isEmpty() ?
+                host.hall.rank(rows,current,skills,focus) : automatic(rows,current,skills,focus);
         if (r.rows.isEmpty()) {
             host.label(list,"本机还没有马库记录",16,INK,true,16);
             hint(list,"先录入结算白因子、蓝星和用途。每次打开会重新排序。这里不会扫描或更改游戏。");
@@ -103,7 +106,7 @@ final class StableDialog {
         if (!r.warning.isEmpty()) hint(list,r.warning);
         host.label(list,"共 " + r.rows.size() + " 匹 · 技能命中 " + (r.counts[0]+r.counts[2]) +
                 " · 保护 " + r.counts[HOLD],16,GREEN,true,14);
-        hint(list,"点图标看含义。只给建议，未标记也不能直接当作可删除。");
+        hint(list,"点图标看含义。只在本机分类，不改游戏收藏。未标记不代表可删除。");
         display(list,r,false);
     }
 
@@ -173,7 +176,8 @@ final class StableDialog {
             host.label(card, rank + row.title, 15, INK, true, 0);
             if (row.auto && row.group!=HOLD) host.label(card,AUTO[row.group] + (row.tag<0 ? "" : " · 同属性 " + TAGS[row.tag-6]),14,GREEN,true,3);
             int icon = MarkLegend.suggested(host,row,icons);
-            String advice = icon >= 0 ? (row.raceIcon >= 0 ? "大赛马" : "种马") + " · 建议用" + MarkLegend.ICONS[icon]
+            String advice = row.snapshot && icon>=0 ? "本机 · "+MarkLegend.ICONS[icon]+(row.protectedMark ? " · 原标记保留" : "") :
+                    icon >= 0 ? (row.raceIcon >= 0 ? "大赛马" : "种马") + " · 建议用" + MarkLegend.ICONS[icon]
                     : row.group == HOLD ? "保护 · 保留原标记" : "不改标记";
             android.widget.TextView tag = host.label(card, advice, 14, row.group < 3 ? GREEN : MUTED, true, 4);
             if (row.auto && row.group==3) tag.setVisibility(android.view.View.GONE);

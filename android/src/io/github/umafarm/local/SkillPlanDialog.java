@@ -19,7 +19,7 @@ final class SkillPlanDialog {
     private final CheckBox[] unique=new CheckBox[SkillPlan.UNIQUE.length];
     private int style,distances;
 
-    SkillPlanDialog(MainActivity host,PlanTargets targets,boolean parent,int distance,Runnable refresh) {
+    SkillPlanDialog(MainActivity host,PlanTargets targets,boolean parent,int distance,boolean youth,Runnable refresh) {
         this.host=host;
         style=parent && targets.inheritanceStyle>=0 && targets.inheritanceStyle<5 ? targets.inheritanceStyle : targets.style;
         distances=parent && targets.skillDistances>0 ? targets.skillDistances&15 : distance>=0 && distance<4 ? 1<<distance : 0;
@@ -46,9 +46,20 @@ final class SkillPlanDialog {
         input.setTextSize(15);
         input.setMaxLines(5);
         input.setText(targets.skills);
-        list.addView(host.button("一键套用推荐 · 替换普通技能",WHITE,GREEN,v->input.setText(
-                SkillPlan.recommended(style,distances))),host.full(8));
-        host.label(list,"先看核心，再补距离和通用。模板只列目标，结算时以实际出现的因子为准。",13,MUTED,false,6);
+        list.addView(host.button(parent ? "一键全选 · 四种跑法核心" : "一键套用推荐 · 替换普通技能",WHITE,GREEN,v->{
+            String next=parent ? SkillPlan.inheritance(style,distances,youth,input.getText().toString())
+                    : SkillPlan.recommended(style,distances);
+            if (SkillPlan.parse(next).size()>40 || next.length()>760) {
+                input.setError("加上手填项后超过上限，请精简到 40 项、760 字以内");
+                return;
+            }
+            input.setText(next);
+            input.setSelection(0);
+            summary.setText("已列 "+SkillPlan.parse(next).size()+" 项 · "+SkillGroups.NAMES[style]+"优先");
+        }),host.full(8));
+        host.label(list,parent ? "加入四种跑法核心、所选距离、通用"+(youth ? "和青春点火" : "")+
+                "，保留手填项。只选遗传目标，游戏内按实际提示和点数学技能。" :
+                "先看核心，再补距离和通用。模板只列目标，结算时以实际出现的因子为准。",13,MUTED,false,6);
         list.addView(input,host.full(4));
         LinearLayout extra=host.row(list,6);
         extra.addView(host.button("跨跑法加选",GREEN,PALE,v->new AlertDialog.Builder(host)

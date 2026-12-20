@@ -141,7 +141,7 @@ final class ScenarioDialog {
             String text=ParentPairDialog.select(host,runnerName(),goal,filter,targets,true,this::refresh);
             if (targets.parents.isEmpty()) host.message(text);
         });
-        host.label(form,"录入候选后自动推荐双亲。先比技能和红因子，再比共同 GⅠ、蓝星。可自行更换，固有版本需另核对。",13,MainActivity.MUTED,false,6);
+        host.label(form,"有候选就自动试配。依次比较同跑法技能覆盖、目标红、蓝星和共同 GⅠ。可手选，固有版本需另核对。",13,MainActivity.MUTED,false,6);
         field(form, () -> ParentPairDialog.show(host,runnerName(),goal,filter,targets,this::refresh))
                 .setText("添加双亲候选 · 查看战绩");
         supports = field(form, () -> showGuide(true));
@@ -200,7 +200,7 @@ final class ScenarioDialog {
     private void skillGoals() {
         String aptitude=host.runners.traits(runner);
         int distance=goal==ScenarioGuide.RACE ? filter : aptitude==null ? -1 : PlanTargets.initialDistance(aptitude);
-        new SkillPlanDialog(host,targets,goal==ScenarioGuide.BLUE,distance,this::refresh);
+        new SkillPlanDialog(host,targets,goal==ScenarioGuide.BLUE,distance,book!=null && "aoharu".equals(book.id),this::refresh);
     }
 
     private void style() {
@@ -244,7 +244,9 @@ final class ScenarioDialog {
         renderCalendar();
         renderRunner();
         sync.setVisibility(race || parent ? View.VISIBLE : View.GONE);
-        sync.setText("按计划训练 · " + targets.recommendation(goal,filter));
+        String split=book==null ? "" : TrainingProfile.of(book.id,goal,filter,true)
+                .plan(PlanTargets.primary(goal,filter),targets.alternate(goal,filter));
+        sync.setText("按计划训练 · " + targets.recommendation(goal,filter)+(split.isEmpty()?"":"\n"+split));
 
     }
 
