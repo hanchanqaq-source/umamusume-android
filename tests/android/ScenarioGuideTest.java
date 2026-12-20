@@ -24,6 +24,11 @@ public final class ScenarioGuideTest {
         for (ScenarioGuide book : books) actual.add(book.id);
         check(books.size() == actual.size(), label + " duplicate result");
         check(actual.equals(expected), label + " expected " + expected + ", got " + actual);
+        List<ScenarioGuide> menu = ordered(goal, filter);
+        check(menu.size() == 11 && new HashSet<>(menu).size() == 11, label + " incomplete menu");
+        check(menu.subList(0, books.size()).equals(books), label + " recommendations must come first");
+        for (ScenarioGuide option : menu)
+            check(selected(option.id, goal, filter) == option, label + " lost saved choice " + option.id);
         for (String id : expected) {
             ScenarioGuide book = find(id, goal, filter);
             check(book != null && id.equals(book.id), label + " missing " + id);
@@ -40,9 +45,15 @@ public final class ScenarioGuideTest {
         }
         all.clear();
         check(choices(ALL, 0).size() == 11, "caller changed catalog");
-        expect(HISTORY, 0, "climax");
+        check(GOALS.length == 5 && fromStorage(4) == ALL && fromStorage(5) == DAILY, "legacy goals");
+        check(selected("climax", fromStorage(4), 0) != null, "keep legacy plan");
+        for (int i = ALL; i <= DAILY; i++)
+            check(fromStorage(toStorage(i)) == i && toStorage(i) != 4, "goal storage " + i);
+        check(selected("climax", DAILY, 0) != null && find("climax", DAILY, 0) == null, "optional scenario");
+        check(selected("ura", DAILY, 1) == null && selected("ura", -1, 0) == null, "invalid goal or filter");
+        check(selected("missing", DAILY, 0) == null, "unknown scenario");
         expect(DAILY, 0, "ura arc");
-        for (int goal : new int[]{ALL, HISTORY, DAILY})
+        for (int goal : new int[]{ALL, DAILY})
             check(filters(goal).length == 0 && title(goal, 0).equals(GOALS[goal]), "unexpected filter " + goal);
     }
 

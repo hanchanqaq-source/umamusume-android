@@ -43,7 +43,7 @@ final class GoalCurve {
     static String eventReview(int[] stats, int[] targets) {
         int[] gap = gaps(stats, targets);
         if (gap == null) return INVALID;
-        StringBuilder out = new StringBuilder("原皮小栗帽 · 仅比较五维\n优先补缺口大的属性，超出目标的部分不计。");
+        StringBuilder out = new StringBuilder("小栗帽［星光躍動］ · 仅比较五维\n优先补缺口大的属性，超出目标的部分不计。");
         compare(out, gap, "迷路的賽馬娘", new int[]{0,0,0,10,0}, new int[]{10,0,0,0,0});
         compare(out, gap, "在田裡鍛鍊", new int[]{0,0,0,10,0}, new int[]{0,0,10,0,0});
         compare(out, gap, "被託付的意志", new int[]{0,10,10,0,0}, new int[]{0,0,0,0,20});

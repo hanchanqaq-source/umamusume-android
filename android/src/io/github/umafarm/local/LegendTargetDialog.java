@@ -48,8 +48,8 @@ final class LegendTargetDialog {
         if (result == LegendTarget.Verdict.UNBOUND)
             return "还没有指定衣装，请先读取样本并保存，保留机会。";
         if (result == LegendTarget.Verdict.MATCH)
-            return "已匹配「" + target.label + "」的头像和碎片，未参赛。";
-        return "与「" + target.label + "」的样本不一致，保留机会。";
+            return "已匹配「" + RunnerCatalog.title(target.label) + "」的头像和碎片，未参赛。";
+        return "与「" + RunnerCatalog.title(target.label) + "」的样本不一致，保留机会。";
     }
 
     private static LegendTarget.Frame recent() {
@@ -68,7 +68,7 @@ final class LegendTargetDialog {
         form.setPadding(padding, padding / 2, padding, padding / 2);
         scroll.addView(form);
         text(host, form, current == null ? "尚未指定衣装" :
-                "当前目标 · " + current.label + "\n" + current.sample.name + "  " + current.sample.course, true);
+                "当前目标 · " + RunnerCatalog.title(current.label) + "\n" + current.sample.name + "  " + current.sample.course, true);
         if (sample == null) {
             text(host, form, "可先暂存角色标记，再手动打开每日传奇的竞赛详情，使用「读取样本」。"
                     + "回到这里确认绑定后，使用「核对衣装」比较头像和碎片。暂存标记不会改变已绑定的目标。", false);
@@ -86,7 +86,7 @@ final class LegendTargetDialog {
         choices.setOrientation(RadioGroup.VERTICAL);
         form.addView(choices);
         for (String preset : presets) {
-            RadioButton row = choice(host, choices, preset);
+            RadioButton row = choice(host, choices, RunnerCatalog.title(preset));
             row.setEnabled(sample == null || "小栗帽".equals(sample.name));
             if (row.isEnabled() && preset.equals(draft)) choices.check(row.getId());
         }
@@ -160,7 +160,7 @@ final class LegendTargetDialog {
                     .putString("course", sample.course).putString("portrait", sample.portrait)
                     .putString("fragment", sample.fragment).apply();
             pending = null;
-            Toast.makeText(host, "已保存「" + target.label + "」，未参赛", Toast.LENGTH_SHORT).show();
+            Toast.makeText(host, "已保存「" + RunnerCatalog.title(target.label) + "」，未参赛", Toast.LENGTH_SHORT).show();
             dialog.dismiss();
         });
     }

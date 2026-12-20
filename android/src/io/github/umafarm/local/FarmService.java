@@ -32,6 +32,15 @@ public final class FarmService extends AccessibilityService {
     private ScreenReview review;
     private DailyShortcut stadium;
     private RaceFlow race;
+    private FrameProbe probe;
+    private boolean streaming;
+
+    static boolean waitingForProjection() {
+        return live != null && live.running && live.streaming && live.probe != null;
+    }
+    static void projectionClosed() {
+        if (waitingForProjection()) live.finish("系统共享已停止");
+    }
     private DailyShortcut.Frame stadiumFirst;
     private DailyCapture daily;
     private int dailyWindow;
@@ -101,7 +110,7 @@ public final class FarmService extends AccessibilityService {
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         // A transient focus loss between screenshots must invalidate both observations.
-        if (running && inGame && (review != null || stadium != null || daily != null || race != null) && !game())
+        if (running && inGame && (review != null || stadium != null || daily != null || race != null || probe != null) && !game())
             finish("窗口已改变，停止核对");
     }
     @Override public void onInterrupt() { finish("服务已中断"); }
@@ -128,17 +137,19 @@ public final class FarmService extends AccessibilityService {
         boolean dailyMode = shop || "club".equals(mode) || "legend".equals(mode) || "legend_bind".equals(mode);
         if (ordinary == null && !dailyMode && !"screen".equals(mode) && !"observe".equals(mode) &&
                 !"run".equals(mode) && !"native".equals(mode) && !"stadium".equals(mode) &&
-                !"career_race".equals(mode)) return false;
+                !"career_race".equals(mode) && !"probe".equals(mode) && !"stream".equals(mode)) return false;
         generation++;
         review = null;
         stadium = "stadium".equals(mode) ? new DailyShortcut() : null;
         race = "career_race".equals(mode) ? new RaceFlow() : null;
+        streaming = "stream".equals(mode);
+        probe = "probe".equals(mode) || streaming ? new FrameProbe() : null;
         stadiumFirst = null;
         daily = dailyMode ? new DailyCapture(mode, shop ? getSharedPreferences("shop_ledger", MODE_PRIVATE) : null) : null;
         dailyWindow = -1;
         eventAreas = "";
         ordinaryCrop = null;
-        if (ordinary != null || "screen".equals(mode)) {
+        if (ordinary != null || "screen".equals(mode) || probe != null) {
             eventAreas = prefs.getString("eventAreas", "");
             try {
                 if (ordinary != null) ordinaryCrop = Ordinary.crop(prefs.getString("ordinaryCrop", ""));
@@ -181,10 +192,15 @@ public final class FarmService extends AccessibilityService {
     private void finish(String why) {
         if (!running) return;
         running = false;
+        if (streaming) {
+            streaming = false;
+            ProjectionProbe.closeProbe();
+        }
         review = null;
         daily = null;
         stadium = null;
         race = null;
+        probe = null;
         stadiumFirst = null;
         eventAreas = "";
         generation++;
@@ -217,7 +233,7 @@ public final class FarmService extends AccessibilityService {
                 PixelFormat.TRANSLUCENT);
         p.gravity = Gravity.END|Gravity.TOP;
         p.y = getResources().getDisplayMetrics().heightPixels / 4;
-        if (race != null) p.y = 275;
+        if (race != null || probe != null) p.y = 275;
         // Keep the stop control away from the reader's text and portrait regions.
         if (daily != null) p.y = daily.shop != null ? 110 :
                 getResources().getDisplayMetrics().heightPixels / 2 +
@@ -238,7 +254,7 @@ public final class FarmService extends AccessibilityService {
         for (AccessibilityWindowInfo w : windows) {
             if (w.isActive() && w.isFocused() && w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION
                     && w.getId()==root.getWindowId() && w.getDisplayId()==Display.DEFAULT_DISPLAY)
-                return (stadium == null && daily == null && race == null) || clearDailyWindow(w, windows);
+                return (stadium == null && daily == null && race == null && probe == null) || clearDailyWindow(w, windows);
         }
         return false;
     }
@@ -301,6 +317,7 @@ public final class FarmService extends AccessibilityService {
                 if (review != null) {
                     monitorReview(token);
                     if (!valid(token)) return;
+                    if (streaming && !ProjectionProbe.open()) { finish("未建立系统共享，已停止"); return; }
                     final ScreenReview pending = review;
                     final String rule = manualRule;
                     // Reading both copies must not consume the two-frame time budget.
@@ -325,11 +342,25 @@ public final class FarmService extends AccessibilityService {
             final ScreenReview check = review;
             final DailyShortcut shortcut = stadium;
             final RaceFlow sequence = race;
+            final FrameProbe measurement = probe;
             final DailyCapture operation = daily;
             final String regions = eventAreas;
             final Ordinary session = ordinary;
             final int[] crop = ordinaryCrop;
             final long frameTime = SystemClock.elapsedRealtime();
+            if (streaming) {
+                if (measurement == null || check == null || execute) { finish("测速状态无效"); return; }
+                Bitmap frame = ProjectionProbe.latest();
+                if (frame == null) { again(90); return; }
+                final long timestamp = ProjectionProbe.stamp();
+                worker.execute(() -> {
+                    try { measure(frame,token,measurement,check,regions,frameTime,timestamp); }
+                    catch (Exception | LinkageError e) {
+                        main.post(() -> { if (valid(token)) finish("系统共享取帧失败"); });
+                    } finally { frame.recycle(); }
+                });
+                return;
+            }
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 public void onFailure(int code) {
                     if (valid(token)) finish("系统未允许截图 · "+code);
@@ -347,6 +378,10 @@ public final class FarmService extends AccessibilityService {
                         worker.execute(() -> {
                             try {
                                 int width = b.getWidth(), height = b.getHeight();
+                                if (measurement != null) {
+                                    measure(b,token,measurement,check,regions,frameTime,stamp);
+                                    return;
+                                }
                                 if (sequence != null) {
                                     GameViewport view = width == 720 && height == 1280 ?
                                             GameViewport.find(width, height, (y, row) ->
@@ -441,6 +476,34 @@ public final class FarmService extends AccessibilityService {
             });
         } catch (RuntimeException e) { finish("无法接入前台或显示停止按钮"); }
     }
+    private void measure(Bitmap b, int token, FrameProbe measurement, ScreenReview check, String regions,
+                         long frameTime, long stamp) throws Exception {
+        int width = b.getWidth(), height = b.getHeight();
+        long ready = SystemClock.elapsedRealtime();
+        String health = FrameHealth.diagnose(width,height,b::getPixel);
+        GameViewport view = GameViewport.find(width,height,(y,row) ->
+                b.getPixels(row,0,width,0,y,width,1));
+        String name = "UNKNOWN";
+        if (view != null) {
+            RacePageReader.Page fast = RacePageReader.read(width,height,b::getPixel);
+            if (fast != RacePageReader.Page.UNKNOWN) name = fast.name();
+            else {
+                if (reader == null) reader = new Ocr(getApplicationContext());
+                name = new ScreenReader(reader,regions,check.snapshot()).read(b,true).page.name();
+            }
+        }
+        String label = name;
+        long duration = SystemClock.elapsedRealtime() - ready;
+        main.post(() -> {
+            if (!valid(token) || measurement != probe) return;
+            if (!game()) { finish("前台改变，测速已停止"); return; }
+            String report = measurement.add(stamp,ready-frameTime,duration,
+                    view != null,label,health);
+            if (report != null) finish((streaming ? "系统共享 · " : "无障碍 · ") + report);
+            else again(streaming ? 75 : 420);
+        });
+    }
+
     private void rememberEvent(ScreenReview check, int token, String answer) {
         EventPolicy.Frame event = check.notebookEvent();
         worker.execute(() -> {

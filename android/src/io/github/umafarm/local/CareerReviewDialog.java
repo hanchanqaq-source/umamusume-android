@@ -118,7 +118,7 @@ final class CareerReviewDialog {
         host.label(panel, "带「燦爛」目白拉茉奴智力卡时，已学的速度技能每项可给该卡增加 4% 训练效果，上限 20%。若仍有多次训练，先看折扣高且后续赛程能用的速度技能。加速、回复、同一技能升级须另行核对。",
                 14, MainActivity.INK, false, 6);
         host.label(panel, "能稳定过关就等灵感降价。重要比赛前有明确短板时，只补当前赛道和前列能用的技能。收官按剩余点数、含前置的总价和目标白因子排序。", 14, MainActivity.INK, false, 6);
-        new AlertDialog.Builder(host).setTitle(RunnerNames.presets()[0]).setView(scroll)
+        new AlertDialog.Builder(host).setTitle(RunnerCatalog.title(RunnerNames.presets()[0])).setView(scroll)
                 .setNegativeButton("关闭",null).show();
     }
 

@@ -1,6 +1,6 @@
 # 按用途挑选繁中服剧本
 
-在「选择剧本与角色」中选用途，再选距离或属性，最后保存剧本、角色和衣装。选蓝因子时可以把属性同步到「优先训练」。计划不会改游戏的卡组或赛程。游戏仍需手动进本。非 URA 计划下禁用旧版 URA 自主开局。
+在「培育计划」中先选角色，再按需要选用途、距离或属性，点剧本卡片查看训练目标、双亲试配和支援卡建议。推荐排序不会隐藏其他剧本。选蓝因子时可以把属性同步到「优先训练」。计划不会改游戏的卡组或赛程。游戏仍需手动进本。非 URA 计划下禁用旧版 URA 自主开局。
 
 下表按本次繁中服剧本列表的顺序整理。推荐方向是攻略和玩法的归纳，未测定各剧本的出货率或当前版本的最强排名。重点分清两种属性。
 
@@ -21,7 +21,39 @@
 | [The Twinkle Legends](https://gamewith.jp/uma-musume/article/show/483380) | 多距离实战，兼顾力量与毅力 | 力量＋毅力 |
 | [欢迎来到无人岛](https://gamewith.jp/uma-musume/article/show/499493) | 按用途安排设施，先核对剧本友人和卡组 | 耐力＋智力 |
 
-## 原皮小栗帽的历战路线
+## V0.6 参考赛程
+
+在「培育计划」选巅峰杯，点「查看赛程」，顶部可切换草地路线。新手级、经典级和资深级分别查看。赛期与粉丝门槛参考[繁中赛事表](https://wiki.biligame.com/umamusume/繁中比赛)。路线依据[轮换思路](https://gamewith.jp/uma-musume/article/show/320515)、[比赛组合](https://kamigame.jp/umamusume/page/201199570305184520.html)和[一哩至中距离案例](https://www.mukakin-blog.com/487713240.html)另行编排。可在 [ClimaxCalendar.java](../android/src/io/github/umafarm/local/ClimaxCalendar.java) 核对每个半月的赛事。
+
+| 草地路线 | 新手 / 经典 / 资深 | GⅠ 场次 | 练习重点 |
+| --- | --- | --- | --- |
+| 短距＋一哩 | 6 / 11 / 10 | 11 | 速度、力量和短途与一哩赛事 |
+| 一哩＋中距 | 6 / 10 / 10 | 14 | 以三后冠为例，顾及 2400 米耐力 |
+| 一哩＋中长距 | 6 / 11 / 12 | 17 | 经典三冠及资深春秋三冠。先核对长距离适性和回复技能 |
+
+三条路线都只列常规候选，未计出道与最终三场。每个半月只排一场，最多连续两场，经典与资深级七八月留给集训。优先 GⅠ，其余按成绩点、体力、粉丝和训练收益取舍。错过或未胜时须自己调整。列表不会预订比赛。其他剧本目前有练法和卡组示例，尚无逐月赛程。
+
+## 剧本支援卡示例
+
+[模板](../android/src/io/github/umafarm/local/ScenarioBuilds.java)按下列攻略归纳，卡名可与[繁中支援卡图鉴](https://wiki.biligame.com/umamusume/繁中支援卡图鉴)核对。初始适性可对照[繁中角色图鉴](https://wiki.biligame.com/umamusume/繁中赛马娘图鉴)。每行是对应路线的一种试配，包含可借用的位置。不同版本、卡面、技能与突破会影响结果，实际选择须复核。
+
+| 剧本与配队参考 | 六个位置 |
+| --- | --- |
+| [URA](https://altema.jp/umamusume/ikuseikotu) | 3 速 2 智 1 友 |
+| [青春杯](https://kamigame.jp/umamusume/page/174267897143647501.html) | 2 速 3 智 1 友 |
+| [巅峰杯](https://kamigame.jp/umamusume/page/199209050850761650.html) | 2 速 3 智 1 友，长距离时用 1 耐换下 1 智 |
+| [繁星演唱会](https://kamigame.jp/umamusume/page/225282655699127679.html) | 3 速 2 智 1 友 |
+| [顶尖大师赛](https://altema.jp/umamusume/glandmasterssupport) | 2 速 1 力 2 智 1 团队 |
+| [L’Arc](https://kamigame.jp/umamusume/page/278241793512886692.html) | 3 速 1 耐 1 智 1 友 |
+| [U.A.F.](https://kamigame.jp/umamusume/page/303700448433467722.html) | 2 速 1 耐 1 毅 1 智 1 友 |
+| [大丰食祭](https://kamigame.jp/umamusume/page/322466089235653999.html) | 2 速 1 力 1 毅 1 智 1 友 |
+| [机械](https://gamewith.jp/uma-musume/article/show/470418) | 2 速 2 耐 1 力 1 智 |
+| [The Twinkle Legends](https://gamewith.jp/uma-musume/article/show/483380) | 2 速 1 耐 1 力 1 智 1 团队 |
+| [无人岛](https://gamewith.jp/uma-musume/article/show/499493) | 2 速 1 耐 1 力 1 智 1 友 |
+
+「我的卡池」使用手填卡片试配。按同名角色去重，最多借一张。会提示缺口，尚不能替玩家读取卡池。双亲的共同 GⅠ 胜场是[相性参考因素](https://gamerch.com/uma/846359)之一。候选排序不等于游戏相性数值。
+
+## 小栗帽［星光躍動］的历战路线
 
 [小栗帽［星光躍動］（原皮）](https://gamewith.jp/uma-musume/article/show/260895)可按草地一哩或中距离前列起步。长距离先查继承后的适性和有效回复。沙地适性另查。[小栗帽［奇蹟白星］（圣诞帽）](https://gamewith.jp/uma-musume/article/show/348121)另看回复发动次数。只看到角色名时不能判断衣装。
 

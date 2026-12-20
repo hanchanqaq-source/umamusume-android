@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -40,112 +41,284 @@ public final class MainActivity extends Activity {
     private static final String[] FOCUS = {"speed", "stamina", "power", "guts", "wisdom"};
     private static final String[] LABELS = {"速度", "耐力", "力量", "毅力", "智力"};
     static final int INK = 0xff15352f, MUTED = 0xff516761, GREEN = 0xff00765e;
-    private static final int WHITE = 0xffffffff, MINT = 0xffa6f2d3, PALE = 0xffe4f2eb;
+    static final int WHITE = 0xffffffff, MINT = 0xffa6f2d3, PALE = 0xffe4f2eb;
 
+    private static final String[] TABS = {"培育", "日常", "种马", "工具"};
+    private static final int[] ICONS = {R.drawable.ic_train, R.drawable.ic_daily,
+            R.drawable.ic_breed, R.drawable.ic_tools};
+    private final ScrollView[] pages = new ScrollView[TABS.length];
+    private final Button[] tabs = new Button[TABS.length];
+    private int currentPage;
+    private LinearLayout root, runningActions, readyActions, parameters, moreActions, logBody;
     private SharedPreferences plan;
-    private TextView state, hint, saved, count, status, log;
-    private Button settings, connect, calibration, ordinaryButton, pause;
+    RunnerPicker runners;
+    private ImageView planPortrait;
+    private TextView planStars;
+    private String shownRunner;
+    private TextView title, subtitle, state, hint, log, dailyStatus, planSummary;
+    private Button settings, calibration, ordinaryButton, pause, resumeGame, planToggle, moreToggle, logToggle;
     private Button chooseScenario, nativeButton, clockButton;
     private ClockPolicy nextClock = new ClockPolicy();
     private TextView scenarioState, scenarioTitle, scenarioDetail;
-    private LinearLayout readyActions, runningActions;
-    private TextView dailyStatus;
-    private Button[] dailyGame, dailyLocal;
+    private Button[] dailyGame, dailyLocal, probes;
     private RadioGroup focus;
     private SeekBar limit, stamina, risk;
 
-    @SuppressWarnings("deprecation") // Android 15 already lays out a target-35 window edge to edge.
+    @SuppressWarnings("deprecation")
     @Override protected void onCreate(Bundle bundle) {
         super.onCreate(bundle);
         plan = getSharedPreferences("plan", MODE_PRIVATE);
+        runners = new RunnerPicker(this);
         if (Build.VERSION.SDK_INT < 35) getWindow().setDecorFitsSystemWindows(false);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16), dp(14), dp(16), dp(26));
-        scroll.addView(page, MATCH_PARENT, WRAP_CONTENT);
-        buildControls(page);
-        buildDaily(page);
-        buildRecognition(page);
-        buildPlan(page);
-        buildLog(page);
-        setContentView(scroll);
+        buildHeader();
+        buildControls(page(0));
+        buildDaily(page(1));
+        buildBreeding(page(2));
+        LinearLayout tools = page(3);
+        buildRecognition(tools);
+        buildLog(tools);
+        buildNavigation();
+        if (bundle != null) {
+            expand(planToggle, parameters, bundle.getBoolean("parameters"));
+            expand(moreToggle, moreActions, bundle.getBoolean("more"));
+            expand(logToggle, logBody, bundle.getBoolean("logs"));
+        }
+        selectPage(bundle == null ? 0 : bundle.getInt("page"));
+        setContentView(root);
     }
 
-    private void buildControls(LinearLayout page) {
-        LinearLayout header = row(page, 0);
+    private void buildHeader() {
+        LinearLayout header = row(root, 0);
+        header.setPadding(dp(18), dp(12), dp(16), dp(2));
         ImageView mark = new ImageView(this);
         mark.setImageResource(getApplicationInfo().icon);
         header.addView(mark, dp(42), dp(42));
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
-        brand.setPadding(dp(10), 0, 0, 0);
+        brand.setPadding(dp(10), 0, dp(6), 0);
         header.addView(brand, weighted(0));
-        label(brand, "育成助手", 20, INK, true, 0);
-        label(brand, "繁中服 · 离线 0.5 开发版", 12, MUTED, false, 0);
-        settings = button("服务设置", GREEN, PALE, v -> openSettings());
+        title = label(brand, "", 21, INK, true, 0);
+        title.setAccessibilityHeading(true);
+        subtitle = label(brand, "", 12, MUTED, false, 0);
+        settings = button("", GREEN, PALE, v -> openSettings());
+        settings.setTextSize(14);
+        settings.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_next, 0);
+        settings.setPadding(dp(12), 0, dp(4), 0);
         header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
+    }
 
-        LinearLayout guide = card(page, WHITE);
-        scenarioState = section(guide, "培育计划");
-        scenarioTitle = label(guide, "", 17, INK, true, 10);
-        scenarioDetail = label(guide, "", 14, MUTED, false, 5);
-        chooseScenario = button("选择剧本与角色", WHITE, GREEN, v -> {
+    private LinearLayout page(int index) {
+        ScrollView scroll = pages[index] = new ScrollView(this);
+        scroll.setVisibility(View.GONE);
+        root.addView(scroll, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        int width = getResources().getConfiguration().screenWidthDp;
+        int gutter = dp(Math.max(16, (width - 600) / 2));
+        page.setPadding(gutter, 0, gutter, dp(18));
+        scroll.addView(page, MATCH_PARENT, WRAP_CONTENT);
+        return page;
+    }
+
+    private void buildNavigation() {
+        // The stop control must remain reachable even with a scrolled page or a long log.
+        runningActions = row(root, 0);
+        runningActions.setBackgroundColor(WHITE);
+        runningActions.setPadding(dp(12), dp(8), dp(12), 0);
+        resumeGame = button("返回游戏", GREEN, PALE, v -> openGame(null));
+        runningActions.addView(resumeGame, weighted(0));
+        pause = button("暂停核对", GREEN, PALE, v -> {
+            FarmService.pauseReview();
+            render();
+        });
+        runningActions.addView(pause, weighted(8));
+        runningActions.addView(button("停止计划", WHITE, 0xffb52e32, v -> {
+            FarmService.stopPlan();
+            render();
+        }), weighted(8));
+
+        LinearLayout nav = row(root, 0);
+        nav.setPadding(dp(10), dp(6), dp(10), dp(6));
+        nav.setElevation(dp(5));
+        nav.setBackgroundColor(WHITE);
+        for (int i = 0; i < tabs.length; i++) {
+            final int index = i;
+            Button tab = tabs[i] = button(TABS[i], MUTED, WHITE, v -> selectPage(index));
+            tab.setCompoundDrawablesRelativeWithIntrinsicBounds(0, ICONS[i], 0, 0);
+            tab.setCompoundDrawablePadding(dp(2));
+            tab.setPadding(0, dp(5), 0, dp(5));
+            tab.setTextSize(13);
+            nav.addView(tab, weighted(i == 0 ? 0 : 4));
+        }
+    }
+
+    private void selectPage(int index) {
+        currentPage = index;
+        update(title, new String[]{"育成助手", "日常任务", "种马筛选", "本地工具"}[index]);
+        update(subtitle, new String[]{"繁中服 · 0.6 开发版", "单次操作 · 720 × 1280",
+                "4 种距离 × 4 种跑法", "只读识别与离线资料"}[index]);
+        for (int i = 0; i < tabs.length; i++) {
+            boolean selected = index == i;
+            pages[i].setVisibility(selected ? View.VISIBLE : View.GONE);
+            Button tab = tabs[i];
+            int color = selected ? GREEN : MUTED;
+            tab.setSelected(selected);
+            tab.setTextColor(color);
+            tab.setCompoundDrawableTintList(ColorStateList.valueOf(color));
+            tab.setBackground(new RippleDrawable(ColorStateList.valueOf(0x1800765e),
+                    shape(selected ? PALE : WHITE, 15), null));
+        }
+        if (Build.VERSION.SDK_INT >= 33) updateBackHandler();
+    }
+
+    @android.annotation.TargetApi(33)
+    private static class BackHandler implements android.window.OnBackInvokedCallback {
+        private final MainActivity host;
+        BackHandler(MainActivity host) { this.host = host; }
+        @Override public void onBackInvoked() { host.goBack(); }
+    }
+
+    private BackHandler backHandler;
+
+    @android.annotation.TargetApi(33)
+    private void updateBackHandler() {
+        boolean needed = currentPage != 0 || parameters.getVisibility() == View.VISIBLE
+                || moreActions.getVisibility() == View.VISIBLE;
+        if (needed == (backHandler != null)) return;
+        if (needed) {
+            backHandler = new BackHandler(this);
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backHandler);
+        } else {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backHandler);
+            backHandler = null;
+        }
+    }
+
+    private boolean goBack() {
+        if (currentPage == 3 && logBody.getVisibility() == View.VISIBLE) expand(logToggle, logBody, false);
+        else if (currentPage != 0) selectPage(0);
+        else if (parameters.getVisibility() == View.VISIBLE) expand(planToggle, parameters, false);
+        else if (moreActions.getVisibility() == View.VISIBLE) expand(moreToggle, moreActions, false);
+        else return false;
+        render();
+        return true;
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (!goBack()) super.onBackPressed();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("page", currentPage);
+        out.putBoolean("parameters", parameters.getVisibility() == View.VISIBLE);
+        out.putBoolean("more", moreActions.getVisibility() == View.VISIBLE);
+        out.putBoolean("logs", logBody.getVisibility() == View.VISIBLE);
+    }
+
+    private Button disclosure(LinearLayout parent, LinearLayout body, String name) {
+        Button toggle = button(name, INK, WHITE,
+                v -> {
+                    boolean opening = body.getVisibility() != View.VISIBLE;
+                    expand((Button)v, body, opening);
+                    render();
+                    if (opening) {
+                        ScrollView scroll = pages[currentPage];
+                        body.post(() -> {
+                            if (!body.isShown()) return;
+                            Rect bounds = new Rect();
+                            v.getDrawingRect(bounds);
+                            scroll.offsetDescendantRectToMyCoords(v, bounds);
+                            scroll.smoothScrollTo(0, Math.max(0, bounds.top - dp(12)));
+                        });
+                    }
+                });
+        toggle.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        toggle.setPadding(0, 0, 0, 0);
+        toggle.setTextSize(16);
+        parent.addView(toggle, full(0));
+        body.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(body, full(0));
+        expand(toggle, body, false);
+        return toggle;
+    }
+
+    private void expand(Button toggle, LinearLayout body, boolean open) {
+        body.setVisibility(open ? View.VISIBLE : View.GONE);
+        toggle.setStateDescription(open ? "已展开" : "已收起");
+        toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0,
+                open ? R.drawable.ic_down : R.drawable.ic_next, 0);
+        if (Build.VERSION.SDK_INT >= 33 && tabs[0] != null) updateBackHandler();
+        if (!open && (body == parameters || body == moreActions) && parameters != null &&
+                parameters.getVisibility() == View.GONE && moreActions.getVisibility() == View.GONE) {
+            pages[0].scrollTo(0, 0);
+        }
+        if (!open && body == logBody) pages[3].scrollTo(0, 0);
+    }
+
+    private void buildControls(LinearLayout page) {
+        LinearLayout guide = card(page, 0xff123f39);
+        GradientDrawable surface = (GradientDrawable) guide.getBackground();
+        surface.setColors(new int[]{0xff103e38, 0xff116451});
+        surface.setOrientation(GradientDrawable.Orientation.TL_BR);
+        LinearLayout top = row(guide, 0);
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        top.addView(info, weighted(0));
+        scenarioState = label(info, "", 13, MINT, true, 0);
+        scenarioTitle = label(info, "", 24, WHITE, true, 5);
+        scenarioDetail = label(info, "", 15, 0xffe3f7ef, false, 3);
+        LinearLayout portrait = new LinearLayout(this);
+        portrait.setOrientation(LinearLayout.VERTICAL);
+        portrait.setGravity(Gravity.CENTER);
+        planPortrait = new ImageView(this);
+        portrait.addView(planPortrait, MATCH_PARENT, dp(68));
+        planStars = label(portrait, "", 13, 0xffffda7d, true, 0);
+        planStars.setGravity(Gravity.CENTER);
+        top.addView(portrait, dp(getResources().getConfiguration().screenWidthDp < 380 ? 72 : 92), WRAP_CONTENT);
+        LinearLayout actions = row(guide, 16);
+        chooseScenario = button("", INK, MINT, v -> {
             if (canEditScenario()) ScenarioDialog.show(this, plan);
         });
-        guide.addView(chooseScenario, full(12));
-        clockButton = button("", GREEN, PALE, v -> {
+        actions.addView(chooseScenario, weighted(0));
+        clockButton = button("", WHITE, 0x26ffffff, v -> {
             Ordinary run = FarmService.current();
             ClockPolicy clocks = run == null ? nextClock : run.clocks;
             if (clockEditable(run,clocks)) new ClockDialog(this,run,clocks).open();
         });
-        guide.addView(clockButton,full(8));
-        guide.addView(button("历战复盘 · 原皮小栗帽", GREEN, PALE,
-                v -> CareerReviewDialog.show(this)), full(8));
+        actions.addView(clockButton, weighted(8));
+        guide.addView(button("收藏标记图例", WHITE, 0x22ffffff, v -> BreedingDialog.legend(this)), full(8));
 
-        LinearLayout hero = card(page, 0xff123f39);
-        GradientDrawable surface = (GradientDrawable) hero.getBackground();
-        surface.setColors(new int[]{0xff123b36, 0xff145b50});
-        surface.setOrientation(GradientDrawable.Orientation.TL_BR);
-        state = label(hero, "", 22, WHITE, true, 0);
+        LinearLayout operations = card(page, WHITE);
+        operations.setPadding(dp(18), dp(14), dp(18), dp(6));
+        state = label(operations, "", 18, INK, true, 0);
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        hint = label(hero, "", 14, 0xffd4eae4, false, 5);
-        connect = button("打开无障碍设置", INK, MINT, v -> openSettings());
-        hero.addView(connect, full(16));
-
-        ordinaryButton = button("普通培育 · 单局只读", INK, MINT, v -> ordinaryDialog());
-        hero.addView(ordinaryButton, full(12));
-        pause = button("暂停核对 · 保留本局", INK, PALE, v -> FarmService.pauseReview());
-        hero.addView(pause, full(10));
-        readyActions = row(hero, 16);
+        hint = label(operations, "", 14, MUTED, false, 5);
+        ordinaryButton = button("", WHITE, GREEN, v -> ordinaryDialog());
+        operations.addView(ordinaryButton, full(12));
+        readyActions = row(operations, 10);
         readyActions.setOrientation(LinearLayout.VERTICAL);
-        readyActions.addView(button("只读识别 · 核对两帧", INK, MINT,
-                v -> start("screen")), full(0));
-        readyActions.addView(button("巅峰杯 · 赛后快进一场", WHITE, GREEN,
-                v -> confirmCareerRace()), full(10));
-        LinearLayout regular = row(readyActions, 10);
-        regular.addView(button("训练预览", INK, PALE,
-                v -> start("observe")), weighted(0));
-        regular.addView(button("开始执行", WHITE, 0xff317468,
-                v -> confirmRun()), weighted(10));
-        nativeButton = button("游戏自主培育 · 单局", 0xff5e3905, 0xffffdfa2, v -> confirmNative());
-        readyActions.addView(nativeButton, full(10));
-        runningActions = row(hero, 16);
-        runningActions.addView(button("返回游戏", INK, MINT,
-                v -> openGame(null)), weighted(0));
-        runningActions.addView(button("停止计划", 0xff7c2420, 0xffffe3dd,
-                v -> {
-                    FarmService.stopPlan();
-                    render();
-                }), weighted(10));
-
-        label(page, "逐回合执行仅支持已有培育的部分操作。自主培育单局消耗 15 点自然 TP。未知页面会暂停，不处理登录、付费或连续开局。自动点按有账号风险。",
-                13, MUTED, false, 12);
+        LinearLayout regular = row(readyActions, 0);
+        regular.addView(button("训练预览", GREEN, PALE, v -> start("observe")), weighted(0));
+        regular.addView(button("逐回合执行", GREEN, PALE, v -> confirmRun()), weighted(8));
+        moreActions = new LinearLayout(this);
+        moreToggle = disclosure(readyActions, moreActions, "赛后快进与自主培育");
+        moreActions.addView(button("巅峰杯 · 赛后快进一场", GREEN, PALE,
+                v -> confirmCareerRace()), full(0));
+        nativeButton = button("", 0xff694004, 0xffffe6b7, v -> confirmNative());
+        moreActions.addView(nativeButton, full(8));
+        label(moreActions, "自主培育单局消耗 15 点自然 TP。游戏接手后无法撤销。", 13, MUTED, false, 8);
+        buildPlan(page);
+        label(page, "剧本和角色需在游戏中手动选择。自动点按有账号风险，遇到未知页面会暂停。", 13, MUTED, false, 16);
     }
 
     private boolean canEditScenario() {
@@ -162,17 +335,22 @@ public final class MainActivity extends Activity {
         return id.isEmpty() || "ura".equals(id);
     }
 
-    void saveScenario(ScenarioGuide book, int goal, int filter, String runner, boolean syncFocus) {
+    void saveScenario(ScenarioGuide book, int goal, int filter, String runner, boolean syncFocus, int route) {
         if (!canEditScenario()) {
             message("计划已锁定，请先结束当前操作或普通单局。");
             return;
         }
+        if (book != null && !runners.selectable(runner)) {
+            message("请先核对所选衣装的持有状态。");
+            return;
+        }
         SharedPreferences.Editor edit = plan.edit();
         if (book == null) {
-            edit.remove("scenarioId").remove("scenarioGoal").remove("scenarioFilter").remove("scenarioRunner");
+            edit.remove("climaxRoute").remove("scenarioId").remove("scenarioGoal").remove("scenarioFilter").remove("scenarioRunner");
         } else {
-            edit.putString("scenarioId", book.id).putInt("scenarioGoal", goal)
+            edit.putString("scenarioId", book.id).putInt("scenarioGoal", ScenarioGuide.toStorage(goal))
                     .putInt("scenarioFilter", filter).putString("scenarioRunner", runner);
+            if ("climax".equals(book.id)) edit.putInt("climaxRoute", ClimaxCalendar.route(route));
         }
         boolean sync = book != null && syncFocus && goal == ScenarioGuide.BLUE;
         if (sync) edit.putString("focus", FOCUS[filter]);
@@ -182,16 +360,20 @@ public final class MainActivity extends Activity {
     }
 
     private void renderScenario(boolean idle) {
-        int goal = plan.getInt("scenarioGoal", ScenarioGuide.ALL);
+        int goal = ScenarioGuide.fromStorage(plan.getInt("scenarioGoal", ScenarioGuide.ALL));
         int filter = plan.getInt("scenarioFilter", 0);
-        ScenarioGuide book = ScenarioGuide.find(plan.getString("scenarioId", ""), goal, filter);
+        ScenarioGuide book = ScenarioGuide.selected(plan.getString("scenarioId", ""), goal, filter);
         String runner = plan.getString("scenarioRunner", "");
-        update(scenarioState, idle ? "手动选本" : "计划已锁定");
-        update(scenarioTitle, book == null ? "按用途挑选 11 个剧本" : book.name);
-        update(scenarioDetail, book == null ? "大赛、种马或日常周回。可选角色和衣装，离线也能规划。" :
-                ScenarioGuide.title(goal, filter) + "\n" + (runner.isEmpty() ? "角色暂不指定" : runner)
-                        + "\n请在游戏中手动选择剧本和角色。");
-        update(chooseScenario, book == null ? "选择剧本与角色" : "调整剧本与角色");
+        String identity = book == null ? "none" : "book:" + runner;
+        if (!identity.equals(shownRunner)) {
+            runners.hero(runner, planPortrait, planStars);
+            shownRunner = identity;
+            update(scenarioDetail, book == null ? "按用途挑选 11 个剧本" :
+                    runner.isEmpty() ? "角色暂不指定" : RunnerCatalog.title(runner));
+        }
+        update(scenarioState, idle ? book == null || goal == ScenarioGuide.ALL ? "培育计划" : ScenarioGuide.title(goal, filter) : "计划已锁定");
+        update(scenarioTitle, book == null ? "选择培育剧本" : "climax".equals(book.id) ? "巅峰杯" : book.name);
+        update(chooseScenario, book == null ? "制定培育计划" : "调整培育计划");
         chooseScenario.setEnabled(idle);
         chooseScenario.setAlpha(idle ? 1f : 0.48f);
         boolean ura = nativeAllowed();
@@ -248,40 +430,57 @@ public final class MainActivity extends Activity {
 
     private void buildDaily(LinearLayout page) {
         LinearLayout panel = card(page, WHITE);
-        dailyStatus = section(panel, "日常");
-
-        label(panel, "自动点按 · 720 × 1280", 15, INK, true, 14);
-        label(panel, "先手动进入已报名的竞技场第 5 场准备页，或打开限时特卖。每次确认只执行一次。", 13, MUTED, false, 4);
-        LinearLayout actions = row(panel, 10);
+        dailyStatus = section(panel, "单次执行");
+        label(panel, "竞技场仅支持已报名的第 5 场准备页。特卖需先核对全部商品，确认后会花费金币。", 14, MUTED, false, 7);
+        LinearLayout actions = row(panel, 12);
         Button fast = button("竞技场快进", WHITE, GREEN, v -> confirmStadium());
-        Button shop = button("特卖全选", 0xff5e3905, 0xffffdfa2, v -> confirmShop());
+        Button shop = button("特卖全选兑换", 0xff704507, 0xffffe6b7, v -> confirmShop());
         actions.addView(fast, weighted(0));
-        actions.addView(shop, weighted(10));
+        actions.addView(shop, weighted(8));
 
-        label(panel, "社团道具请求 · 只读", 15, INK, true, 18);
-        label(panel, "打开「要求道具」，按「持有數」升序排好并回到顶部。读取后 2 分钟内查看建议，需自行发布。", 13, MUTED, false, 4);
-        LinearLayout club = row(panel, 10);
+        LinearLayout inventoryPanel = card(page, WHITE);
+        section(inventoryPanel, "社团道具请求").setText("只读");
+        label(inventoryPanel, "打开「要求道具」，按持有数升序排好并回到顶部。读取后 2 分钟内查看建议，自行发布。", 14, MUTED, false, 7);
+        LinearLayout club = row(inventoryPanel, 12);
         Button inventory = button("读取库存", GREEN, PALE, v -> start("club"));
         Button request = button("离线建议", GREEN, PALE, v -> ClubRequestDialog.show(this));
         club.addView(inventory, weighted(0));
-        club.addView(request, weighted(10));
+        club.addView(request, weighted(8));
 
-        LinearLayout legend = row(panel, 18);
-        legend.addView(text("每日传奇 · 只读", 15, INK, true), weighted(0));
-        Button target = button("指定碎片", GREEN, PALE, v -> LegendTargetDialog.show(this));
-        legend.addView(target, WRAP_CONTENT, WRAP_CONTENT);
-        label(panel, "停在竞赛详情页读取样本，2 分钟内点「指定碎片」确认衣装。以后可核对目标，不会参赛。", 13, MUTED, false, 6);
-        LinearLayout check = row(panel, 10);
+        LinearLayout legend = card(page, WHITE);
+        section(legend, "每日传奇").setText("只读");
+        label(legend, "在竞赛详情页读取样本，2 分钟内指定碎片。以后可核对衣装，不会参赛。", 14, MUTED, false, 7);
+        LinearLayout check = row(legend, 12);
         Button sample = button("读取样本", GREEN, PALE, v -> start("legend_bind"));
+        Button target = button("指定碎片", GREEN, PALE, v -> LegendTargetDialog.show(this));
         Button compare = button("核对衣装", GREEN, PALE, v -> start("legend"));
         check.addView(sample, weighted(0));
-        check.addView(compare, weighted(10));
-
+        check.addView(target, weighted(6));
+        check.addView(compare, weighted(6));
         dailyGame = new Button[]{fast, shop, inventory, sample, compare};
         dailyLocal = new Button[]{request, target};
     }
 
-    private void setDailyEnabled(Button[] actions, boolean enabled) {
+    private void buildBreeding(LinearLayout page) {
+        LinearLayout stable = card(page, WHITE);
+        section(stable,"马库筛选").setText("已有成品");
+        label(stable,"按本体三蓝和目标技能分档。已有标记或锁定的马受保护。淘汰候选单独看，不会删除。",14,MUTED,false,6);
+        stable.addView(button("筛选马库 · 查看候选", WHITE, GREEN, v -> StableDialog.show(this)), full(10));
+        LinearLayout panel = card(page, WHITE);
+        LinearLayout summary = row(panel, 0);
+        summary.setOrientation(LinearLayout.VERTICAL);
+        BreedingDialog.summary(this, summary);
+        panel.addView(button("本局因子 · 收藏和 TP 建议", GREEN, PALE,
+                v -> BreedingDialog.show(this, () -> BreedingDialog.summary(this, summary))), full(14));
+        label(panel, "手填结算因子后查看图标建议。助手不会自动读胜场、点收藏或消耗 TP。", 14, MUTED, false, 10);
+        LinearLayout review = card(page, WHITE);
+        section(review, "历战复盘").setText("离线示例");
+        label(review, "输入五维、剩余回合和体力，比较训练目标的差距和事件收益。", 14, MUTED, false, 7);
+        review.addView(button(RunnerCatalog.title(RunnerNames.presets()[0]) + " · 巅峰杯", GREEN, PALE,
+                v -> CareerReviewDialog.show(this)), full(12));
+    }
+
+    private void setActionsEnabled(Button[] actions, boolean enabled) {
         for (Button button : actions) {
             button.setEnabled(enabled);
             button.setAlpha(enabled ? 1f : 0.48f);
@@ -301,22 +500,40 @@ public final class MainActivity extends Activity {
 
     private void buildRecognition(LinearLayout page) {
         LinearLayout panel = card(page, WHITE);
-        section(panel, "页面核对").setText("只读");
-        label(panel, "停在游戏目标页后启动只读识别。两帧一致才报告页面，无法确定时停下。不会点击、扣除 TP 或保存截图。",
-                14, MUTED, false, 8);
+        section(panel, "页面识别").setText("只读");
+        label(panel, "先停在游戏目标页。核对要求两帧一致，测速最多采集 8 帧。不会点按或保存画面。", 14, MUTED, false, 7);
+        Button check = button("只读核对两帧", WHITE, GREEN, v -> start("screen"));
+        panel.addView(check, full(12));
+        LinearLayout speed = row(panel, 8);
+        Button probe = button("无障碍测速", GREEN, PALE, v -> start("probe"));
+        Button share = button("系统共享测速", GREEN, PALE, v -> requestProjection());
+        speed.addView(probe, weighted(0));
+        speed.addView(share, weighted(8));
+        probes = new Button[]{check, probe, share};
+
+        LinearLayout library = card(page, WHITE);
+        section(library, "事件与资料").setText("仅本机");
+        label(library, "区域留空时尝试繁中双选。未命中规则的事件会记下标题和选项，规则冲突时暂停。", 14, MUTED, false, 7);
         calibration = button("", GREEN, PALE, v -> editEvent());
-        panel.addView(calibration, full(12));
-        panel.addView(button("事件笔记 · 查看与分类", GREEN, PALE,
-                v -> EventNotebookDialog.show(this)), full(10));
-        label(panel, "两帧一致但未命中规则的事件，会在本机记录标题和选项。笔记不保存截图，也不会自动生成规则。",
-                13, MUTED, false, 8);
-        panel.addView(button("离线资料库 · 检索与导入", GREEN, PALE,
-                v -> openLibrary(null)), full(10));
-        label(panel, "事件区域留空可尝试繁中双选画面。手动规则和本地资料一起核对，只有唯一匹配才建议，冲突时暂停。",
-                13, MUTED, false, 8);
+        library.addView(calibration, full(12));
+        LinearLayout resources = row(library, 8);
+        resources.addView(button("事件笔记", GREEN, PALE,
+                v -> EventNotebookDialog.show(this)), weighted(0));
+        resources.addView(button("离线资料库", GREEN, PALE,
+                v -> openLibrary(null)), weighted(8));
     }
 
     private static final int PICK_LIBRARY = 303;
+    private static final int PROBE_DISPLAY = 604;
+
+    private void requestProjection() {
+        if (!canEditScenario() || !FarmService.connected()) return;
+        try {
+            android.media.projection.MediaProjectionManager manager =
+                    getSystemService(android.media.projection.MediaProjectionManager.class);
+            startActivityForResult(manager.createScreenCaptureIntent(),PROBE_DISPLAY);
+        } catch (RuntimeException e) { message("系统共享不可用，未开始测速"); }
+    }
 
     private void openLibrary(android.net.Uri uri) {
         Library library = new Library(getFilesDir());
@@ -379,6 +596,18 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent intent) {
         super.onActivityResult(request, result, intent);
+        if (request == PROBE_DISPLAY) {
+            if (result != RESULT_OK || intent == null) { message("未允许共享，未开始测速"); return; }
+            if (!canEditScenario() || !FarmService.connected()) { message("请核对服务状态"); return; }
+            try {
+                startForegroundService(new Intent(this,ProjectionProbe.class).putExtra("grant",intent));
+                start("stream");
+            } catch (RuntimeException e) {
+                stopService(new Intent(this,ProjectionProbe.class));
+                message("系统共享启动失败，未开始测速");
+            }
+            return;
+        }
         if (request != PICK_LIBRARY || result != RESULT_OK || intent == null) return;
         android.net.Uri uri = intent.getData();
         if (uri != null && "content".equals(uri.getScheme())) openLibrary(uri);
@@ -436,9 +665,14 @@ public final class MainActivity extends Activity {
     }
 
     private void buildPlan(LinearLayout page) {
-        LinearLayout panel = card(page, WHITE);
-        saved = section(panel, "逐回合参数");
-        label(panel, "优先训练", 14, MUTED, false, 14);
+        LinearLayout box = card(page, WHITE);
+        box.setPadding(dp(18), dp(4), dp(18), dp(14));
+        parameters = new LinearLayout(this);
+        planToggle = disclosure(box, parameters, "训练参数");
+        planSummary = label(box, "", 14, MUTED, false, 0);
+        planSummary.setOnClickListener(v -> planToggle.performClick());
+        LinearLayout panel = parameters;
+        label(panel, "优先训练", 14, MUTED, false, 6);
         focus = new RadioGroup(this);
         focus.setOrientation(RadioGroup.HORIZONTAL);
         focus.setBackground(shape(0xfff0f4f2, 13));
@@ -488,6 +722,7 @@ public final class MainActivity extends Activity {
             @Override public void onProgressChanged(SeekBar view, int progress, boolean user) {
                 value.setText(progress + unit);
                 view.setStateDescription(value.getText());
+                if (user && !view.isPressed()) savePlan();
             }
             @Override public void onStartTrackingTouch(SeekBar view) {}
             @Override public void onStopTrackingTouch(SeekBar view) { savePlan(); }
@@ -498,13 +733,14 @@ public final class MainActivity extends Activity {
 
     private void buildLog(LinearLayout page) {
         LinearLayout panel = card(page, WHITE);
-        count = section(panel, "本地日志");
-        status = label(panel, "", 14, GREEN, true, 10);
-        log = label(panel, "", 13, MUTED, false, 8);
+        panel.setPadding(dp(18), dp(6), dp(18), dp(6));
+        logBody = new LinearLayout(this);
+        logBody.setPadding(0, 0, 0, dp(10));
+        logToggle = disclosure(panel, logBody, "本地日志");
+        log = label(logBody, "", 13, MUTED, false, 0);
         log.setTextIsSelectable(true);
         log.setLineSpacing(dp(4), 1f);
-        label(page, "助手无需联网或 Root。可在系统无障碍设置中随时关闭服务。",
-                12, MUTED, false, 14);
+        label(page, "助手无需联网或 Root。可在系统设置中关闭无障碍服务。", 12, MUTED, false, 12);
     }
 
     private int selection() {
@@ -616,7 +852,7 @@ public final class MainActivity extends Activity {
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             render();
-            state.postDelayed(this, 750);
+            root.postDelayed(this, 750);
         }
     };
 
@@ -626,8 +862,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        state.removeCallbacks(refresh);
-        savePlan();
+        root.removeCallbacks(refresh);
         super.onPause();
     }
 
@@ -636,14 +871,17 @@ public final class MainActivity extends Activity {
         boolean active = connected && plan.getBoolean("running", false);
         String mode = plan.getString("mode", "observe");
         int actions = plan.getInt("count", 0);
-        settings.setVisibility(connected ? View.VISIBLE : View.GONE);
-        connect.setVisibility(connected ? View.GONE : View.VISIBLE);
         Ordinary session = FarmService.current();
+        update(settings, !connected ? "开启服务" : active ? "运行中" : session != null ? "核对暂停" : "服务已连接");
+        String serviceDescription = settings.getText() + "，打开无障碍设置";
+        if (!TextUtils.equals(settings.getContentDescription(), serviceDescription))
+            settings.setContentDescription(serviceDescription);
         ordinaryButton.setVisibility(connected && !active ? View.VISIBLE : View.GONE);
         update(ordinaryButton, session == null ? "普通培育 · 单局只读" : "继续核对 / 报告失败 / 取消本局");
         pause.setVisibility(active && session != null ? View.VISIBLE : View.GONE);
         readyActions.setVisibility(connected && !active && session == null ? View.VISIBLE : View.GONE);
-        runningActions.setVisibility(active ? View.VISIBLE : View.GONE);
+        runningActions.setVisibility(active || session != null ? View.VISIBLE : View.GONE);
+        resumeGame.setVisibility(active ? View.VISIBLE : View.GONE);
         boolean idle = !active && session == null;
         renderScenario(idle);
         ClockPolicy clocks = session == null ? nextClock : session.clocks;
@@ -651,25 +889,20 @@ public final class MainActivity extends Activity {
         clockButton.setAlpha(active ? 0.48f : 1f);
         update(clockButton, (session == null ? "下一局闹钟" : "本局闹钟") +
                 (clocks.enabled() ? " · 已用 " + clocks.used() + " / " + clocks.limit() + " · 核对" : " · 关闭"));
-        setDailyEnabled(dailyGame, idle && connected);
-        setDailyEnabled(dailyLocal, idle);
+        setActionsEnabled(dailyGame, idle && connected);
+        setActionsEnabled(dailyLocal, idle);
+        setActionsEnabled(probes, idle && connected);
         update(dailyStatus, active ? "运行中锁定" : session != null ? "普通单局中锁定" :
                 connected ? "先打开游戏目标页" : "未连接 · 仅离线");
         if (!connected) {
             update(state, "无障碍服务未连接");
-            update(hint, "请在系统设置中手动开启「育成助手」，再回来选择只读识别或自动点按。启动计划后才会识别游戏画面。");
+            update(hint, "点右上角「开启服务」，在系统设置中开启「育成助手」。也可继续离线规划。");
         } else if (session != null) {
             update(state, active ? "普通单局 · 只读核对中" : "普通单局 · 暂停，需手动确认");
             update(hint, plan.getString("status", "") + (active ? "" : "\n上次记录（换页后请重新核对） · " + session.status()));
         } else if (!active) {
-            update(state, "服务已连接");
-            if ("ordinary".equals(mode)) {
-                update(state, plan.getString("status", "请核对本局记录"));
-            }
-            boolean daily = "career_race".equals(mode) || "shop".equals(mode) || "stadium".equals(mode) || "club".equals(mode) ||
-                    "legend".equals(mode) || "legend_bind".equals(mode);
-            update(hint, daily ? plan.getString("status", "请核对日常记录") :
-                    "先用只读识别核对页面，或用训练预览检查已有培育回合。只有执行模式会自动点按。");
+            update(state, "培育操作");
+            update(hint, "单局核对和训练预览只读。逐回合执行会自动点按，仅支持已开始的培育。");
         } else if ("shop".equals(mode)) {
             update(state, "限时特卖 · 金币兑换");
             update(hint, plan.getString("status", "") + "。点悬浮条可停止，已提交的兑换无法撤销。");
@@ -677,6 +910,9 @@ public final class MainActivity extends Activity {
             update(state, "club".equals(mode) ? "社团 · 读取库存" :
                     "legend_bind".equals(mode) ? "每日传奇 · 读取样本" : "每日传奇 · 核对衣装");
             update(hint, "正在核对两帧。只读，不会发送请求、参赛或消耗资源。");
+        } else if ("probe".equals(mode) || "stream".equals(mode)) {
+            update(state, "本机连续识别测速");
+            update(hint, "采集 8 帧并在本机识别，不保存画面，不点按。可点悬浮条停止。");
         } else if ("career_race".equals(mode)) {
             update(state, "巅峰杯 · 赛后快进");
             update(hint, "已点 " + actions + " 次，最多 6 次。点悬浮条可停止。");
@@ -699,11 +935,16 @@ public final class MainActivity extends Activity {
         calibration.setEnabled(!active);
         update(calibration, plan.getString("eventAreas","").isEmpty() ? "自动双选 · 编辑区域与规则" :
                 plan.getString("eventRule","").isEmpty() ? "已设区域 · 编辑规则" : "已设区域和 1 条规则 · 编辑");
-        update(saved, active || session != null ? "运行中锁定" : "自动保存");
-        update(count, "已执行 " + actions + " 次");
-        update(status, plan.getString("status", "尚未启动计划"));
-        String history = plan.getString("log", "");
-        update(log, history.isEmpty() ? "识别结果和操作记录将显示在这里，最新记录在前。" : history);
+        boolean editing = parameters.getVisibility() == View.VISIBLE;
+        update(planToggle, !idle ? "训练参数 · 已锁定" : editing ? "训练参数 · 自动保存" : "训练参数");
+        update(planSummary, LABELS[selection()] + "优先  ·  " + limit.getProgress()
+                + " 次  ·  体力线 " + stamina.getProgress() + "%  ·  失败率 ≤ " + risk.getProgress() + "%");
+        planSummary.setVisibility(editing ? View.GONE : View.VISIBLE);
+        update(logToggle, "本地日志  ·  已执行 " + actions + " 次");
+        if (logBody.getVisibility() == View.VISIBLE) {
+            String history = plan.getString("log", "");
+            update(log, history.isEmpty() ? plan.getString("status", "尚未启动计划") : history);
+        }
     }
 
     private static void update(TextView view, String value) {
@@ -718,13 +959,13 @@ public final class MainActivity extends Activity {
         return params;
     }
 
-    private LinearLayout.LayoutParams weighted(int margin) {
+    LinearLayout.LayoutParams weighted(int margin) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
         params.setMarginStart(dp(margin));
         return params;
     }
 
-    private GradientDrawable shape(int color, int radius) {
+    GradientDrawable shape(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setCornerRadius(dp(radius));
         drawable.setColor(color);
@@ -747,7 +988,7 @@ public final class MainActivity extends Activity {
         return line;
     }
 
-    private TextView section(LinearLayout parent, String title) {
+    TextView section(LinearLayout parent, String title) {
         LinearLayout line = row(parent, 0);
         TextView heading = text(title, 18, INK, true);
         heading.setAccessibilityHeading(true);

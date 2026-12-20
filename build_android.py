@@ -131,6 +131,49 @@ def sign_and_check(work):
     return signed
 
 
+def add_portraits(out):
+    """Optional offline pack. Never include arbitrary files from the private working directory."""
+    directory = BUILD / "portraits"
+    roster = directory / "roster.tsv"
+    if not roster.is_file():
+        return
+    data = roster.read_text(encoding="utf-8-sig")
+    lines = data.splitlines()
+    if not 1 <= len(lines) <= 2048:
+        raise ValueError("Invalid roster size")
+    seen, owned = set(), set()
+    for line in lines:
+        fields = line.split("\t")
+        key = fields[0]
+        if (len(fields) != 6 or len(key) != 6 or not key.isascii() or not key.isdigit()
+                or key in seen or not fields[1] or not fields[2]
+                or fields[5] not in ("-1", "0", "1", "2", "3", "4", "5")):
+            raise ValueError("Invalid portrait entry")
+        seen.add(key)
+        if fields[5] in ("-1", "0"):
+            continue
+        owned.add(key)
+        image = directory / (key + ".png")
+        if image.is_file():
+            png = image.read_bytes()
+            if (not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) > 2_000_000
+                    or not all(0 < int.from_bytes(png[i:i+4], "big") <= 1024 for i in (16, 20))):
+                raise ValueError("Expected a small PNG portrait")
+            out.writestr(zipfile.ZipInfo("assets/portraits/" + image.name), png)
+    traits = directory / "aptitudes.tsv"
+    if traits.is_file():
+        selected = {}
+        for row in traits.read_text(encoding="ascii").splitlines():
+            key, values = row.split("\t")
+            if key in owned:
+                if key in selected or len(values) != 10 or not set(values) <= set("SABCDEFG"):
+                    raise ValueError("Invalid base aptitude")
+                selected[key] = values
+        payload = "".join(k + "\t" + v + "\n" for k, v in sorted(selected.items()))
+        out.writestr(zipfile.ZipInfo("assets/portraits/aptitudes.tsv"), payload.encode("ascii"))
+    out.writestr(zipfile.ZipInfo("assets/portraits/roster.tsv"), data.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
+
+
 def build(work):
     manifest = SRC / "AndroidManifest.xml"
     doc = ET.parse(manifest)
@@ -172,6 +215,7 @@ def build(work):
                 name = file.relative_to(OCR).as_posix()
                 method = zipfile.ZIP_DEFLATED if file.suffix == ".txt" else zipfile.ZIP_STORED
                 out.writestr(zipfile.ZipInfo(name), file.read_bytes(), compress_type=method)
+        add_portraits(out)
         for file in sorted(dex.glob("classes*.dex")):
             out.writestr(zipfile.ZipInfo(file.name), file.read_bytes())
         for file in libraries:
