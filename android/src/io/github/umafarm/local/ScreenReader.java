@@ -75,6 +75,7 @@ final class ScreenReader {
     // A blank high-confidence result can come from a very wide label with large margins.
     // Keep the whole ink extent, including punctuation. Never choose a substring by its meaning.
     private String marker(Bitmap screen, ScreenClassifier.Region region) throws Exception {
+        if (region == ScreenClassifier.Region.REST && Coach.summerButton(screen,ocr)) return "休息";
         if (region == ScreenClassifier.Region.TRAIN && Coach.trainingButton(screen,ocr)) return "訓練";
         String full = ocr.readEvent(screen, region.left, region.top, region.right, region.bottom);
         if (!full.isEmpty()) return full;

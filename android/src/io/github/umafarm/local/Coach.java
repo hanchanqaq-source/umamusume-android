@@ -85,10 +85,11 @@ final class Coach {
             if (target<0) return stop(state+" · 两项达到参考值，请确认后续目标");
             state+=a>0 && sub>0 ? " · "+NAMES[primary]+a+" "+NAMES[secondary]+sub : " · 按计划配比";
         }
-        if (!preview && o.read(b,72,991,169,1040).equals("休息") &&
+        boolean summer=!preview && summerButton(b,o);
+        if (!preview && (summer || o.read(b,72,991,169,1040).equals("休息")) &&
                 trainingButton(b,o) &&
                 o.read(b,555,990,650,1042).equals("技能")) {
-            if (energy<minimum) return action(state+" · 休息",116,1018);
+            if (energy<minimum) return action(state+(summer ? " · 休息和外出" : " · 休息"),116,1018);
             return action(state+" · 查看"+NAMES[target]+"训练",358,1015);
         }
         if (!preview) return stop(state+" · 未确认训练页");
@@ -109,6 +110,11 @@ final class Coach {
         if (selected!=target) return action(state+" · 预览"+NAMES[target],X[target],1060);
         if (!Rules.canCommit(turns,energy,minimum,risk,ceiling)) return stop(state+" · 超过设定");
         return action(state+" · 确认训练",x,1055);
+    }
+
+    static boolean summerButton(Bitmap b,Ocr o) throws Exception {
+        String first=o.read(b,69,987,149,1014);
+        return "休息&".equals(first) && TrainingHud.summer(first,o.read(b,102,1012,159,1040));
     }
 
     static boolean trainingButton(Bitmap b,Ocr o) throws Exception {

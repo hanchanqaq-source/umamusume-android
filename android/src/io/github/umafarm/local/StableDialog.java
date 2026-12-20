@@ -105,8 +105,8 @@ final class StableDialog {
         }
         if (!r.warning.isEmpty()) hint(list,r.warning);
         host.label(list,"共 " + r.rows.size() + " 匹 · 技能命中 " + (r.counts[0]+r.counts[2]) +
-                " · 保护 " + r.counts[HOLD],16,GREEN,true,14);
-        hint(list,"点图标看含义。只在本机分类，不改游戏收藏。未标记不代表可删除。");
+                " · 保护 " + r.protectedCount(),16,GREEN,true,14);
+        hint(list,"保护包括游戏原标记、手动保护和待核对，可同时命中技能。点图标看含义。未标记不代表可删除。");
         LinearLayout cards = new LinearLayout(host);
         cards.setOrientation(LinearLayout.VERTICAL);
         list.addView(cards,host.full(0));

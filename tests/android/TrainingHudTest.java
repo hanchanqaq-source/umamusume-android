@@ -9,6 +9,9 @@ public final class TrainingHudTest {
         check(TrainingHud.turn("","2")==-1 && TrainingHud.turn("+1","+1")==-1);
         check(TrainingHud.decision("決定") && TrainingHud.decision("确定"));
         check(!TrainingHud.decision("定") && !TrainingHud.decision("取消"));
+        check(TrainingHud.summer("休息&","外出"));
+        check(!TrainingHud.summer("休息","外出") && !TrainingHud.summer("休息&","")
+                && !TrainingHud.summer(null,"外出"));
         int[] row=new int[278];
         java.util.Arrays.fill(row,0x757575);
         java.util.Arrays.fill(row,0,139,0x26cc16);

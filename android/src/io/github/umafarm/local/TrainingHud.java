@@ -5,6 +5,9 @@ final class TrainingHud {
     static int turn(String wide,String narrow) {
         return wide!=null && wide.equals(narrow) && wide.matches("[1-9][0-9]?") ? Integer.parseInt(wide) : -1;
     }
+    static boolean summer(String first,String second) {
+        return "休息&".equals(first) && "外出".equals(second);
+    }
     static boolean decision(String label) {
         return label!=null && label.matches("[決决確确]定");
     }

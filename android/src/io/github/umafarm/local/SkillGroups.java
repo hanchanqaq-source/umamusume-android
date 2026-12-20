@@ -19,6 +19,9 @@ final class SkillGroups {
 
     static String key(String item) {
         return java.text.Normalizer.normalize(item.trim(),java.text.Normalizer.Form.NFKC)
+                .replace('・','.').replace('·','.').replace('順','顺').replace('時','时').replace('針','针')
+                .replace('補','补').replace('營','营').replace('養','养').replace('傾','倾').replace('愛','爱')
+                .replace('開','开').replace('節','节').replace('驟','骤').replace('爭','争')
                 .replace('萬','万').replace('衝','冲').replace('勁','劲').replace('勢','势')
                 .replace('礎','础').replace('訣','诀').replace('竅','窍').replace('復','复')
                 .replace('點','点').replace('體','体').replace('豎','竖').replace('◯','○').replace('彎','弯').replace('對','对')

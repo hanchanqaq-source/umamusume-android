@@ -14,6 +14,10 @@ public final class HallBookTest {
             throw new AssertionError("white factors, family blue or existing marker");
         if (!r.rows.get(0).reason.contains("已有标记") || r.rows.get(1).hits!=1 || r.rows.get(2).hits!=0)
             throw new AssertionError("mark lost or learned skill counted as inherited");
+        if(r.protectedCount()!=1 || h.rank("04|主力|2|5|0|无|已标记",0,"先鋒",0).protectedCount()!=2)
+            throw new AssertionError("count existing and manual protection without hiding skill hits");
+        r.rows.get(0).group=StableFilter.HOLD;
+        if(r.protectedCount()!=1) throw new AssertionError("double counted protection");
         HallBook recovery=HallBook.read(new StringReader(A.replace("打好基礎","777")));
         if (recovery.rank("",0,"先鋒",0).rows.get(0).hits!=1)
             throw new AssertionError("numeric recovery skill invalidated a verified record");

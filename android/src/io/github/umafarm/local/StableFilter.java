@@ -42,6 +42,11 @@ final class StableFilter {
         final List<Row> rows = new ArrayList<>();
         final int[] counts = new int[GROUPS.length];
         String warning = "";
+        int protectedCount() {
+            int n=0;
+            for (Row row:rows) if (row.group==HOLD || row.protectedMark) n++;
+            return n;
+        }
     }
 
     private static String clean(String s) {
