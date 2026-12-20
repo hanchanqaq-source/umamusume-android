@@ -26,7 +26,7 @@ final class DailyDialog {
     private android.widget.TextView summary, report, following;
     private final android.widget.Button[] config=new android.widget.Button[NAMES.length];
     private final android.widget.ImageView[] icons=new android.widget.ImageView[NAMES.length];
-    private final int[] artwork={1,168,34,59,58,134,58,96};
+    private final int[] artwork={1,0,34,59,58,134,58,96};
     private final int[] loaded=new int[NAMES.length];
 
     static DailyChecklist read(SharedPreferences p) {
@@ -63,7 +63,7 @@ final class DailyDialog {
         if (d.pending(CLUB) && ClubRequestDialog.selected(host).isEmpty()) return CLUB;
         if (d.pending(LEGEND) && LegendTargetDialog.selected(host).isEmpty()) return LEGEND;
         if (d.pending(REWARD) && (p.getInt("rewardMask",15)&15)==0) return REWARD;
-        if (d.pending(SHOP) && !p.getBoolean("shopAllCoins",false)) return SHOP;
+        if (d.pending(SHOP) && SaleDialog.policy(p)==0) return SHOP;
         return -1;
     }
 
@@ -101,7 +101,7 @@ final class DailyDialog {
         run.addView(start,main);
         run.addView(host.button("怎么运行",WHITE,0xff317769,v->guide()),host.weighted(8));
         report=host.label(top,"",13,0xffffe4a6,false,6);
-        String[] actions={"选道具","选角色","活动模式","购买设置","设目标","地点与材料","领取范围","选比赛"};
+        String[] actions={"选道具","选角色","活动模式","选商品","任务模板","地点与材料","领取范围","选比赛"};
         for (int i : ORDER) {
             LinearLayout tile=host.card(page,WHITE);
             tile.setPadding(host.dp(13),host.dp(9),host.dp(13),host.dp(9));
@@ -120,7 +120,7 @@ final class DailyDialog {
                     int mask=read().mask;
                     boolean on=toggle.isChecked();
                     SharedPreferences.Editor edit=p.edit().putInt("jobs",on ? mask | (1<<id) : mask & ~(1<<id));
-                    if (id==SHOP) edit.putBoolean("shopAllCoins",on);
+                    if (id==SHOP && on && SaleDialog.policy(p)==0) { host.render();configure(SHOP);return; }
                     edit.apply();
                 }
                 host.render();
@@ -131,7 +131,8 @@ final class DailyDialog {
             line.addView(config[i]);
             LinearLayout detail=host.row(tile,4);
             icons[i]=new android.widget.ImageView(host);
-            detail.addView(icons[i],host.dp(33),host.dp(33));
+            detail.addView(icons[i],host.dp(i==LEGEND ? 46 : 33),host.dp(i==LEGEND ? 51 : 33));
+            if (i==LEGEND) icons[i].setOnClickListener(v->configure(LEGEND));
             status[i]=new android.widget.TextView(host);
             status[i].setTextSize(14);
             status[i].setTextColor(MUTED);
@@ -154,14 +155,14 @@ final class DailyDialog {
             "打开「要求道具」，让选中的鞋或锦旗完整可见。核对列表和确认框后尝试发送一次。",
             "打开对应版本的碎片详情。只读持有数，显示升星还差多少。挑战需自己打。",
             "自己报名并进入第 5 场。助手只尝试点「觀看結果」。活动模式记录上限，补 RP 由你决定。",
-            "先在购买设置开启金币全买，打开未勾选的特卖列表顶部。可能花完普通金币，不使用宝石。",
-            "在助手记录目标，自己完成。活动领奖可在「任务与邮箱」中开启。",
+            "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会自动全选和兑换，含屏外商品，可能用完普通金币。",
+            "打开任务模板，可从活动或限定页翻页识别，也可手动加入多条任务。领奖在「任务与邮箱」设置。",
             "按三组颜色选地点和材料，点完成保存。需在游戏里手动派遣。",
             "逐页打开已选的任务或礼物盒。识别到「全部領取」后，每页尝试一次。",
             "在游戏里选好比赛和张数。赛事、持有券、消耗和略过按钮都符合才尝试一次。不会买券。"};
         for (int i:ORDER) {
             host.label(list,NAMES[i]+" · "+(!d.selected(i) ? "已关闭" : d.complete(i) ? "今日已完成" :
-                    i==EVENT || i==TOUR ? "手动" : i==LEGEND ? "只读" : i==SHOP && !p.getBoolean("shopAllCoins",false) ? "未授权" : "已开启"),
+                    i==EVENT || i==TOUR ? "手动" : i==LEGEND ? "只读" : i==SHOP && SaleDialog.policy(p)==0 ? "未授权" : "已开启"),
                     15,d.selected(i) ? GREEN : MUTED,true,13);
             host.label(list,help[i],14,MUTED,false,3);
         }
@@ -175,7 +176,7 @@ final class DailyDialog {
             case CLUB: ClubRequestDialog.show(host);break;
             case LEGEND: LegendTargetDialog.choose(host);break;
             case ARENA: arena();break;
-            case EVENT: activity();break;
+            case EVENT: new MissionDialog(host);break;
             case TOUR: TourDialog.show(host);break;
             case SHOP: host.shopOptions();break;
             case REWARD: RewardDialog.settings(host);break;
@@ -203,14 +204,8 @@ final class DailyDialog {
                 int n=p.getInt("dailyTickets",0);
                 return (p.getBoolean("dailySupport",false) ? "支援 Pt · 木星盃" : "金币 · 月光賞")+
                         (n==0 ? " · 全部现有券" : " · 最多 "+n+" 次");
-            case SHOP:return p.getBoolean("shopAllCoins",false) ? "普通金币整店购买，可能用尽余额" : "自动购买已关闭";
-            case EVENT:
-                String name=p.getString("eventMission","");
-                int goal=p.getInt("eventGoal",0);
-                int count=p.getLong("eventDay",-1)==d.day ? p.getInt("eventCount",0) : 0;
-                return (name.isEmpty() ? "先看活动条件，再安排培育和领奖" : name) +
-                        (goal==0 ? "" : count>=goal ? " · 可核对奖励" : " · 还差 "+(goal-count)+" 局")+
-                        (p.getBoolean("eventSpecial",false) ? " · 特殊任务仅提示" : "");
+            case SHOP:return SaleItems.summary(SaleDialog.policy(p));
+            case EVENT:return MissionDialog.summary(p,d);
             case TOUR:return TourDialog.summary(host);
             default:return RewardDialog.summary(p);
         }
@@ -223,18 +218,19 @@ final class DailyDialog {
         start.setAlpha(start.isEnabled() ? 1f : .55f);
         String message=p.getLong("dailyReportDay",-1)==d.day ? p.getString("dailyReport","") : "";
         int missing=needsChoice(d);
-        String[] prompts={"先选一种鞋或锦旗","先选角色版本","","请设置是否用金币购买","","","先选领取范围",""};
+        String[] prompts={"先选一种鞋或锦旗","先选角色版本","","先选择商品或全部购买","","","先选领取范围",""};
         if (missing<0 && !DailyRoutine.runnable(host,p,d) && d.next()>=0) {
             update(start,d.pending(TOUR) ? "查看巡演安排" : d.pending(EVENT) ? "查看活动目标" : "核对今日记录");
         } else update(start,idle ? "启动日常" : "任务进行中");
         update(report,missing>=0 ? prompts[missing]+"，点启动可补选。" :
-                message.isEmpty() ? "请打开对应游戏页。巡演派遣和活动目标需手动完成。" : "上次 · "+message);
+                d.pending(SHOP) && SaleDialog.policy(p)==SaleItems.ALL ? "已启用金币全买 · 含屏外商品，可能花完余额。" :
+                message.isEmpty() ? "请打开对应游戏页，巡演和活动按计划手动做。" : "上次 · "+message);
         for (int i : ORDER) {
             boolean on=d.selected(i);
             config[i].setEnabled(idle);
             enabled[i].setEnabled(idle);
             enabled[i].setChecked(on);
-            if (i==SHOP) update(enabled[i],on && !p.getBoolean("shopAllCoins",false) ? "限时特卖 · 未授权" : "特卖 · 金币全买");
+            if (i==SHOP) update(enabled[i],SaleDialog.policy(p)==SaleItems.ALL ? "特卖 · 全部购买" : "限时特卖");
             enabled[i].setTextColor(on ? INK : MUTED);
             config[i].setTextColor(on ? GREEN : MUTED);
             ((android.view.View)status[i].getParent()).setVisibility(on ? 0 : 8);
@@ -245,7 +241,10 @@ final class DailyDialog {
                 if (choice>0) icon=choice;
             } else if (i==RACE) icon=p.getBoolean("dailySupport",false) ? 110 : 59;
             icons[i].setVisibility(i==CLUB && ClubRequestDialog.selected(host).isEmpty() ? 8 : 0);
-            if (loaded[i]!=icon) {
+            if (i==LEGEND) {
+                host.runners.dailyPortrait(LegendTargetDialog.selected(host),icons[i]);
+                icons[i].setEnabled(idle);
+            } else if (loaded[i]!=icon) {
                 loaded[i]=icon;
                 icons[i].setImageDrawable(ItemIcons.get(host,icon,33));
             }
@@ -359,33 +358,6 @@ final class DailyDialog {
             int n=all.isChecked() ? 0 : number(amount,1);
             if (n<0 || !host.canEditScenario()) return;
             p.edit().putBoolean("dailySupport",support[0]).putInt("dailyTickets",n).apply();
-            dialog.dismiss();
-            host.render();
-        });
-    }
-
-    private void activity() {
-        DailyChecklist d=read();
-        ScrollView scroll=new ScrollView(host);
-        LinearLayout list=form(scroll);
-        host.label(list,"先填活动条件，在培育页选马、选剧本。回这里记进度，再核对并领取奖励。",14,MUTED,false,6);
-        EditText name=new EditText(host);
-        name.setHint("活动名和任务要求");
-        name.setText(p.getString("eventMission",""));
-        list.addView(name,host.full(6));
-        LinearLayout counts=host.row(list,6);
-        EditText goal=number(counts,"每日培育目标",p.getInt("eventGoal",0),0);
-        EditText done=number(counts,"今天已完成",p.getLong("eventDay",-1)==d.day ? p.getInt("eventCount",0) : 0,10);
-        DailyScanDialog.controls(host,list,DailyScanDialog.TASKS,name);
-        CheckBox special=check(list,"提醒检查特殊任务",p.getBoolean("eventSpecial",false));
-        host.label(list,"填 0 不限局数。先保存开关再读任务。涉及转移的任务只显示提醒，不会操作马娘。",14,MUTED,false,4);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("活动任务 · 每日计划").setView(scroll)
-                .setPositiveButton("保存",null).setNegativeButton("返回",null).show();
-        dialog.getButton(-1).setOnClickListener(v->{
-            int aim=number(goal,0), n=number(done,0);
-            if (aim<0 || n<0 || !current(d)) return;
-            p.edit().putString("eventMission",name.getText().toString().trim()).putBoolean("eventSpecial",special.isChecked())
-                    .putLong("eventDay",d.day).putInt("eventGoal",aim).putInt("eventCount",n).apply();
             dialog.dismiss();
             host.render();
         });

@@ -29,6 +29,32 @@ final class TourPlan {
         }
     }
 
+    static boolean valid(int id,String choice) {
+        if (id<0 || id>=SITES.length) return false;
+        for (String reward:rewards(id)) if ((SITES[id]+" · "+reward).equals(choice)) return true;
+        return false;
+    }
+
+    static int resolve(int id,String choice) {
+        if (valid(id,choice)) return id;
+        for (int i=0;i<SITES.length;i++) if (valid(i,choice)) return i;
+        return -1;
+    }
+
+    // One destination per group. Different reward rows at a single venue share the same slot.
+    static int owner(int[] ids,int id,int except) {
+        if (id>=0 && id<SITES.length) for (int i=0;i<ids.length;i++)
+            if (i!=except && ids[i]>=0 && ids[i]<SITES.length && SITES[ids[i]].equals(SITES[id])) return i;
+        return -1;
+    }
+
+    static boolean choose(int[] ids,String[] choices,int slot,int id,String choice) {
+        if (slot<0 || slot>=ids.length || !valid(id,choice) || owner(ids,id,slot)>=0) return false;
+        ids[slot]=id;
+        choices[slot]=choice;
+        return true;
+    }
+
     static int icon(String name) {return ICONS.getOrDefault(name,0);}
 
     static List<String> rewards(int index) {

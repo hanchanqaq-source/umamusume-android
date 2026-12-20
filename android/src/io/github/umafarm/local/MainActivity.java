@@ -378,19 +378,7 @@ public final class MainActivity extends Activity {
         return plan.getLong("dailyStartBeforeTrain",-1)==jobsEditor.read().day;
     }
 
-    void shopOptions() {
-        boolean on=jobsEditor.read().selected(DailyChecklist.SHOP);
-        new AlertDialog.Builder(this).setTitle("限时特卖 · 普通金币全买")
-                .setMessage("勾选后，启动日常并打开特卖列表顶部，助手会全选本店商品并兑换，无需逐次确认。包括屏幕外商品，可能花完金币。\n\n只认普通金币，每天最多 3 次。余额、价格或回执不清就停，不使用宝石。")
-                .setNegativeButton("返回",null)
-                .setPositiveButton(on && plan.getBoolean("shopAllCoins",false) ? "关闭全买" : "开启金币全买",(b,w)->{
-                    if (!canEditScenario()) return;
-                    boolean next=!(on && plan.getBoolean("shopAllCoins",false));
-                    int bit=1<<DailyChecklist.SHOP, mask=jobsEditor.read().mask;
-                    plan.edit().putBoolean("shopAllCoins",next).putInt("jobs",next ? mask|bit : mask&~bit).apply();
-                    render();
-                }).show();
-    }
+    void shopOptions() { SaleDialog.show(this); }
 
     private int alternate() {
         return PlanTargets.secondary(selection(),plan.getInt("alternate",-1));
@@ -1055,6 +1043,9 @@ public final class MainActivity extends Activity {
             update(state, jobs ? "日常完成后再培育" : "接手当前培育");
             update(hint, jobs ? "先执行已开启的日常。回到助手点「继续培育」，接手已开局的训练页。" :
                     "从已开局的训练页继续。请在游戏中自行处理比赛和技能。");
+        } else if ("mission_pages".equals(mode)) {
+            update(state,"识别活动任务");
+            update(hint,"只在任务页滑动，最多 4 次。回到活动页核对后选择要保存的任务。");
         } else if ("daily_flow".equals(mode)) {
             update(state,"日常执行中");
             update(hint,plan.getString("status","")+"。点悬浮条停止。");

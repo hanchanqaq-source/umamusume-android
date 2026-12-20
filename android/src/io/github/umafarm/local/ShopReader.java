@@ -20,6 +20,48 @@ final class ShopReader {
         return sale(screen, ocr);
     }
 
+    // Item selection has no route to the Decide or Exchange buttons.
+    static int[] pick(Bitmap s,Ocr ocr,int mask,int[][] reference) throws Exception {
+        if (s==null || mask<=0 || mask>SaleItems.VALID || reference==null ||
+                s.getWidth()!=720 || s.getHeight()!=1280 || !coin(s,387,1002,false) ||
+                !ocr.readEvent(s,318,331,548,365).matches("目前正在限[時时]特[賣卖]中。") ||
+                !ocr.readEvent(s,591,930,662,971).matches("全[選选]") ||
+                !ocr.readEvent(s,563,1051,665,1102).equals("重置") ||
+                !ocr.readEvent(s,73,994,125,1021).matches("金[幣币]") ||
+                !ocr.readEvent(s,411,994,463,1021).matches("金[幣币]")) return null;
+        boolean firstPage=(pixels(s,701,490,702,491)[0]>>8&255)<150;
+        int[] column=pixels(s,210,465,242,919);
+        int last=0;
+        for (int y=512;y<=881;y++) {
+            int centre=(y+15-465)*32;
+            int left=column[centre+2],right=column[centre+29];
+            if ((left&255)>95 || (right&255)>95 || y-last<110 ||
+                    !coin(s,226,y+15,false) || !tick(s,y-23,false) ||
+                    !patch(s,535,y-35,576,y+25,Tint.WHITE)) continue;
+            // Align the crop to the actual top edge of the 96 px icon.
+            int edge=-1;
+            int[] band=pixels(s,47,y-54,119,y-37);
+            for (int k=0;k<17;k++) {
+                int dark=0;
+                for (int j=0;j<72;j++) if ((band[k*72+j]>>8&255)<178) dark++;
+                if (dark>55) {edge=y-54+k;break;}
+            }
+            if (edge<0 || Math.abs(edge+47-y)>4) continue;
+            int cy=edge+47;
+            if (!coin(s,226,cy+15,false) || !tick(s,cy-23,false)) continue;
+            last=cy;
+            String name=ocr.readEvent(s,146,cy-38,430,cy-3);
+            if (name.isEmpty()) name=ocr.readEvent(s,146,cy-40,522,cy-4);
+            long price=ShopPolicy.amount(ocr.readEvent(s,270,cy-2,386,cy+31));
+            if (price<=0 || price!=ShopPolicy.amount(ocr.readEvent(s,269,cy-3,416,cy+29))) continue;
+            int slot=!firstPage ? -1 : Math.abs(cy-555)<=1 ? 0 : Math.abs(cy-715)<=1 ? 1 : -1;
+            int icon=SaleItems.icon(pixels(s,38,edge,134,edge+96),reference);
+            int id=SaleItems.item(name,slot,icon,price);
+            if (SaleItems.includes(mask,id)) return new int[]{id,cy,(int)price};
+        }
+        return null;
+    }
+
     private static Frame sale(Bitmap s, Ocr ocr) throws Exception {
         boolean selected = patch(s, 241,1060,291,1097, Tint.GREEN);
         Tint all = selected ? Tint.DISABLED : Tint.GREEN;

@@ -102,6 +102,28 @@ final class DailyCheck {
         } finally {page.recycle();}
     }
 
+    private static void missions(Ocr reader,List<String> out) throws Exception {
+        MissionBook.Pages track=new MissionBook.Pages();
+        boolean ok=true;
+        for (int page=0;page<3;page++) for (int pass=0;pass<2;pass++) {
+            Bitmap screen=sample("任務","活動","全部領取");
+            try {
+                Canvas c=new Canvas(screen);
+                Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+                pen.setTextAlign(Paint.Align.CENTER);
+                pen.setTextLocale(java.util.Locale.TAIWAN);
+                pen.setTextSize(28);pen.setColor(TEXT);
+                c.drawText(page==0 ? "完成培育1次" : "完成培育5次",395,635,pen);
+                String rows=DailyTextReader.read(screen,reader,true,false);
+                int tab=RewardReader.current(screen,reader);
+                int step=track.read(tab,rows,false);
+                ok&=tab==3 && step==(pass==0 ? MissionBook.Pages.AGAIN :
+                        page<2 ? MissionBook.Pages.SCROLL : MissionBook.Pages.END);
+            } finally {screen.recycle();}
+        }
+        result(out,ok && track.list.items.size()==3 && track.swipes==2,"任务跨页去重 · 重复即停");
+    }
+
     static void verify(Ocr reader,List<String> out) throws Exception {
         Bitmap b=sample("任務","每日","全部領取");
         try {
@@ -147,6 +169,7 @@ final class DailyCheck {
                 result(out,DailyFlow.fragments("小栗帽［奇蹟白星］",rows)<0 && DailyFlow.ticketBatch(rows,false,0)<0 &&
                         DailyFlow.ticketBatch(rows,true,0)<0,"拦截缺字与相似版本");
             } finally {wrong.recycle();}
+            missions(reader,out);
             b.eraseColor(0xff000000);
             result(out,!visible(b),"拦截黑屏");
         } finally {b.recycle();}

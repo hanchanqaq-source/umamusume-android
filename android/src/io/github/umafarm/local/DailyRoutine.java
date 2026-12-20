@@ -15,6 +15,8 @@ final class DailyRoutine {
     final String request,legend;
     final boolean support;
     final int requested;
+    final int saleMode;
+    private final int[][] products;
     private DailyShortcut.Frame stadiumFirst;
     private final DailyShortcut stadium=new DailyShortcut();
     private final int original;
@@ -29,7 +31,7 @@ final class DailyRoutine {
         if (ClubRequestDialog.selected(c).isEmpty() || p.getLong("requestedDay",-1)==d.day) bits&=~(1<<CLUB);
         if (LegendTargetDialog.selected(c).isEmpty()) bits&=~(1<<LEGEND);
         if ((p.getInt("rewardMask",15)&15)==0) bits&=~(1<<REWARD);
-        if (!p.getBoolean("shopAllCoins",false)) bits&=~(1<<SHOP);
+        if (SaleDialog.policy(p)==0) bits&=~(1<<SHOP);
         if (p.getLong("ticketsDay",-1)==d.day) bits&=~(1<<RACE);
         return bits;
     }
@@ -40,6 +42,8 @@ final class DailyRoutine {
         DailyChecklist d=DailyDialog.read(p);
         day=d.day;
         original=mask(c,p,d);
+        saleMode=SaleDialog.policy(p);
+        products=saleMode>0 && (original & 1<<SHOP)!=0 ? SaleDialog.icons(c) : null;
         request=ClubRequestDialog.selected(c);
         legend=LegendTargetDialog.selected(c);
         support=p.getBoolean("dailySupport",false);
@@ -53,7 +57,7 @@ final class DailyRoutine {
     }
     boolean current(Context c) {
         long now=System.currentTimeMillis();
-        return day==DailyChecklist.day(now) && Math.floorMod(now+10800000L,86400000L)<86370000L &&
+        return saleMode==SaleDialog.policy(p) && day==DailyChecklist.day(now) && Math.floorMod(now+10800000L,86400000L)<86370000L &&
                 request.equals(ClubRequestDialog.selected(c)) && legend.equals(LegendTargetDialog.selected(c)) &&
                 support==p.getBoolean("dailySupport",false) && requested==p.getInt("dailyTickets",0);
     }
@@ -71,7 +75,7 @@ final class DailyRoutine {
                 case CLUB:return "社团要求道具";
                 case LEGEND:return "传奇碎片详情";
                 case RACE:return support ? "木星盃" : "月光賞";
-                case SHOP:return "特卖金币全买";
+                case SHOP:return saleMode==SaleItems.ALL ? "特卖金币全买" : "特卖 · 请滑动";
                 case REWARD:return RewardPolicy.NAMES[Integer.numberOfTrailingZeros(allowed() & ~flow.claimed)];
             }
         }
@@ -91,7 +95,13 @@ final class DailyRoutine {
                 result.step=new Step(SEND,CLUB,517,832,0,request);
             return result;
         }
-        if (enabled(SHOP)) {
+        if (enabled(SHOP) && saleMode>0) {
+            int[] choice=ShopReader.pick(image,reader,saleMode & ~flow.picked,products);
+            if (choice!=null) {
+                result.step=new Step(PICK,SHOP,611,choice[1],1<<choice[0],SaleItems.LABELS[choice[0]]+" · "+choice[2]);
+                return result;
+            }
+        } else if (enabled(SHOP) && saleMode==SaleItems.ALL) {
             ShopPolicy.Frame sale=ShopReader.read(image,reader);
             if (sale!=null && sale.stage==ShopPolicy.Stage.EMPTY) {
                 result.shop=sale;
@@ -180,7 +190,9 @@ final class DailyRoutine {
     boolean reserve(Step step) {
         String key=step.type==SEND ? "requestedDay" : step.type==SKIP ? "ticketsDay" : null;
         if (key!=null && (p.getLong(key,-1)>=day || !p.edit().putLong(key,day).commit())) return false;
+        if (step.type==PICK && (saleMode<=0 || step.x!=611 || step.y<500 || step.y>900 || (saleMode & step.value)==0)) return false;
         flow.submitted(step);
+        if (step.type==PICK && flow.picked==saleMode) visited|=1<<SHOP;
         return true;
     }
 

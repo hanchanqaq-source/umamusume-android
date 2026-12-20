@@ -39,7 +39,7 @@ final class DailyScanDialog {
         }
     }
 
-    private static String current(int type,MainActivity host) {
+    static String current(int type,MainActivity host) {
         long cutoff=SystemClock.elapsedRealtime()-120000;
         if (type==TASKS) return taskTime>=cutoff ? tasks : "";
         if (type==STOCK) return stockTime>=cutoff ? stock : "";

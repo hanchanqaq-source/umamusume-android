@@ -44,7 +44,7 @@ final class DailyChecklist {
         if ("stadium".equals(mode)) return ARENA;
         if ("race_daily".equals(mode)) return RACE;
         if ("club_send".equals(mode)) return CLUB;
-        if ("mission_stream".equals(mode)) return EVENT;
+        if ("mission_stream".equals(mode) || "mission_pages".equals(mode)) return EVENT;
         if ("stock_stream".equals(mode) || "club".equals(mode) || "club_stream".equals(mode)) return CLUB;
         if ("shard_stream".equals(mode) || "legend".equals(mode) || "legend_bind".equals(mode)) return LEGEND;
         if ("shop".equals(mode) || "shop_preview".equals(mode) || "shop_stream".equals(mode)) return SHOP;

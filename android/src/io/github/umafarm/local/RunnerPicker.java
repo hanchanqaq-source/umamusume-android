@@ -109,6 +109,15 @@ final class RunnerPicker {
         return entry == null || RunnerCatalog.owned(stars(entry));
     }
 
+    void dailyPortrait(String label, ImageView image) {
+        Entry entry=catalog.find(label);
+        Bitmap icon=entry==null ? null : portrait(entry);
+        if (icon==null) image.setImageResource(R.drawable.track);
+        else image.setImageBitmap(icon);
+        image.setContentDescription(label.isEmpty() ? "选择传奇角色" : label);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    }
+
     void hero(String label, ImageView image, TextView rating) {
         Entry entry = catalog.find(label);
         Bitmap bitmap = entry == null ? null : portrait(entry);

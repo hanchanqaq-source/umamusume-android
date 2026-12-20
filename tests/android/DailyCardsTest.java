@@ -11,6 +11,19 @@ public final class DailyCardsTest {
         check(ids.size()==40 && ids.contains(44) && ids.contains(179));
         for (int i=0;i<TourPlan.SITES.length;i++) for (String item : TourPlan.rewards(i))
             check(ids.contains(TourPlan.icon(item)));
+        for (int i=0;i<TourPlan.SITES.length;i++) for (int j=0;j<TourPlan.SITES.length;j++) {
+            String first=TourPlan.SITES[i]+" · "+TourPlan.rewards(i).get(0);
+            String second=TourPlan.SITES[j]+" · "+TourPlan.rewards(j).get(1);
+            int[] chosen={-1,-1,-1};
+            String[] values={"","",""};
+            check(TourPlan.choose(chosen,values,0,i,first));
+            check(!TourPlan.choose(chosen,values,1,i,first));
+            check(TourPlan.choose(chosen,values,1,j,second)!=TourPlan.SITES[i].equals(TourPlan.SITES[j]));
+            check(values[0].equals(first));
+            check(TourPlan.resolve(-1,second)>=0);
+            check(TourPlan.choose(chosen,values,0,i,TourPlan.SITES[i]+" · "+TourPlan.rewards(i).get(1)));
+            check(!TourPlan.choose(chosen,values,2,i,"未知"));
+        }
         for (int mask=0;mask<256;mask++) {
             DailyChecklist d=new DailyChecklist(mask,1,0,0,0,0);
             check(!d.greeting().isEmpty() && !d.following().isEmpty());

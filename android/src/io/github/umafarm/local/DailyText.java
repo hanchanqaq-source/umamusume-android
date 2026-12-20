@@ -9,20 +9,28 @@ import java.util.regex.Pattern;
 final class DailyText {
     private static final Pattern AMOUNT=Pattern.compile("(?:持有數(?:量)?|持有量|擁有數(?:量)?|所持數|持有|持有数量|持有数|持有個數)[：:×x]?(0|[1-9][0-9]{0,5}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2})");
     static boolean sensitive(String line) {
-        return line.matches(".*(轉移|转移|移籍|轉讓|轉出|转让|解鎖|解锁|刪除|删除|購買|购买|消耗|寶石|宝石|花費|付費).*");
+        return line.matches(".*(轉移|转移|移籍|轉會|转会|出售|賣出|卖出|轉籍|解約|解约|繼承轉讓|移除|贈送|赠送|转出|轉讓|轉出|转让|解鎖|解锁|刪除|删除|購買|购买|消耗|寶石|宝石|花費|花费|付費|付费|兌換|兑换|招募|抽卡).*");
     }
     static String find(List<String> lines,boolean tasks,boolean special) {
         List<String> matches=new ArrayList<>();
+        java.util.Set<String> seen=new java.util.HashSet<>();
         String name="",number="";
         for (String raw : lines) {
             String line=raw.replaceAll("[\\s　]+","").trim();
             if (line.isEmpty() || line.contains("?") || line.contains("？")) continue;
             if (tasks) {
-                boolean sensitive=sensitive(line);
-                if (line.length()>=5 && line.length()<=100 && (sensitive ? special :
-                        line.matches(".*(培育|競賽|比賽|賽事|競技場|全國巡演|登入|活動點數|育成|贏得|獲勝).*"))) {
-                    if (!matches.contains(line) && matches.size()<8) matches.add(line);
+                if (line.length()<4 || line.length()>100 || sensitive(line) && !special) continue;
+                String key=MissionBook.key(line);
+                if (MissionBook.type(line)==9 && !key.matches(".*(活動任務|限定任務|PPC).*")) continue;
+                boolean cropped=false;
+                for (String other:lines) {
+                    String full=MissionBook.key(other);
+                    if (full.length()>key.length() && full.endsWith(key) &&
+                            (sensitive(other) || MissionBook.type(other)==MissionBook.type(line))) {
+                        cropped=true;break;
+                    }
                 }
+                if (!cropped && seen.add(key) && matches.size()<12) matches.add(line);
                 continue;
             }
             Matcher m=AMOUNT.matcher(line);

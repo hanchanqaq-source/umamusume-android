@@ -10,6 +10,7 @@ final class DailyCapture {
     final LiveRoster roster;
     final String claim;
     final int scan;
+    final MissionBook.Pages pages;
     String firstText;
     int badFrames;
 
@@ -40,7 +41,8 @@ final class DailyCapture {
     }
 
     DailyCapture(String mode, SharedPreferences shopLedger, LongSupplier clock) {
-        scan=DailyScanDialog.type(mode);
+        pages="mission_pages".equals(mode) ? new MissionBook.Pages() : null;
+        scan=pages==null ? DailyScanDialog.type(mode) : DailyScanDialog.TASKS;
         roster="roster_stream".equals(mode) ? new LiveRoster() : null;
         if (roster!=null) LiveRoster.reset();
         preview="shop_preview".equals(mode) || "shop_stream".equals(mode);

@@ -10,7 +10,7 @@ import static io.github.umafarm.local.DailyChecklist.*;
 /** One bounded foreground session. A submitted gesture is not a receipt. */
 final class DailyFlow {
     static final int ITEM=1, SEND=2, CLAIM=3, SKIP=4, SHARDS=5, ARENA_RESULT=6,
-            SOLD=7, RECEIVED=8, SENT=9, RACED=10, EMPTY_RP=11, RESULT=12, NO_TICKETS=13;
+            SOLD=7, RECEIVED=8, SENT=9, RACED=10, EMPTY_RP=11, RESULT=12, NO_TICKETS=13, PICK=14;
     static final class Step {
         final int type,job,x,y,value;
         final String key;
@@ -25,13 +25,14 @@ final class DailyFlow {
 
     private Step prior;
     private long when;
-    int attempted, claimed, emptyPages;
+    int attempted, claimed, emptyPages, picked;
     boolean choosingItem;
     private String chosen="";
     boolean eligible(Step s, DailyChecklist d, int rewardMask) {
         if (s==null || !d.pending(s.job)) return false;
         if (choosingItem) return s.type==SEND && s.job==CLUB && !chosen.isEmpty() && chosen.equals(s.key);
         if (s.type==SEND) return false;
+        if (s.type==PICK) return s.job==SHOP && s.value>0 && Integer.bitCount(s.value)==1 && (picked & s.value)==0;
         if (s.type==RECEIVED) return (rewardMask & ~emptyPages & s.value)!=0;
         if (s.type==CLAIM) return (rewardMask & ~claimed & s.value)!=0;
         if (s.type==SENT || s.type==RACED || s.type==RESULT) return (attempted & (1<<s.job))!=0;
@@ -50,6 +51,7 @@ final class DailyFlow {
     }
 
     void submitted(Step s) {
+        if (s.type==PICK) {picked|=s.value;return;}
         if (s.type==ITEM) {choosingItem=true;chosen=s.key;return;}
         if (s.type==SEND) {choosingItem=false;chosen="";}
         if (s.type==CLAIM) claimed|=s.value;
