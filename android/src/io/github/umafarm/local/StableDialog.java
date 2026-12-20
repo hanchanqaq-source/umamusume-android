@@ -107,7 +107,10 @@ final class StableDialog {
         host.label(list,"共 " + r.rows.size() + " 匹 · 技能命中 " + (r.counts[0]+r.counts[2]) +
                 " · 保护 " + r.counts[HOLD],16,GREEN,true,14);
         hint(list,"点图标看含义。只在本机分类，不改游戏收藏。未标记不代表可删除。");
-        display(list,r,false);
+        LinearLayout cards = new LinearLayout(host);
+        cards.setOrientation(LinearLayout.VERTICAL);
+        list.addView(cards,host.full(0));
+        display(cards,r,false);
     }
 
     private void explain() {
