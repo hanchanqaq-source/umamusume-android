@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         brand.setPadding(dp(10), 0, 0, 0);
         header.addView(brand, weighted(0));
         label(brand, "育成助手", 20, INK, true, 0);
-        label(brand, "繁中服 · 离线 0.2.0", 12, MUTED, false, 0);
+        label(brand, "繁中服 · 离线 0.3.0", 12, MUTED, false, 0);
         settings = button("服务设置", GREEN, PALE, v -> openSettings());
         header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
 
@@ -126,8 +126,79 @@ public final class MainActivity extends Activity {
                 14, MUTED, false, 8);
         calibration = button("", GREEN, PALE, v -> editEvent());
         panel.addView(calibration, full(12));
-        label(panel, "事件建议只使用你手动标记的选项。未设置规则时不会推荐分支。",
+        panel.addView(button("离线资料库 · 检索与导入", GREEN, PALE,
+                v -> openLibrary(null)), full(10));
+        label(panel, "请先设置事件区域。手动规则和本地资料一起核对，只有唯一匹配才建议，冲突时暂停。",
                 13, MUTED, false, 8);
+    }
+
+    private static final int PICK_LIBRARY = 303;
+
+    private void openLibrary(android.net.Uri uri) {
+        Library library = new Library(getFilesDir());
+        new Thread(() -> {
+            String message = "";
+            if (uri != null) {
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new java.io.IOException();
+                    library.install(in);
+                    message = "导入成功";
+                } catch (Library.Invalid invalid) {
+                    message = "未导入 · " + invalid.getMessage();
+                } catch (java.io.IOException | RuntimeException failure) {
+                    message = "读写失败，请核对本地文件、UTF-8 编码和存储空间";
+                }
+            }
+            Library.Snapshot data = library.load();
+            String notice = message;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) showLibrary(data, notice);
+            });
+        }, "offline-library").start();
+    }
+
+    private void showLibrary(Library.Snapshot data, String notice) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(6), dp(20), dp(6));
+        if (!notice.isEmpty()) label(form, notice, 14, INK, true, 6);
+        label(form, data.status(), 14, GREEN, true, 6);
+        label(form, "仅选择可信的本机 UMA1 文件。导入更高版本将替换整库，并用于下次只读核对。", 14, MUTED, false, 8);
+        EditText query = new EditText(this);
+        query.setHint("事件、技能、角色、比赛或关键词");
+        query.setSingleLine(true);
+        form.addView(query, full(8));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("离线资料库")
+                .setView(form).setPositiveButton("检索", null).setNegativeButton("关闭", null)
+                .setNeutralButton("本地导入", (d, w) -> {
+                    Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                            .putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+                    try { startActivityForResult(pick, PICK_LIBRARY); }
+                    catch (ActivityNotFoundException e) {
+                        Toast.makeText(this, "找不到系统文件选择器", Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            java.util.List<String> hits = data.search(query.getText().toString());
+            if (hits.isEmpty()) {
+                query.setError("没有匹配资料");
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle("匹配 " + hits.size() + " 条 · 点按查看全文")
+                    .setItems(hits.toArray(new String[0]), (d, i) ->
+                            new AlertDialog.Builder(this).setTitle(data.status())
+                                    .setMessage(hits.get(i)).setPositiveButton("关闭", null).show())
+                    .setNegativeButton("返回", null).show();
+        });
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent intent) {
+        super.onActivityResult(request, result, intent);
+        if (request != PICK_LIBRARY || result != RESULT_OK || intent == null) return;
+        android.net.Uri uri = intent.getData();
+        if (uri != null && "content".equals(uri.getScheme())) openLibrary(uri);
+        else Toast.makeText(this, "请选择本地文档", Toast.LENGTH_LONG).show();
     }
 
     private void editEvent() {

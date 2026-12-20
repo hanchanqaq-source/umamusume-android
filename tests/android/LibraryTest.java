@@ -1,0 +1,99 @@
+package io.github.umafarm.local;
+
+import java.io.*;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static io.github.umafarm.local.ScreenClassifier.Page.EVENT;
+
+/** Synthetic fixtures only. Never packaged into Android. */
+public final class LibraryTest {
+    private static final String DATA = "event\te\t合成题\t指定乙\t-\t乙\t甲\t乙\n"
+            + "skill\ts\t同名\t合成说明\ncharacter\tc\t同名\t合成说明\n"
+            + "race\tr\t合成赛\t合成说明\nskill\ts2\t同名\t另一条\n";
+
+    private static byte[] pack(int version, String rows) throws Exception {
+        String body = "UMA1\tSYNTHETIC\t" + version + "\t合成测试\n" + rows;
+        StringBuilder hash = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(body.getBytes(UTF_8)))
+            hash.append(String.format("%02x", b));
+        return (hash + "\n" + body).getBytes(UTF_8);
+    }
+
+    private static void check(boolean ok) {
+        if (!ok) throw new AssertionError();
+    }
+
+    private static void reject(Library db, byte[] data) throws Exception {
+        try { db.install(new ByteArrayInputStream(data)); }
+        catch (IOException expected) { return; }
+        throw new AssertionError("unsafe import");
+    }
+
+    private static String review(Library.Snapshot lib, String manual) {
+        ScreenReview review = new ScreenReview(7, lib.rules(manual));
+        String result = null;
+        for (int i = 1; i <= 2; i++) {
+            result = review.accept(i, i, i, true, EVENT, "same", 720, 1280, 0,
+                    new EventPolicy.Frame(true, "合成题", new String[]{"乙","甲"}, new int[]{100,200}));
+            if (i == 1) check(result == null);
+        }
+        return result;
+    }
+
+    public static void main(String[] args) throws Exception {
+        File dir = Files.createTempDirectory("synthetic").toFile();
+        try {
+            byte[] one = pack(1, DATA);
+            reject(new Library(dir), one);
+            Library db = new Library(dir, "SYNTHETIC");
+            check(review(db.load(), "合成题\n*甲\n乙").contains("对应第 2 项"));
+            reject(db, pack(1, DATA.replace("指定乙", "")));
+            reject(db, pack(1, DATA.replace("race\tr", "race\ts")));
+            reject(db, pack(1, DATA.replace("\t甲\t乙", "\t甲\t甲")));
+            reject(db, pack(1, DATA.replace("乙\t甲", "丙\t甲")));
+            reject(db, pack(1, DATA.replace("race\tr\t合成赛\t合成说明\n", "")));
+            db.install(new ByteArrayInputStream(one));
+            Library.Snapshot first = db.load();
+            check(first.search("同名").size() == 3 && first.search("").size() == 5);
+            check(review(first, "").contains("对应第 1 项"));
+            check(review(first, "合成题\n*甲\n乙").contains("暂停"));
+            reject(db, one);
+            byte[] broken = pack(2, DATA);
+            broken[broken.length-2] ^= 1;
+            reject(db, broken);
+            check(db.load().version == 1);
+            reject(db, pack(2, DATA.replace("乙\t甲\t乙", "乙\tＡ\tA")));
+            reject(db, pack(2, DATA.replace("合成说明", "　")));
+            reject(db, pack(2, DATA.replace("合成说明", "坏\r行")));
+            reject(db, pack(0, DATA));
+            reject(db, new byte[2 * 1024 * 1024 + 1]);
+            check(db.load().version == 1 && !db.load().damaged);
+            byte[] two = pack(2, DATA + "event\te2\t合成题\t指定甲\t-\t甲\t甲\t乙\n");
+            ScreenReview pinned = new ScreenReview(8, null);
+            pinned.prepare(db, "");
+            int[] y = {100, 200};
+            String[] rows = {"甲", "乙"};
+            check(pinned.accept(1, 1, 1, true, EVENT, "same", 720, 1280, 0,
+                    new EventPolicy.Frame(true, "合成题", rows, y)) == null);
+            db.install(new ByteArrayInputStream(two));
+            pinned.prepare(db, "");
+            check(pinned.accept(2, 2, 2, true, EVENT, "same", 720, 1280, 0,
+                    new EventPolicy.Frame(true, "合成题", rows, y)).contains("资料库 v1"));
+            check(review(db.load(), "").contains("暂停"));
+            reject(db, one);
+            reject(db, two);
+            Files.write(db.load().file.toPath(), broken);
+            check(db.load().version == 1 && db.load().damaged);
+            db.install(new ByteArrayInputStream(pack(3, DATA.replace("\t-\t", "\tc\t"))));
+            check(review(db.load(), "").contains("暂停"));
+            for (File file : dir.listFiles()) Files.write(file.toPath(), broken);
+            check(db.load().damaged && db.load().version == 0);
+            check(review(db.load(), "").contains("暂停"));
+            System.out.println("PASS LibraryTest (synthetic only)");
+        } finally {
+            for (File file : dir.listFiles()) Files.delete(file.toPath());
+            Files.delete(dir.toPath());
+        }
+    }
+}

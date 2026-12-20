@@ -283,7 +283,7 @@ def main():
     print(f"Pillow {PIL.__version__}, NumPy {np.__version__}, ONNX Runtime {ort.__version__}, CPU")
     print("独立合成留出组" if args.holdout else "合成回归组")
     ocr = Recognizer(args.assets, args.verbose)
-    names = "EventLines EventPolicy EventReader EventRule EventSequence GameViewport ScreenClassifier ScreenReader ScreenReview"
+    names = "Library EventLines EventPolicy EventReader EventRule EventSequence GameViewport ScreenClassifier ScreenReader ScreenReview"
     sources = [SOURCE / f"{name}.java" for name in names.split()]
     with tempfile.TemporaryDirectory(dir=HERE) as classes:
         subprocess.run([jdk("javac"), "-encoding", "UTF-8", "-source", "8", "-target", "8",

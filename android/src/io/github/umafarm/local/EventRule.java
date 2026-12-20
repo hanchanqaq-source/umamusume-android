@@ -33,7 +33,7 @@ final class EventRule {
         return new EventPolicy.Entry[]{rule};
     }
 
-    private static String canonical(String text) {
+    static String canonical(String text) {
         return Normalizer.normalize(text, Normalizer.Form.NFKC).replaceAll("\\s+", "");
     }
 }

@@ -5,7 +5,8 @@ import io.github.umafarm.local.ScreenClassifier.Page;
 /** One pair only. A null response requests the second screenshot. Results never contain tap data. */
 final class ScreenReview {
     static final long MAX_AGE = 6000;
-    private final EventSequence events;
+    private EventSequence events;
+    private String libraryWarning = "";
     private final long session;
     private long firstTime, firstStamp;
     private int width, height, top;
@@ -17,6 +18,14 @@ final class ScreenReview {
     ScreenReview(long session, EventPolicy.Entry[] rules) {
         this.session = session;
         this.events = new EventSequence(session, MAX_AGE, rules);
+    }
+
+    // Called on the serial OCR worker before posting the first observation.
+    void prepare(Library library, String manual) {
+        if (page != null) return;
+        Library.Snapshot data = library.load();
+        events = new EventSequence(session, MAX_AGE, data.rules(manual));
+        if (data.damaged) libraryWarning = data.status() + " · ";
     }
 
     String accept(long captured, long now, long stamp, boolean foreground, Page current, String marks,
@@ -56,7 +65,11 @@ final class ScreenReview {
             case EVENT:
                 if (!event.sameObservation(frame)) return "事件内容或位置变化，暂停";
                 EventPolicy.Decision d = events.observe(session, 2, captured, now, w, h, true, frame);
-                return d.matched ? "事件 · 自选规则对应第 " + d.row + " 项，未点击" : "事件 · " + d.reason + "，暂停";
+                if (d.matched && "自选规则".equals(d.effect))
+                    return libraryWarning + "事件 · 自选规则对应第 " + d.row + " 项，未点击";
+                return libraryWarning + "事件 · " + (d.matched
+                        ? "对应第 " + d.row + " 项，未点击 · " + d.effect
+                        : d.reason + "，暂停");
             default: return "页面未知，暂停";
         }
     }

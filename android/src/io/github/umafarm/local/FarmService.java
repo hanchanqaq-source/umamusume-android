@@ -30,6 +30,7 @@ public final class FarmService extends AccessibilityService {
     private String candidate, sent;
     private Coach plan;
     private ScreenReview review;
+    private String manualRule;
     private String eventAreas;
     private long candidateTime, candidateStamp;
 
@@ -70,7 +71,8 @@ public final class FarmService extends AccessibilityService {
         if ("screen".equals(mode)) {
             eventAreas = prefs.getString("eventAreas", "");
             try {
-                review = new ScreenReview(generation, EventRule.parse(prefs.getString("eventRule", "")));
+                manualRule = prefs.getString("eventRule", "");
+                review = new ScreenReview(generation, EventRule.parse(manualRule));
             } catch (IllegalArgumentException badConfig) {
                 record("请重新设置事件规则");
                 return false;
@@ -183,6 +185,7 @@ public final class FarmService extends AccessibilityService {
             final Coach coach = plan;
             final ScreenReview check = review;
             final String regions = eventAreas;
+            final String rule = manualRule;
             final long frameTime = SystemClock.elapsedRealtime();
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 public void onFailure(int code) {
@@ -203,6 +206,7 @@ public final class FarmService extends AccessibilityService {
                                 if (reader == null) reader = new Ocr(getApplicationContext());
                                 int width = b.getWidth(), height = b.getHeight();
                                 if (check != null) {
+                                    check.prepare(new Library(getFilesDir()), rule);
                                     ScreenReader.Observation seen = new ScreenReader(reader, regions).read(b, true);
                                     main.post(() -> {
                                         if (!valid(token) || review != check) return;

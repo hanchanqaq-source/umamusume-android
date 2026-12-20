@@ -6,14 +6,14 @@
 
 [V0.1 至 V1.0 版本表](docs/ROADMAP.md) · [V0.2 操作说明和测试报告](docs/V0.2.md)
 
-当前为 **0.2.0 开发测试版**。新增「只读识别 · 核对两帧」入口，支持主页、培育、事件、比赛、结算和未知页面。实机验证待进行。请勿把合成图结果当成游戏准确率。
+当前为 **0.3.0 开发测试版**。在「页面核对 → 离线资料库 · 检索与导入」中选择本地文件，或按名称、编号和说明检索四类资料。默认空库，不附游戏数据。[V0.3 文件格式、操作与复验记录](docs/V0.3.md)。完整打包、繁中画面校准与实机断网验收待进行。
 
 ## 当前进度
 
 | 模块 | 已有实现 | 尚待确认 |
 | --- | --- | --- |
 | [排程](android/src/io/github/umafarm/local/TaskPlan.java) | 日常一次、练马 N 局、组合顺序、暂停恢复、结算回执去重 | 界面接入、真实日常完成信号与稳定的结算编号 |
-| [事件判断](android/src/io/github/umafarm/local/EventPolicy.java) | 可选一条手动规则。比对两份观测、标题、选项与行位置，只给出建议 | 真实事件库和分支效果评分未实现 |
+| [事件判断](android/src/io/github/umafarm/local/EventPolicy.java) | 支持手动规则和离线库规则，冲突暂停。比对两份观测、标题、选项与行位置，只给出建议 | 未附真实事件数据，不计算分支收益 |
 | [事件读图](android/src/io/github/umafarm/local/EventReader.java) | 浅底单行字区域分割、两种裁剪结果交叉核对 | 需要手动标注区域。自绘图和真实画面应分开验收 |
 | [画幅](android/src/io/github/umafarm/local/GameViewport.java)与[连续采样](android/src/io/github/umafarm/local/EventSequence.java) | 核对居中游戏区、会话、时效、序号和尺寸 | 真实设备黑边、分辨率和响应时间待验证 |
 | [页面分类](android/src/io/github/umafarm/local/ScreenClassifier.java)与[核对](android/src/io/github/umafarm/local/ScreenReview.java) | 只读模式接入无障碍截图，冲突或缺项时停止 | 部分区域来自合成布局估计，待用繁中实机图校准 |
@@ -34,16 +34,17 @@
 | EventRuleTest | 10 项通过 | 自选目标、换行、缺项和重复选项 |
 | ScreenClassifierTest | 184 项断言通过 | 字段丢失、错位、冲突、结束确认和繁简字形 |
 | ScreenReviewTest | 35 项断言通过 | 只读结果、过期、变动、重复帧和无选项规则 |
-| 安卓构建 | 15 个 Java 文件编译通过，APK 签名及对齐检查通过 | JDK 17、Android API 35、Java 8 目标，未安装或实机运行 |
+| LibraryTest | 合成测试通过 | 四类资料、重名、字段校验、双帧冲突、升级和损坏回退 |
+| V0.3 安卓源码 | API 35、Java 8 部分编译通过 | OCR 用临时替身，未打包、签名或安装 |
 
-不同测试之间存在相同输入，结果不累加。合成图回放结果、已知限制与实机检查顺序见 [本版报告](docs/V0.2.md)。
+不同测试之间存在相同输入，结果不累加。合成图回放结果、已知限制与实机检查顺序见 [V0.2 历史报告](docs/V0.2.md)。
 
 ## 先验证规则
 
 在仓库根目录使用 Python 3 和 JDK 17。设置 JAVA_HOME 或将 java 和 javac 加入 PATH。脚本只使用标准库与合成数据，使用临时目录编译并依次运行所有 JVM 测试。
 
 ```sh
-python tools/check_android.py
+python3 tools/check_android.py
 ```
 
 Python 校验需求样例。Java 测试直接调用安卓端的规则类，包含反例和进度恢复。二者均不依赖安卓 SDK，不会启动游戏。执行这条命令不会自动创建云端任务。
