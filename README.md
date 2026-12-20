@@ -6,7 +6,7 @@
 
 [V0.1 至 V1.0 版本表](docs/ROADMAP.md) · [V0.2 操作说明和测试报告](docs/V0.2.md)
 
-当前为 **0.3.0 开发测试版**。在「页面核对 → 离线资料库 · 检索与导入」中选择本地文件，或按名称、编号和说明检索四类资料。默认空库，不附游戏数据。已完成本机 APK 构建，繁中画面校准与实机断网验收待进行。详见 [V0.3 文件格式、操作与复验记录](docs/V0.3.md)。
+当前为 **0.4.0 开发测试版**。从「普通培育 · 单局只读」启动，手动操作后逐步核对。因子和保存分别确认。尚未完成本版 APK 构建和实机验收。见 [V0.4 使用和验证](docs/V0.4.md)。保留 [V0.3 离线库](docs/V0.3.md)，默认空库，不附游戏数据。
 
 ## 当前进度
 
@@ -17,7 +17,7 @@
 | [事件读图](android/src/io/github/umafarm/local/EventReader.java) | 浅底单行字区域分割、两种裁剪结果交叉核对 | 需要手动标注区域。自绘图和真实画面应分开验收 |
 | [画幅](android/src/io/github/umafarm/local/GameViewport.java)与[连续采样](android/src/io/github/umafarm/local/EventSequence.java) | 核对居中游戏区、会话、时效、序号和尺寸 | 真实设备黑边、分辨率和响应时间待验证 |
 | [页面分类](android/src/io/github/umafarm/local/ScreenClassifier.java)与[核对](android/src/io/github/umafarm/local/ScreenReview.java) | 只读模式接入无障碍截图，冲突或缺项时停止 | 部分区域来自合成布局估计，待用繁中实机图校准 |
-| [现有安卓端](android/src/io/github/umafarm/local/MainActivity.java) | 本机识别、有限的回合操作、独立的游戏自主培育入口 | 日常与普通培育全流程尚未打通，不支持无人值守连跑 |
+| [现有安卓端](android/src/io/github/umafarm/local/MainActivity.java) | 普通单局只读核对、有限的回合操作、独立的游戏自主培育入口 | 日常与普通单局实测待完成，不支持无人值守连跑 |
 
 页面核对完成即停止，结果不会触发点按。现有执行模式会改变游戏进度。阅读需求和离线测试无需安装游戏、开启无障碍、登录账号或使用真实资源。
 
@@ -35,6 +35,7 @@
 | ScreenClassifierTest | 184 项断言通过 | 字段丢失、错位、冲突、结束确认和繁简字形 |
 | ScreenReviewTest | 35 项断言通过 | 只读结果、过期、变动、重复帧和无选项规则 |
 | LibraryTest | 合成测试通过 | 四类资料、重名、字段校验、双帧冲突、升级和损坏回退 |
+| V0.4 单局 | 90 项合成检查、桌面读屏适配测试通过 | 模拟 OCR 输出，未测真实画面 |
 | V0.3 安卓构建 | 16 个 Java 文件、APK 签名及对齐检查通过 | 包含离线 OCR，未安装到设备 |
 | V0.3 合成图回放 | 30 组回归和 22 组留出样例均通过 | 在桌面运行本地 OCR，两组合计 16 个应建议样例，未误推 |
 

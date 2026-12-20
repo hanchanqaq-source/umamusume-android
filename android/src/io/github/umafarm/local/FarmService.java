@@ -30,9 +30,44 @@ public final class FarmService extends AccessibilityService {
     private String candidate, sent;
     private Coach plan;
     private ScreenReview review;
+    private Ordinary ordinary;
+    private int[] ordinaryCrop;
     private String manualRule;
     private String eventAreas;
     private long candidateTime, candidateStamp;
+
+    static Ordinary current() { return live == null ? null : live.ordinary; }
+
+    static void newOrdinary(int minimum, int ceiling, String target) {
+        FarmService s = live;
+        if (s == null || s.running || s.ordinary != null) return;
+        s.ordinary = new Ordinary(minimum, ceiling, target);
+        s.prefs.edit().putString("mode", "ordinary").putBoolean("ordinaryPending", true).apply();
+        s.record(s.ordinary.status());
+    }
+
+    static void manual(Ordinary expected, boolean confirm, boolean failed) {
+        FarmService s = live;
+        if (s == null || expected == null || s.ordinary != expected || s.running) return;
+        String message;
+        if (confirm) message = expected.needsFactors() ? expected.confirmFactors() : expected.confirmSaved();
+        else message = failed ? expected.fail() : expected.cancel();
+        s.closeIfDone();
+        s.record(message);
+    }
+
+    private void closeIfDone() {
+        if (ordinary != null && ordinary.done()) {
+            ordinary = null;
+            prefs.edit().remove("ordinaryPending").apply();
+        }
+    }
+
+    static void pauseReview() {
+        FarmService s = live;
+        if (s != null && s.ordinary != null) s.finish("手动暂停");
+    }
+
 
     public static boolean connected() { return live != null; }
     public static boolean startPlan(String mode) {
@@ -41,12 +76,22 @@ public final class FarmService extends AccessibilityService {
     }
     public static void stopPlan() {
         FarmService s = live;
-        if (s != null) s.finish("已手动停止");
+        if (s == null) return;
+        if (s.ordinary != null) {
+            String message = s.ordinary.cancel();
+            s.closeIfDone();
+            if (s.running) s.finish(message);
+            else s.record(message);
+        } else s.finish("已手动停止");
     }
 
     @Override protected void onServiceConnected() {
         prefs = getSharedPreferences("plan", MODE_PRIVATE);
         prefs.edit().putBoolean("running", false).apply();
+        if (prefs.getBoolean("ordinaryPending", false) && ordinary == null) {
+            prefs.edit().remove("ordinaryPending").apply();
+            record("普通培育失败 · 服务曾中断，进度未计入，请手动检查");
+        }
         live = this;
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
@@ -56,21 +101,29 @@ public final class FarmService extends AccessibilityService {
     @Override public void onInterrupt() { finish("服务已中断"); }
     @Override public void onDestroy() {
         if (live == this) live = null;
-        finish("服务已关闭");
+        if (ordinary != null) {
+            ordinary.cancel();
+            closeIfDone();
+            if (running) finish("普通培育失败 · 服务关闭");
+            else record("普通培育失败 · 服务关闭");
+        } else finish("服务已关闭");
         worker.execute(() -> { if (reader != null) reader.close(); });
         worker.shutdown();
         super.onDestroy();
     }
     private boolean begin(String mode) {
         if (running) return false;
-        if (!"screen".equals(mode) && !"observe".equals(mode) &&
+        if ("ordinary".equals(mode) != (ordinary != null)) return false;
+        if (ordinary == null && !"screen".equals(mode) && !"observe".equals(mode) &&
                 !"run".equals(mode) && !"native".equals(mode)) return false;
         generation++;
         review = null;
         eventAreas = "";
-        if ("screen".equals(mode)) {
+        ordinaryCrop = null;
+        if (ordinary != null || "screen".equals(mode)) {
             eventAreas = prefs.getString("eventAreas", "");
             try {
+                if (ordinary != null) ordinaryCrop = Ordinary.crop(prefs.getString("ordinaryCrop", ""));
                 manualRule = prefs.getString("eventRule", "");
                 review = new ScreenReview(generation, EventRule.parse(manualRule));
             } catch (IllegalArgumentException badConfig) {
@@ -114,6 +167,7 @@ public final class FarmService extends AccessibilityService {
             catch (RuntimeException ignored) {}
             stop = null;
         }
+        if (ordinary != null) why = "普通单局暂停 · " + why;
         record(why);
         android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
     }
@@ -204,6 +258,8 @@ public final class FarmService extends AccessibilityService {
             final Coach coach = plan;
             final ScreenReview check = review;
             final String regions = eventAreas;
+            final Ordinary session = ordinary;
+            final int[] crop = ordinaryCrop;
             final long frameTime = SystemClock.elapsedRealtime();
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 public void onFailure(int code) {
@@ -224,7 +280,8 @@ public final class FarmService extends AccessibilityService {
                                 if (reader == null) reader = new Ocr(getApplicationContext());
                                 int width = b.getWidth(), height = b.getHeight();
                                 if (check != null) {
-                                    ScreenReader.Observation seen = new ScreenReader(reader, regions).read(b, true);
+                                    ScreenReader.Observation seen = new ScreenReader(reader, regions).read(
+                                            b, true, crop, session == null ? null : screen -> coach.turnDetails(screen, reader));
                                     main.post(() -> {
                                         if (!valid(token) || review != check) return;
                                         Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
@@ -232,11 +289,18 @@ public final class FarmService extends AccessibilityService {
                                             finish("显示区域已改变，停止核对");
                                             return;
                                         }
-                                        String answer = check.accept(frameTime, SystemClock.elapsedRealtime(), stamp,
+                                        long now = SystemClock.elapsedRealtime();
+                                        if (now - began > 30000) { finish("核对超时"); return; }
+                                        String answer = check.accept(frameTime, now, stamp,
                                                 game(), seen.page, seen.signature, seen.width, seen.height, seen.top, seen.event);
                                         if (answer == null) {
                                             record("只读 · 正在核对第二帧");
                                             again(650);
+                                        } else if (session != null && session == ordinary &&
+                                                check.verifiedPage() != ScreenClassifier.Page.UNKNOWN) {
+                                            String receipt = session.receive(check);
+                                            closeIfDone();
+                                            finish(receipt);
                                         } else finish("只读 · " + answer);
                                     });
                                     return;

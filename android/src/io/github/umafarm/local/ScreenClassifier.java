@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 
 /** Pure Java, one observation only. ScreenReview verifies the independent second observation. */
 final class ScreenClassifier {
-    enum Page { HOME, CAREER, EVENT, RACE, RESULT, UNKNOWN }
+    enum Page { HOME, CAREER, EVENT, RACE, RESULT, PREVIEW, TEAM, SKILLS, SAVED, SHORTAGE, LOST, UNKNOWN }
 
     // Reference crops in 720x1280, right/bottom exclusive. Coach supplies the career menu
     // and the home card. Other positions are synthetic estimates, not device calibration.
@@ -64,7 +64,20 @@ final class ScreenClassifier {
     }
 
     static ScreenClassifier classify(Source source, EventPolicy.Frame event) throws Exception {
-        if (source == null) return UNKNOWN;
+        return classify(source, event, "");
+    }
+
+    // Optional complete line from a user-marked area. No fallback for a conflicting crop.
+    static ScreenClassifier classify(Source source, EventPolicy.Frame event, String lineHint) throws Exception {
+        if (source == null || lineHint == null) return UNKNOWN;
+        Page extra = Page.UNKNOWN;
+        if (lineHint.matches("(?:普通|一般)培育[編编][組组]")) extra = Page.TEAM;
+        else if (lineHint.matches("技能(?:取得|習得|学习|學習)")) extra = Page.SKILLS;
+        else if (lineHint.matches("(?:培育(?:結果|结果))?(?:保存|儲存|存檔)完成[!。]?")) extra = Page.SAVED;
+        else if (lineHint.matches("(?:TP|技能[點点]|[體体]力)不足")) extra = Page.SHORTAGE;
+        else if (lineHint.matches("培育失[敗败]|目[標标]未[達达]成")) extra = Page.LOST;
+        else if (Rules.risk(lineHint) >= 0) extra = Page.PREVIEW;
+        else if (!lineHint.isEmpty()) return UNKNOWN;
         boolean panel = event != null && event.usable();
         if (panel) {
             if (END.matcher(event.title()).find()) return UNKNOWN;
@@ -86,6 +99,12 @@ final class ScreenClassifier {
             // separately by Frame.sameObservation, never included in the page signature.
             marks.append('|').append(line);
         }
+        if (extra == Page.PREVIEW) {
+            if (panel || !matched.equals(EnumSet.of(Region.TURN, Region.ENERGY))) return UNKNOWN;
+            return new ScreenClassifier(extra, lineHint + marks);
+        }
+        if (extra != Page.UNKNOWN)
+            return candidate == Page.UNKNOWN && !panel ? new ScreenClassifier(extra, lineHint) : UNKNOWN;
         if (candidate == Page.UNKNOWN || (candidate == Page.EVENT) != panel) return UNKNOWN;
         for (Region region : Region.values()) {
             if (region.page == candidate && !matched.contains(region)) return UNKNOWN;

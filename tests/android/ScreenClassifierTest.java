@@ -63,7 +63,9 @@ public final class ScreenClassifierTest {
             check(0 <= r.left && r.left < r.right && r.right <= 720 &&
                     0 <= r.top && r.top < r.bottom && r.bottom <= 1280, "invalid crop " + r);
         }
-        for (Page page : Page.values()) {
+        // The optional user crop is tested separately in OrdinaryTest.
+        Page[] fixed = {HOME, CAREER, EVENT, RACE, RESULT, UNKNOWN};
+        for (Page page : fixed) {
             EnumMap<Region,String> lines = sample(page);
             Frame frame = page == EVENT ? EVENT_PANEL : null;
             String marks = expect(page, lines, frame);
@@ -78,7 +80,7 @@ public final class ScreenClassifierTest {
                 lines.put(r, full);
             }
             if (page == UNKNOWN) continue;
-            for (Page other : Page.values()) {
+            for (Page other : fixed) {
                 if (other == page || other == UNKNOWN) continue;
                 EnumMap<Region,String> extra = sample(other);
                 for (Region r : extra.keySet()) {

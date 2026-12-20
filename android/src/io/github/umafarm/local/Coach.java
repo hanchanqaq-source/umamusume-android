@@ -99,6 +99,11 @@ final class Coach {
         return action(state+" · 确认训练",x,1055);
     }
 
+    // Only measurements enter ordinary review. No Step is constructed.
+    String turnDetails(Bitmap screen, Ocr ocr) throws Exception {
+        return "|" + ocr.readNumber(screen,15,67,93,120) + "|" + energy(screen);
+    }
+
     private int px(Bitmap b,int x,int y) {
         return b.getPixel(Math.round(x*b.getWidth()/720f), Math.round(y*b.getHeight()/1280f));
     }

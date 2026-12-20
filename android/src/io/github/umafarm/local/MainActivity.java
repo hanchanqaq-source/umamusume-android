@@ -44,7 +44,7 @@ public final class MainActivity extends Activity {
 
     private SharedPreferences plan;
     private TextView state, hint, saved, count, status, log;
-    private Button settings, connect, calibration;
+    private Button settings, connect, calibration, ordinaryButton, pause;
     private LinearLayout readyActions, runningActions;
     private RadioGroup focus;
     private SeekBar limit, stamina, risk;
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         brand.setPadding(dp(10), 0, 0, 0);
         header.addView(brand, weighted(0));
         label(brand, "育成助手", 20, INK, true, 0);
-        label(brand, "繁中服 · 离线 0.3.0", 12, MUTED, false, 0);
+        label(brand, "繁中服 · 离线 0.4.0", 12, MUTED, false, 0);
         settings = button("服务设置", GREEN, PALE, v -> openSettings());
         header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
 
@@ -95,6 +95,10 @@ public final class MainActivity extends Activity {
         connect = button("打开无障碍设置", INK, MINT, v -> openSettings());
         hero.addView(connect, full(16));
 
+        ordinaryButton = button("普通培育 · 单局只读", INK, MINT, v -> ordinaryDialog());
+        hero.addView(ordinaryButton, full(12));
+        pause = button("暂停核对 · 保留本局", INK, PALE, v -> FarmService.pauseReview());
+        hero.addView(pause, full(10));
         readyActions = row(hero, 16);
         readyActions.setOrientation(LinearLayout.VERTICAL);
         readyActions.addView(button("只读识别 · 核对两帧", INK, MINT,
@@ -117,6 +121,51 @@ public final class MainActivity extends Activity {
 
         label(page, "逐回合执行仅支持已有培育的部分操作。自主培育单局消耗 15 点自然 TP。未知页面会暂停，不处理登录、付费或连续开局。自动点按有账号风险。",
                 13, MUTED, false, 12);
+    }
+
+    private void ordinaryDialog() {
+        Ordinary run = FarmService.current();
+        if (run == null) {
+            new AlertDialog.Builder(this).setTitle("普通培育 · 单局只读")
+                    .setMessage("从主页或普通编组页开始。每步双帧核对后暂停，需手动确认并在游戏内操作，再回助手复核。请先设置训练参数。禁止补药、用宝石、转移或删除。服务关闭会中断本局。")
+                    .setPositiveButton("开始一局", (d,w) -> {
+                        FarmService.newOrdinary(stamina.getProgress(), risk.getProgress(), LABELS[selection()]);
+                        render();
+                        if (FarmService.current() != null) ordinaryDialog();
+                    }).setNegativeButton("返回", null).show();
+            return;
+        }
+        boolean confirm = run.needsFactors() || run.needsSaveConfirmation();
+        String[] choices = {run.needsFactors() ? "已手动核对本次因子" :
+                run.needsSaveConfirmation() ? "本人确认本局已保存 · 完成本局" : "手动确认并核对当前页",
+                "返回游戏 · 不采样", "暂停 · 保留本局", "报告失败或资源不足", "取消本局"};
+        new AlertDialog.Builder(this).setTitle("只读 · 需手动确认")
+                .setItems(choices, (d,i) -> {
+                    if (FarmService.current() != run) return;
+                    if (i == 0 && !confirm) { reviewOrdinary(run); return; }
+                    if (i == 0) FarmService.manual(run, true, false);
+                    if (i == 1) openGame(null);
+                    if (i >= 3) FarmService.manual(run, false, i == 3);
+                    render();
+                }).show();
+    }
+
+    private void reviewOrdinary(Ordinary run) {
+        EditText area = new EditText(this);
+        area.setHint("左,上,右,下 · 常规页留空");
+        area.setSingleLine(true);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("本步 · 双帧复核")
+                .setMessage(run.status() + "\n\n请确认仍在同一局且上步已手动处理。训练预览标注完整失败率行。编组、技能、失败或保存完成页请按 720 × 1280 标注完整单行标题。保存须已成功，勿框选按钮或确认框。其余页面留空。")
+                .setView(area).setPositiveButton("已确认，核对", null).setNegativeButton("暂停", null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (FarmService.current() != run) { dialog.dismiss(); return; }
+            String crop = area.getText().toString().trim();
+            try { Ordinary.crop(crop); }
+            catch (IllegalArgumentException e) { area.setError("请填写有效的单行区域"); return; }
+            plan.edit().putString("ordinaryCrop", crop).apply();
+            dialog.dismiss();
+            start("ordinary");
+        });
     }
 
     private void buildRecognition(LinearLayout page) {
@@ -431,13 +480,23 @@ public final class MainActivity extends Activity {
         int actions = plan.getInt("count", 0);
         settings.setVisibility(connected ? View.VISIBLE : View.GONE);
         connect.setVisibility(connected ? View.GONE : View.VISIBLE);
-        readyActions.setVisibility(connected && !active ? View.VISIBLE : View.GONE);
+        Ordinary session = FarmService.current();
+        ordinaryButton.setVisibility(connected && !active ? View.VISIBLE : View.GONE);
+        update(ordinaryButton, session == null ? "普通培育 · 单局只读" : "继续核对 / 报告失败 / 取消本局");
+        pause.setVisibility(active && session != null ? View.VISIBLE : View.GONE);
+        readyActions.setVisibility(connected && !active && session == null ? View.VISIBLE : View.GONE);
         runningActions.setVisibility(active ? View.VISIBLE : View.GONE);
         if (!connected) {
             update(state, "无障碍服务未连接");
             update(hint, "请在系统设置中手动开启「育成助手」，再回来选择只读识别或自动点按。启动计划后才会识别游戏画面。");
+        } else if (session != null) {
+            update(state, active ? "普通单局 · 只读核对中" : "普通单局 · 暂停，需手动确认");
+            update(hint, plan.getString("status", "") + (active ? "" : "\n上次记录（换页后请重新核对） · " + session.status()));
         } else if (!active) {
             update(state, "服务已连接");
+            if ("ordinary".equals(mode)) {
+                update(state, plan.getString("status", "请核对本局记录"));
+            }
             update(hint, "先用只读识别核对页面，或用训练预览检查已有培育回合。只有执行模式会自动点按。");
         } else if ("native".equals(mode)) {
             update(state, "游戏自主培育 · 单局");
@@ -448,14 +507,14 @@ public final class MainActivity extends Activity {
             update(hint, (observe ? "本次只识别画面，不会点按。" : "已执行 " + actions + " / "
                     + limit.getProgress() + " 次动作。") + "可在游戏内点悬浮条停止。");
         }
-        for (int i = 0; i < focus.getChildCount(); i++) focus.getChildAt(i).setEnabled(!active);
-        limit.setEnabled(!active);
-        stamina.setEnabled(!active);
-        risk.setEnabled(!active);
+        for (int i = 0; i < focus.getChildCount(); i++) focus.getChildAt(i).setEnabled(!active && session == null);
+        limit.setEnabled(!active && session == null);
+        stamina.setEnabled(!active && session == null);
+        risk.setEnabled(!active && session == null);
         calibration.setEnabled(!active);
         update(calibration, !plan.contains("eventAreas") ? "设置事件区域与规则" :
                 plan.getString("eventRule","").isEmpty() ? "已设区域 · 编辑规则" : "已设区域和 1 条规则 · 编辑");
-        update(saved, active ? "运行中锁定" : "自动保存");
+        update(saved, active || session != null ? "运行中锁定" : "自动保存");
         update(count, "已执行 " + actions + " 次");
         update(status, plan.getString("status", "尚未启动计划"));
         String history = plan.getString("log", "");

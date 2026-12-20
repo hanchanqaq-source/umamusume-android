@@ -18,9 +18,9 @@ final class ScreenReader {
         final EventPolicy.Frame event;
         final int width, height, top;
 
-        private Observation(GameViewport view, ScreenClassifier match, EventPolicy.Frame frame) {
+        private Observation(GameViewport view, ScreenClassifier match, EventPolicy.Frame frame, String detail) {
             page = match.page;
-            signature = match.signature;
+            signature = match.signature + detail;
             event = page == ScreenClassifier.Page.EVENT ? frame : null;
             width = view == null ? 0 : view.width;
             height = view == null ? 0 : view.height;
@@ -28,9 +28,15 @@ final class ScreenReader {
         }
     }
 
-    private static final Observation INVALID = new Observation(null, ScreenClassifier.UNKNOWN, null);
+    private static final Observation INVALID = new Observation(null, ScreenClassifier.UNKNOWN, null, "");
 
     Observation read(Bitmap full, boolean foreground) throws Exception {
+        return read(full, foreground, null, null);
+    }
+
+    interface TurnReader { String details(Bitmap screen) throws Exception; }
+
+    Observation read(Bitmap full, boolean foreground, int[] crop, TurnReader turn) throws Exception {
         if (!foreground || ocr == null || full == null || full.isRecycled() ||
                 full.getConfig() == Bitmap.Config.HARDWARE) return INVALID;
         GameViewport view = GameViewport.find(full.getWidth(), full.getHeight(),
@@ -41,8 +47,13 @@ final class ScreenReader {
             if (screen.getWidth() != GameViewport.WIDTH || screen.getHeight() != GameViewport.HEIGHT)
                 return INVALID;
             EventPolicy.Frame frame = events.readNormalized(screen, view.top);
-            ScreenClassifier match = ScreenClassifier.classify(r -> marker(screen, r), frame);
-            return new Observation(view, match, frame);
+            String label = crop == null ? "" : ocr.readEvent(screen, crop[0], crop[1], crop[2], crop[3]);
+            if (crop != null && label.isEmpty()) return INVALID;
+            ScreenClassifier match = ScreenClassifier.classify(r -> marker(screen, r), frame, label);
+            String detail = turn != null && (match.page == ScreenClassifier.Page.CAREER
+                    || match.page == ScreenClassifier.Page.PREVIEW)
+                    ? turn.details(screen) : "";
+            return new Observation(view, match, frame, detail);
         } finally {
             if (screen != full) screen.recycle();
         }

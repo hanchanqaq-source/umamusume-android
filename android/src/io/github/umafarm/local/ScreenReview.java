@@ -13,7 +13,16 @@ final class ScreenReview {
     private Page page;
     private String signature;
     private EventPolicy.Frame event;
-    private boolean prepared, closed;
+    private boolean prepared, closed, verified;
+    private long lastStamp;
+    private String suggestion;
+
+    Page verifiedPage() { return verified ? page : Page.UNKNOWN; }
+    String marks() { return verified ? signature : ""; }
+    long startStamp() { return firstStamp; }
+    long endStamp() { return lastStamp; }
+    String suggestion() { return suggestion; }
+    EventPolicy.Frame eventFrame() { return event; }
 
     ScreenReview(long session, EventPolicy.Entry[] rules) {
         this.session = session;
@@ -58,7 +67,15 @@ final class ScreenReview {
             return "两帧重复或已过期，暂停";
         if (page != current || width != w || height != h || top != offset || !signature.equals(marks))
             return "页面或标记变化，暂停";
+        lastStamp = stamp;
+        verified = page != Page.EVENT;
         switch (page) {
+            case PREVIEW: return "训练预览";
+            case TEAM: return "普通培育编组";
+            case SKILLS: return "技能学习";
+            case SAVED: return "保存完成标记";
+            case SHORTAGE: return "资源不足";
+            case LOST: return "培育失败";
             case HOME: return "游戏主页";
             case CAREER: return "培育页面";
             case RACE: return "比赛页面";
@@ -66,6 +83,8 @@ final class ScreenReview {
             case EVENT:
                 if (!event.sameObservation(frame)) return "事件内容或位置变化，暂停";
                 EventPolicy.Decision d = events.observe(session, 2, captured, now, w, h, true, frame);
+                verified = d.matched;
+                if (d.matched) suggestion = libraryWarning + "事件 · 第 " + d.row + " 项 · " + d.effect;
                 if (d.matched && "自选规则".equals(d.effect))
                     return libraryWarning + "事件 · 自选规则对应第 " + d.row + " 项，未点击";
                 return libraryWarning + "事件 · " + (d.matched
