@@ -11,7 +11,7 @@ final class ArenaRound {
     private boolean results;
 
     private int stage,items,expected;
-    private boolean switched,skipped,saleDismissed;
+    private boolean switched,skipped,saleDismissed,promotionSeen;
     static final String[] ITEMS={"幹勁UP甜點","晴天娃娃","雨天娃娃","內側閘位抽籤球","外側閘位抽籤球"};
     static boolean validItems(int mask) {
         return (mask & ~31)==0 && Integer.bitCount(mask)<=2 && (mask&6)!=6 && (mask&24)!=24;
@@ -43,6 +43,8 @@ final class ArenaRound {
     boolean accepts(Step s,DailyChecklist d) {
         if (!d.pending(ARENA) || s.job!=ARENA) return false;
         switch (s.type) {
+            case PROMOTION:return (stage==0 || stage==TRIALS) && !promotionSeen && !joined && lastRace==0 &&
+                    s.x==360 && s.y==1080 && s.value==0 && "再次晋级奖励".equals(s.key);
             case TRIALS:return !inProgress();
             case MATCH:return (stage==0 || stage==TRIALS) && !joined && lastRace==0 && s.value>=1 && s.value<=5;
             case OPPONENT:return (stage==MATCH || stage==0) && !joined && lastRace==0 && s.value>=1 && s.value<=5;
@@ -67,13 +69,14 @@ final class ArenaRound {
         }
     }
     void submit(Step s) {
+        if (s.type==PROMOTION) {promotionSeen=true;stage=TRIALS;return;}
         if (s.type==LATER) {saleDismissed=true;return;}
         if (s.type==OPPONENT) expected=s.value;
         if (s.type==SUPPLY) items|=s.value;
         if (s.type==SHORT) switched=true;
         if (s.type==FAST_FORWARD) skipped=true;
         if (s.type==ALL_RESULTS) joined=true;
-        if (s.type>=TRIALS || s.type==ARENA_JOIN || s.type==ARENA_RESULT) stage=s.type;
+        if (s.type>=TRIALS && s.type<=LATER || s.type==ARENA_JOIN || s.type==ARENA_RESULT) stage=s.type;
         if (s.type==ARENA_JOIN) {joined=true;results=false;}
         if (s.type==ARENA_RESULT) lastRace=s.value;
         if (s.type==ARENA_NEXT) advanced=true;

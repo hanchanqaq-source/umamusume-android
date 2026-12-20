@@ -39,6 +39,15 @@ final class ArenaScreen {
     }
     static Step read(Bitmap b,Ocr o,ArenaRound round,int mask,int[][] refs) throws Exception {
         if (b.getWidth()!=720 || b.getHeight()!=1280) return null;
+        // A weekly promotion may cover the entire team lobby before its RP is visible.
+        // Match the reward banner as well as the single continue button, never a generic dialog.
+        if (at(b,192,512,0x77c90b) && at(b,616,513,0x77c90b) && at(b,611,218,0x2dcc70) &&
+                at(b,107,801,0x3fd07d) && green(b,245,1088) && green(b,470,1075) &&
+                text(b,o,105,348,393,436).equals("CLASS") &&
+                text(b,o,29,503,165,533).matches("再次[晉晋][級级][報报]酬") &&
+                text(b,o,235,432,372,489).matches("Lv[.][1-5]") &&
+                text(b,o,355,1064,402,1102).matches("[續续]"))
+            return step(PROMOTION,360,1080,0,"再次晋级奖励");
         if (at(b,474,1255,0x3cc608)) {
             if (at(b,152,180,0x61c406) && at(b,98,917,0xffffff) &&
                     text(b,o,119,1065,172,1095).equals("每日") &&

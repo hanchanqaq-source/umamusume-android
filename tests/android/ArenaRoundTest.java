@@ -22,6 +22,21 @@ public final class ArenaRoundTest {
         for (String s:new String[]{"寶石","胡蘿蔔果凍（大）","RP1/5","RP回復5","胡蘿蔔果凍（小）×2","付費","購買"})
             check(replenish(true,s)==null);
         DailyChecklist normal=new DailyChecklist(4,5,0,5,0,0,false,false,0,2);
+        Step weekly=new Step(PROMOTION,ARENA,360,1080,0,"再次晋级奖励");
+        Step tab=new Step(TRIALS,ARENA,209,920,0,"队伍竞技场");
+        Step lobby=new Step(MATCH,ARENA,360,842,4,"现有队伍");
+        ArenaRound promoted=new ArenaRound();
+        check(promoted.accepts(weekly,normal));
+        check(!promoted.accepts(weekly,new DailyChecklist(0,5,0,0,0,0)));
+        check(!promoted.accepts(new Step(PROMOTION,ARENA,360,1080,1,"使用"),normal));
+        promoted.submit(tab);
+        check(promoted.accepts(weekly,normal));
+        promoted.submit(weekly);
+        check(!promoted.accepts(weekly,normal) && promoted.accepts(lobby,normal));
+        check(promoted.accepts(new Step(EMPTY_RP,ARENA,0,0,0,"RP"),normal));
+        ArenaRound inMatch=new ArenaRound();
+        inMatch.submit(lobby);
+        check(!inMatch.accepts(weekly,normal));
         ArenaRound a=new ArenaRound();
         check(!a.accepts(refill,normal) && !a.accepts(receipt,normal));
         for (int round=0;round<5;round++) {

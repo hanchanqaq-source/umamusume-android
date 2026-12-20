@@ -14,7 +14,7 @@ final class DailyFlow {
             HOME=15, LEGEND_OPEN=16, LEGEND_SAMPLE=17, LEGEND_ENTER=18, LEGEND_VIEW=19, LEGEND_DONE=20,
             ARENA_JOIN=21, ARENA_REFILL=22, ARENA_NEXT=23,
             TRIALS=24, MATCH=25, OPPONENT=26, LINEUP=27, SUPPLY=28, SHORT=29, ALL_RESULTS=30,
-            FAST_FORWARD=31, SCOREBOARD=32, BONUS=33, PRESENT=34, RETURN_TEAM=35, LATER=36;
+            FAST_FORWARD=31, SCOREBOARD=32, BONUS=33, PRESENT=34, RETURN_TEAM=35, LATER=36, RETURN_HOME=37, PROMOTION=38;
     static final class Step {
         final int type,job,x,y,value;
         final String key;
@@ -34,12 +34,38 @@ final class DailyFlow {
     final ArenaRound arena=new ArenaRound();
     int routes;
     String legendCourse="";
+    // Only the non-consuming lobby shortcut may retry. Never carry a retry through
+    // another submitted action, or reuse frames from before the navigation settled.
+    private Step entry;
+    private long entryTime;
+    void entryDelivered(Step s,long now) {
+        if (s.type==HOME && s.value==0 && (routes & 1<<s.job)!=0) {
+            entry=s;
+            entryTime=now;
+        }
+    }
+    boolean retryReady(int job,long now) {
+        return entry!=null && entry.job==job && now-entryTime>=3000 && now-entryTime<=10000;
+    }
+    private int homeJob=-1;
+    int awaitingHome() {return homeJob;}
+    boolean canReturn(int job) {
+        return homeJob<0 && DailyNavigation.routable(job) && (routes & 1<<job)==0 && attempted==0 &&
+                !choosingItem && !legendEntered && legendCourse.isEmpty() && !arena.inProgress();
+    }
     private String chosen="";
     boolean eligible(Step s, DailyChecklist d, int rewardMask) {
         if (s==null || !d.pending(s.job)) return false;
+        if (homeJob>=0 && (s.type!=HOME || s.job!=homeJob)) return false;
+        if (s.type==RETURN_HOME) return canReturn(s.job) && DailyNavigation.valid(s);
         if (choosingItem) return s.type==SEND && s.job==CLUB && !chosen.isEmpty() && chosen.equals(s.key);
         if (s.type==SEND) return false;
-        if (s.type==HOME) return (routes & 1<<s.job)==0 && (attempted & 1<<s.job)==0;
+        if (s.type==HOME) {
+            if (!DailyNavigation.routable(s.job) || attempted!=0 || arena.inProgress() || legendEntered ||
+                    !legendCourse.isEmpty()) return false;
+            if (s.value==0) return (routes & 1<<s.job)==0;
+            return s.value==1 && entry!=null && entry.job==s.job && entry.x==s.x && entry.y==s.y && entry.key.equals(s.key);
+        }
         if (s.job==ARENA) return arena.accepts(s,d);
         if (s.type==LEGEND_OPEN) return s.job==LEGEND && !legendEntered && legendCourse.isEmpty() && !s.key.isEmpty();
         if (s.type==LEGEND_SAMPLE) return s.job==LEGEND && !legendEntered;
@@ -54,7 +80,8 @@ final class DailyFlow {
     }
 
     boolean pair(Step s,DailyChecklist d,int mask,long captured,long now) {
-        if (!eligible(s,d,mask) || now<captured || now-captured>1800) {prior=null;return false;}
+        if (!eligible(s,d,mask) || now<captured || now-captured>1800 ||
+                s.type==HOME && s.value==1 && (!retryReady(s.job,captured) || !retryReady(s.job,now))) {prior=null;return false;}
         if (!s.same(prior) || captured<=when || now-when>5200) {prior=s;when=captured;return false;}
         prior=null;
         return true;
@@ -65,7 +92,9 @@ final class DailyFlow {
     }
 
     void submitted(Step s) {
-        if (s.type==HOME) {routes|=1<<s.job;return;}
+        entry=null;
+        if (s.type==RETURN_HOME) {homeJob=s.job;return;}
+        if (s.type==HOME) {homeJob=-1;routes|=1<<s.job;return;}
         if (s.job==ARENA) {arena.submit(s);return;}
         if (s.type==LEGEND_OPEN) {legendCourse=s.key;return;}
         if (s.type==LEGEND_ENTER) {legendEntered=true;attempted|=1<<LEGEND;return;}

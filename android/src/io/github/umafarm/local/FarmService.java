@@ -325,6 +325,9 @@ public final class FarmService extends AccessibilityService {
         if (!valid(token) || (review == null && stadium == null && daily == null && race == null)) return;
         if (!game()) { finish("游戏不在前台，停止核对"); return; }
         if (routine!=null && daily!=null && !daily.sale() && !daily.observe) {
+            if (routine.awaitingHome() && SystemClock.elapsedRealtime()-began>15000) {
+                finish("未确认回到游戏主页，已暂停。请检查弹窗后再启动日常");return;
+            }
             if (SystemClock.elapsedRealtime()-began>90000) {
                 finish("90 秒未能核对"+routine.hint()+"，已暂停"+(routine.last.isEmpty() ? "" : "。上一步 · "+routine.last));
                 return;
@@ -759,7 +762,12 @@ public final class FarmService extends AccessibilityService {
         DailyFlow.Step action=screen.step;
         if (flow.hint().isEmpty()) {finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;}
         if (!flow.pair(screen,captured,now)) {
-            if (stop!=null) stop.setText((action==null ? (flow.arenaActive() ? "等待" : "请打开")+flow.hint() : "核对"+DailyChecklist.NAMES[action.job])+" · 停止");
+            String status=action==null ? (flow.arenaActive() || flow.awaitingHome() ? "等待" : "请打开")+flow.hint() :
+                    action.type==DailyFlow.RETURN_HOME ? action.key+" · 回主页" :
+                    action.type==DailyFlow.PROMOTION ? "核对晋级奖励" :
+                    action.type==DailyFlow.HOME ? (action.value==1 ? "主页 · 重试" : "主页 · 进入")+DailyChecklist.NAMES[action.job] :
+                    "核对"+DailyChecklist.NAMES[action.job];
+            if (stop!=null) stop.setText(status+" · 停止");
             again(action==null ? 630 : streaming ? 245 : 410);
             return;
         }
@@ -801,8 +809,10 @@ public final class FarmService extends AccessibilityService {
                 if (!valid(token) || daily!=op) return;
                 count++;
                 began=SystemClock.elapsedRealtime();
+                flow.delivered(action,began);
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count);
-                    flow.last=action.type>=DailyFlow.TRIALS ? "竞技场 · "+action.key :
+                flow.last=action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
+                        action.type>=DailyFlow.TRIALS ? "竞技场 · "+action.key :
                             action.type==DailyFlow.ARENA_REFILL ? "已尝试使用 1 个小果冻，等待 RP 更新" :
                         action.type==DailyFlow.ARENA_JOIN ? "已尝试用 1 RP 参赛，等待赛况" :
                         action.type==DailyFlow.ARENA_RESULT ? "竞技场 · 第 "+action.value+" 场，等结果" :
@@ -815,7 +825,8 @@ public final class FarmService extends AccessibilityService {
                         action.type==DailyFlow.CLAIM ? RewardPolicy.NAMES[Integer.numberOfTrailingZeros(action.value)]+" · 已点领取，请核对" :
                         DailyChecklist.NAMES[action.job]+" · 已点按，等待回执";
                 record(flow.last);
-                again(1200);
+                if (action.type==DailyFlow.RETURN_HOME && stop!=null) stop.setText("返回主页中 · 停止");
+                again(action.type==DailyFlow.RETURN_HOME ? 2300 : 1200);
             }
             @Override public void onCancelled(GestureDescription gesture) {
                 if (valid(token)) finish("日常点按取消，不重试");

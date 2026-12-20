@@ -13,10 +13,13 @@ final class DailyHome {
     static int[] locate(Bitmap b,Ocr o,int job,boolean mail) throws Exception {
         if (b.getWidth()!=720 || b.getHeight()!=1280 || !tone(b,271,1246,47,172,245) ||
                 !tone(b,422,1251,36,164,248) || !tone(b,618,70,133,208,9)) return null;
-        if (!o.readEvent(b,2,1242,125,1266).matches("[編编][組组][強强]化") ||
-                !o.readEvent(b,623,1238,682,1269).matches("[轉转]蛋") ||
-                !"故事".equals(o.readEvent(b,138,1229,237,1269)) ||
+        if (!"故事".equals(o.readEvent(b,138,1229,237,1269)) ||
                 !"培育".equals(o.readEvent(b,475,1066,606,1134))) return null;
+        // Some festive badges overlap a side label. Require one complete end label,
+        // with the opposite end independently verified as an inactive tab.
+        if (!tone(b,28,1255,227,223,227) || !tone(b,592,1255,227,223,230) ||
+                !(o.readEvent(b,2,1242,125,1266).matches("[編编][組组][強强]化") ||
+                  o.readEvent(b,623,1238,682,1269).matches("[轉转]蛋"))) return null;
         if (job==CLUB && tone(b,42,1086,121,62,30) && tone(b,66,1072,249,159,16)) return new int[]{65,1090};
         if ((job==ARENA || job==RACE || job==LEGEND) && tone(b,506,1255,155,155,174) &&
                 tone(b,580,1250,239,238,241)) return new int[]{525,1220};

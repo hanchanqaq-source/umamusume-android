@@ -8,7 +8,7 @@ import java.util.List;
 import static io.github.umafarm.local.DailyChecklist.*;
 import static io.github.umafarm.local.DailyFlow.*;
 
-/** A single foreground session. The user changes pages. Unknown pages never imply an action. */
+/** A bounded foreground session. Only verified navigation and job controls imply an action. */
 final class DailyRoutine {
     final DailyFlow flow=new DailyFlow();
     final long day;
@@ -83,9 +83,12 @@ final class DailyRoutine {
                 support==p.getBoolean("dailySupport",false) && requested==p.getInt("dailyTickets",0);
     }
 
+    boolean awaitingHome() {return flow.awaitingHome()>=0;}
+    void delivered(Step s,long now) {flow.entryDelivered(s,now);}
     boolean arenaActive() {return enabled(ARENA) && flow.arena.inProgress();}
 
     String hint() {
+        if (flow.awaitingHome()>=0) return "游戏主页";
         if (waitingJelly && enabled(ARENA)) return "小果冻确认页";
         if (flow.choosingItem) return "核对社团请求";
         boolean verifying=false;
@@ -108,6 +111,7 @@ final class DailyRoutine {
 
     static final class Screen {
         Step step;
+        String source="";
         ShopPolicy.Frame shop;
         DailyShortcut.Frame arena;
         LegendTarget.Frame sample;
@@ -117,6 +121,7 @@ final class DailyRoutine {
     String describe(Bitmap image,Ocr reader,long stamp) throws Exception {
         // No calls to reserve(), observed(), or any gesture path.
         Screen seen=read(image,reader,stamp);
+        if (!seen.source.isEmpty()) return seen.source+"页 · 已找到主页面按钮";
         if (seen.step!=null) {
             Step s=seen.step;
             switch(s.type) {
@@ -144,8 +149,37 @@ final class DailyRoutine {
         return "";
     }
 
+    private int routeJob() {
+        if (waitingJelly || flow.attempted!=0 || flow.choosingItem || !flow.legendCourse.isEmpty() ||
+                flow.legendEntered || flow.arena.inProgress()) return -1;
+        for (int i:ORDER) if (enabled(i) && DailyNavigation.routable(i)) {
+            if (i==LEGEND && (met || p.getLong("legendAttemptDay",-1)>=day)) continue;
+            return (flow.routes & 1<<i)==0 || flow.retryReady(i,android.os.SystemClock.elapsedRealtime()) ? i : -1;
+        }
+        return -1;
+    }
+
+    private Step fromHome(Bitmap image,Ocr reader,int job) throws Exception {
+        boolean mail=job==REWARD && (allowed() & ~flow.claimed)==4;
+        int[] at=DailyHome.locate(image,reader,job,mail);
+        int retry=(flow.routes & 1<<job)==0 ? 0 : 1;
+        return at==null ? null : new Step(HOME,job,at[0],at[1],retry,NAMES[job]);
+    }
+
     Screen read(Bitmap image,Ocr reader,long stamp) throws Exception {
         Screen result=new Screen();
+        int job=routeJob();
+        // After a tab switch, only the original job's verified lobby entry is admissible.
+        if (flow.awaitingHome()>=0) {
+            if (job==flow.awaitingHome()) result.step=fromHome(image,reader,job);
+            return result;
+        }
+        result.source=DailyNavigation.source(image.getWidth(),image.getHeight(),image::getPixel,
+                (x,y,r,b)->reader.readEvent(image,x,y,r,b));
+        if (!result.source.isEmpty()) {
+            if (job>=0 && flow.canReturn(job)) result.step=DailyNavigation.home(job,result.source);
+            return result;
+        }
         if (flow.choosingItem) {
             if (ClubReader.confirmRequest(image,reader,request))
                 result.step=new Step(SEND,CLUB,517,832,0,request);
@@ -224,16 +258,9 @@ final class DailyRoutine {
             int row=ClubReader.requestRow(image,reader,request);
             if (row>=0) {result.step=new Step(ITEM,CLUB,328,row,0,request);return result;}
         }
-        if (flow.attempted==0 && !flow.choosingItem && flow.legendCourse.isEmpty()) {
-            for (int i:ORDER) if (enabled(i) && (i==ARENA || i==CLUB || i==LEGEND || i==RACE || i==REWARD)) {
-                if (i==LEGEND && (met || p.getLong("legendAttemptDay",-1)>=day)) continue;
-                if ((flow.routes & 1<<i)==0) {
-                    boolean mail=i==REWARD && (allowed()&~flow.claimed)==4;
-                    int[] at=DailyHome.locate(image,reader,i,mail);
-                    if (at!=null) {result.step=new Step(HOME,i,at[0],at[1],0,NAMES[i]);return result;}
-                }
-                break;
-            }
+        if (job>=0) {
+            result.step=fromHome(image,reader,job);
+            if (result.step!=null) return result;
         }
         if (!enabled(LEGEND) && !enabled(RACE) && !enabled(ARENA) && flow.attempted==0) return result;
         List<String> rows=DailyTextReader.lines(image,reader,enabled(LEGEND) ? legend : "",enabled(RACE));
@@ -320,6 +347,8 @@ final class DailyRoutine {
     }
 
     boolean reserve(Step step) {
+        if ((step.type==RETURN_HOME || step.type==HOME) &&
+                (step.job!=routeJob() || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==LATER && DailyDialog.read(p).pending(SHOP)) return false;
         if (step.type==SUPPLY && (step.value&loadout)==0) return false;
         if (step.type==ARENA_JOIN && (!flow.arena.picking() || flow.arena.picked()!=loadout)) return false;
