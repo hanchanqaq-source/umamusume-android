@@ -22,6 +22,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -43,7 +44,7 @@ public final class MainActivity extends Activity {
 
     private SharedPreferences plan;
     private TextView state, hint, saved, count, status, log;
-    private Button settings, connect;
+    private Button settings, connect, calibration;
     private LinearLayout readyActions, runningActions;
     private RadioGroup focus;
     private SeekBar limit, stamina, risk;
@@ -64,6 +65,7 @@ public final class MainActivity extends Activity {
         page.setPadding(dp(16), dp(14), dp(16), dp(26));
         scroll.addView(page, MATCH_PARENT, WRAP_CONTENT);
         buildControls(page);
+        buildRecognition(page);
         buildPlan(page);
         buildLog(page);
         setContentView(scroll);
@@ -79,7 +81,7 @@ public final class MainActivity extends Activity {
         brand.setPadding(dp(10), 0, 0, 0);
         header.addView(brand, weighted(0));
         label(brand, "育成助手", 20, INK, true, 0);
-        label(brand, "繁中服 · 本机识别", 12, MUTED, false, 0);
+        label(brand, "繁中服 · 离线 0.2.0", 12, MUTED, false, 0);
         settings = button("服务设置", GREEN, PALE, v -> openSettings());
         header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
 
@@ -95,8 +97,10 @@ public final class MainActivity extends Activity {
 
         readyActions = row(hero, 16);
         readyActions.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout regular = row(readyActions, 0);
-        regular.addView(button("只读识别", INK, MINT,
+        readyActions.addView(button("只读识别 · 核对两帧", INK, MINT,
+                v -> start("screen")), full(0));
+        LinearLayout regular = row(readyActions, 10);
+        regular.addView(button("训练预览", INK, PALE,
                 v -> start("observe")), weighted(0));
         regular.addView(button("开始执行", WHITE, 0xff317468,
                 v -> confirmRun()), weighted(10));
@@ -113,6 +117,67 @@ public final class MainActivity extends Activity {
 
         label(page, "逐回合执行仅支持已有培育的部分操作。自主培育单局消耗 15 点自然 TP。未知页面会暂停，不处理登录、付费或连续开局。自动点按有账号风险。",
                 13, MUTED, false, 12);
+    }
+
+    private void buildRecognition(LinearLayout page) {
+        LinearLayout panel = card(page, WHITE);
+        section(panel, "页面核对").setText("只读");
+        label(panel, "停在游戏目标页后启动只读识别。两帧一致才报告页面，无法确定时停下。不会点击、扣除 TP 或保存截图。",
+                14, MUTED, false, 8);
+        calibration = button("", GREEN, PALE, v -> editEvent());
+        panel.addView(calibration, full(12));
+        label(panel, "事件建议只使用你手动标记的选项。未设置规则时不会推荐分支。",
+                13, MUTED, false, 8);
+    }
+
+    private void editEvent() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(22), dp(4), dp(22), dp(12));
+        scroll.addView(form, MATCH_PARENT, WRAP_CONTENT);
+        label(form, "按 720 × 1280 坐标填写两行。第一行框住标题，第二行框住全部选项。每行依次填左、上、右、下。示例只用于合成图。",
+                14, MUTED, false, 8);
+        EditText area = new EditText(this);
+        area.setSingleLine(false);
+        area.setContentDescription("标题和选项区域");
+        area.setMinLines(2);
+        area.setHint(EventReader.EXAMPLE_REGIONS);
+        area.setText(plan.getString("eventAreas", ""));
+        form.addView(area, full(6));
+        label(form, "可选规则 · 第一行填标题，其后每行一个选项。在目标选项前加 *。仅保存在此设备。",
+                14, MUTED, false, 12);
+        EditText rule = new EditText(this);
+        rule.setSingleLine(false);
+        rule.setContentDescription("单条事件规则");
+        rule.setMinLines(4);
+        rule.setHint("事件标题\n选项一\n*选项二");
+        rule.setText(plan.getString("eventRule", ""));
+        form.addView(rule, full(6));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("事件区域与规则")
+                .setView(scroll).setPositiveButton("保存", null).setNegativeButton("取消", null)
+                .setNeutralButton("清除", (d, w) -> {
+                    plan.edit().remove("eventAreas").remove("eventRule").apply();
+                    render();
+                }).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String regions = area.getText().toString().trim();
+            if (!EventReader.valid(regions)) {
+                area.setError("请填写两行有效且不重叠的区域坐标");
+                area.requestFocus();
+                return;
+            }
+            String spec = rule.getText().toString().trim();
+            try { EventRule.parse(spec); }
+            catch (IllegalArgumentException e) {
+                rule.setError(e.getMessage());
+                rule.requestFocus();
+                return;
+            }
+            plan.edit().putString("eventAreas", regions).putString("eventRule", spec).apply();
+            dialog.dismiss();
+            render();
+        });
     }
 
     private void buildPlan(LinearLayout page) {
@@ -302,12 +367,12 @@ public final class MainActivity extends Activity {
             update(hint, "请在系统设置中手动开启「育成助手」，再回来选择只读识别或自动点按。启动计划后才会识别游戏画面。");
         } else if (!active) {
             update(state, "服务已连接");
-            update(hint, "「开始执行」用于已有培育回合。单局自主培育请先进入 URA 自主训练最后确认页。建议先用只读识别核对画面。");
+            update(hint, "先用只读识别核对页面，或用训练预览检查已有培育回合。只有执行模式会自动点按。");
         } else if ("native".equals(mode)) {
             update(state, "游戏自主培育 · 单局");
             update(hint, "助手仅在 URA 最后确认页点一次开始。游戏接手后，停止助手无法撤销该局。");
         } else {
-            boolean observe = "observe".equals(mode);
+            boolean observe = "observe".equals(mode) || "screen".equals(mode);
             update(state, observe ? "只读识别中" : "正在自动执行");
             update(hint, (observe ? "本次只识别画面，不会点按。" : "已执行 " + actions + " / "
                     + limit.getProgress() + " 次动作。") + "可在游戏内点悬浮条停止。");
@@ -316,6 +381,9 @@ public final class MainActivity extends Activity {
         limit.setEnabled(!active);
         stamina.setEnabled(!active);
         risk.setEnabled(!active);
+        calibration.setEnabled(!active);
+        update(calibration, !plan.contains("eventAreas") ? "设置事件区域与规则" :
+                plan.getString("eventRule","").isEmpty() ? "已设区域 · 编辑规则" : "已设区域和 1 条规则 · 编辑");
         update(saved, active ? "运行中锁定" : "自动保存");
         update(count, "已执行 " + actions + " 次");
         update(status, plan.getString("status", "尚未启动计划"));

@@ -71,6 +71,11 @@ public final class EventPolicy {
 
         String title() { return title; }
         String[] rows() { return rows == null ? new String[0] : rows.clone(); }
+        boolean sameObservation(Frame other) {
+            return other != null && this != other && usable() && other.usable() &&
+                    viewportTop == other.viewportTop && title.equals(other.title) &&
+                    context.equals(other.context) && Arrays.equals(rows, other.rows) && Arrays.equals(y, other.y);
+        }
         boolean usable() {
             if (!foreground || viewportTop < 0 || blank(title) || rows == null || rows.length < 2 || rows.length > 3 ||
                     y == null || y.length != rows.length) return false;

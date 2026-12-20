@@ -1,0 +1,95 @@
+package io.github.umafarm.local;
+
+import java.util.EnumSet;
+import java.util.regex.Pattern;
+
+/** Pure Java, one observation only. ScreenReview verifies the independent second observation. */
+final class ScreenClassifier {
+    enum Page { HOME, CAREER, EVENT, RACE, RESULT, UNKNOWN }
+
+    // Reference crops in 720x1280, right/bottom exclusive. Coach supplies the career menu
+    // and the home card. Other positions are synthetic estimates, not device calibration.
+    // Scope: lobby, main career menu, three event banners, goal race day, factor results.
+    // The OCR dictionary lacks 練 and 賽. Permit complete variants, never truncated labels.
+    enum Region {
+        CARD(Page.HOME, 475,1066,606,1134, "培育"),
+        STORY(Page.HOME, 240,1226,340,1272, "故事"),
+        GACHA(Page.HOME, 592,1226,712,1272, "[轉转]蛋"),
+
+        TURN(Page.CAREER, 91,92,139,119, "回合"),
+        ENERGY(Page.CAREER, 166,146,224,176, "[體体]力"),
+        REST(Page.CAREER, 72,991,169,1040, "休息"),
+        TRAIN(Page.CAREER, 319,990,399,1036, "[訓训][練练]"),
+        SKILL(Page.CAREER, 555,990,650,1042, "技能"),
+
+        BANNER(Page.EVENT, 90,181,440,223, "(?:支援卡片|[賽赛][馬马]娘|[劇剧]本)事件"),
+
+        RACE_DAY(Page.RACE, 110,193,650,244, "今天是目[標标][競竞][賽赛]的日子呢。"),
+        ENTER(Page.RACE, 445,976,577,1030, "上[場场]"),
+        RACE_SKILL(Page.RACE, 132,1025,238,1075, "技能"),
+
+        COMPLETED(Page.RESULT, 236,86,484,148, "培育完成!?"),
+        FACTORS(Page.RESULT, 114,244,606,302, "本次[獲获]得的因子(?:\\(共[1-9][0-9]?[個个]\\))?"),
+        NEXT(Page.RESULT, 319,988,541,1052, "下一步"),
+
+        // These regions can only veto. An end prompt or pending run is not a result.
+        FINISH(Page.UNKNOWN, 220,1056,500,1124, "(?:培育|育成)[結结]束!?"),
+        PENDING(Page.UNKNOWN, 410,945,690,1015,
+                ".*(?:培育[進进]行中|培育中|[繼继][續续]培育|自主[訓训][練练]|自主培育).*");
+
+        final Page page;
+        final int left, top, right, bottom;
+        private final Pattern label;
+
+        Region(Page page, int left, int top, int right, int bottom, String regex) {
+            this.page = page;
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+            this.label = Pattern.compile(regex);
+        }
+    }
+
+    interface Source { String read(Region region) throws Exception; }
+
+    private static final Pattern END = Pattern.compile("(?:培育|育成)[結结]束|[結结]束培育");
+    static final ScreenClassifier UNKNOWN = new ScreenClassifier(Page.UNKNOWN, "");
+    final Page page;
+    final String signature;
+
+    private ScreenClassifier(Page page, String signature) {
+        this.page = page;
+        this.signature = signature;
+    }
+
+    static ScreenClassifier classify(Source source, EventPolicy.Frame event) throws Exception {
+        if (source == null) return UNKNOWN;
+        boolean panel = event != null && event.usable();
+        if (panel) {
+            if (END.matcher(event.title()).find()) return UNKNOWN;
+            for (String row : event.rows()) if (END.matcher(row).find()) return UNKNOWN;
+        }
+        Page candidate = Page.UNKNOWN;
+        EnumSet<Region> matched = EnumSet.noneOf(Region.class);
+        StringBuilder marks = new StringBuilder();
+        for (Region region : Region.values()) {
+            String line = source.read(region);
+            if (line == null || END.matcher(line).find()) return UNKNOWN;
+            if (!region.label.matcher(line).matches()) continue;
+            // Even one matching label from another page makes the observation ambiguous.
+            if (region.page == Page.UNKNOWN ||
+                    (candidate != Page.UNKNOWN && candidate != region.page)) return UNKNOWN;
+            candidate = region.page;
+            matched.add(region);
+            // Keep only allowlisted labels in memory. Event text and positions are checked
+            // separately by Frame.sameObservation, never included in the page signature.
+            marks.append('|').append(line);
+        }
+        if (candidate == Page.UNKNOWN || (candidate == Page.EVENT) != panel) return UNKNOWN;
+        for (Region region : Region.values()) {
+            if (region.page == candidate && !matched.contains(region)) return UNKNOWN;
+        }
+        return new ScreenClassifier(candidate, marks.toString());
+    }
+}

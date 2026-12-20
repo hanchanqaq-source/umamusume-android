@@ -4,19 +4,22 @@
 
 **[先读开发需求与验收标准](docs/ANDROID.md)**　·　[调研笔记](docs/research/自动养马与赛事竞猜调研.md)　·　[合成用例](docs/research/contract_cases.json)　·　[OCR 构建说明](android/OCR.md)
 
-[V0.1 至 V1.0 版本表](docs/ROADMAP.md) · 当前正在做 V0.2 读屏与画幅适配，未完成实机验收。
+[V0.1 至 V1.0 版本表](docs/ROADMAP.md) · [V0.2 操作说明和测试报告](docs/V0.2.md)
+
+当前为 **0.2.0 开发测试版**。新增「只读识别 · 核对两帧」入口，支持主页、培育、事件、比赛、结算和未知页面。实机验证待进行。请勿把合成图结果当成游戏准确率。
 
 ## 当前进度
 
 | 模块 | 已有实现 | 尚待确认 |
 | --- | --- | --- |
 | [排程](android/src/io/github/umafarm/local/TaskPlan.java) | 日常一次、练马 N 局、组合顺序、暂停恢复、结算回执去重 | 界面接入、真实日常完成信号与稳定的结算编号 |
-| [事件判断](android/src/io/github/umafarm/local/EventPolicy.java) | 比对两份观测、标题、选项、纵坐标与可选上下文。只给出建议 | 真实事件库、游戏前台与连续截图接入 |
+| [事件判断](android/src/io/github/umafarm/local/EventPolicy.java) | 可选一条手动规则。比对两份观测、标题、选项与行位置，只给出建议 | 真实事件库和分支效果评分未实现 |
 | [事件读图](android/src/io/github/umafarm/local/EventReader.java) | 浅底单行字区域分割、两种裁剪结果交叉核对 | 需要手动标注区域。自绘图和真实画面应分开验收 |
-| [画幅](android/src/io/github/umafarm/local/GameViewport.java)与[连续采样](android/src/io/github/umafarm/local/EventSequence.java) | 核对居中游戏区、会话、时效、序号和尺寸 | 只读模块。实机采集、界面分类与独立标注图仍待验证 |
+| [画幅](android/src/io/github/umafarm/local/GameViewport.java)与[连续采样](android/src/io/github/umafarm/local/EventSequence.java) | 核对居中游戏区、会话、时效、序号和尺寸 | 真实设备黑边、分辨率和响应时间待验证 |
+| [页面分类](android/src/io/github/umafarm/local/ScreenClassifier.java)与[核对](android/src/io/github/umafarm/local/ScreenReview.java) | 只读模式接入无障碍截图，冲突或缺项时停止 | 部分区域来自合成布局估计，待用繁中实机图校准 |
 | [现有安卓端](android/src/io/github/umafarm/local/MainActivity.java) | 本机识别、有限的回合操作、独立的游戏自主培育入口 | 日常与普通培育全流程尚未打通，不支持无人值守连跑 |
 
-新模块仍在独立验证，尚未挂到无障碍点击流程。现有执行模式会改变游戏进度。阅读需求和离线测试无需安装游戏、开启无障碍、登录账号或使用真实资源。
+页面核对完成即停止，结果不会触发点按。现有执行模式会改变游戏进度。阅读需求和离线测试无需安装游戏、开启无障碍、登录账号或使用真实资源。
 
 ## 离线验证记录
 
@@ -28,9 +31,12 @@
 | EventLinesTest | 9/9 通过 | 合成像素行，含深色选项、裁切和多余选项。未检验文字模型准确率 |
 | EventSequenceTest | 80 项断言通过 | 检查时间、帧序、会话和中断恢复，输入为合成观测 |
 | GameViewportTest | 26 个样例通过 | 等比及居中纯黑边、偏移、图标干扰、横屏和异常尺寸，使用合成像素 |
-| 安卓编译 | 11 个 Java 文件通过 | JDK 17、Android API 35、Java 8 目标，未安装或实机运行 |
+| EventRuleTest | 10 项通过 | 自选目标、换行、缺项和重复选项 |
+| ScreenClassifierTest | 184 项断言通过 | 字段丢失、错位、冲突、结束确认和繁简字形 |
+| ScreenReviewTest | 35 项断言通过 | 只读结果、过期、变动、重复帧和无选项规则 |
+| 安卓构建 | 15 个 Java 文件编译通过，APK 签名及对齐检查通过 | JDK 17、Android API 35、Java 8 目标，未安装或实机运行 |
 
-不同测试之间存在相同输入，结果不累加。验证结论只覆盖上述范围。下一步先用独立标注图核对整个识别区是否漏项，再接入只读界面。
+不同测试之间存在相同输入，结果不累加。合成图回放结果、已知限制与实机检查顺序见 [本版报告](docs/V0.2.md)。
 
 ## 先验证规则
 

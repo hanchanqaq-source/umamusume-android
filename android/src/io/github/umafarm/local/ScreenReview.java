@@ -1,0 +1,63 @@
+package io.github.umafarm.local;
+
+import io.github.umafarm.local.ScreenClassifier.Page;
+
+/** One pair only. A null response requests the second screenshot. Results never contain tap data. */
+final class ScreenReview {
+    static final long MAX_AGE = 6000;
+    private final EventSequence events;
+    private final long session;
+    private long firstTime, firstStamp;
+    private int width, height, top;
+    private Page page;
+    private String signature;
+    private EventPolicy.Frame event;
+    private boolean closed;
+
+    ScreenReview(long session, EventPolicy.Entry[] rules) {
+        this.session = session;
+        this.events = new EventSequence(session, MAX_AGE, rules);
+    }
+
+    String accept(long captured, long now, long stamp, boolean foreground, Page current, String marks,
+                  int w, int h, int offset, EventPolicy.Frame frame) {
+        if (closed) return "核对已结束";
+        closed = true;
+        if (!foreground) return "不在游戏前台，暂停";
+        if (stamp < 0 || captured < 0 || now < captured || now - captured > MAX_AGE)
+            return "画面已过期，暂停";
+        if (w < 720 || w * 16L != h * 9L || offset < 0) return "无法确认游戏画面区域，暂停";
+        if (current == null || current == Page.UNKNOWN || marks == null || marks.isEmpty())
+            return "页面未知或标记冲突，暂停";
+        if (current == Page.EVENT && (frame == null || !frame.usable()))
+            return "事件信息不完整，暂停";
+        if (page == null) {
+            firstTime = captured;
+            firstStamp = stamp;
+            width = w;
+            height = h;
+            top = offset;
+            page = current;
+            signature = marks;
+            event = frame;
+            if (page == Page.EVENT) events.observe(session, 1, captured, now, w, h, true, frame);
+            closed = false;
+            return null;
+        }
+        if (stamp <= firstStamp || captured <= firstTime || now - firstTime > MAX_AGE)
+            return "两帧重复或已过期，暂停";
+        if (page != current || width != w || height != h || top != offset || !signature.equals(marks))
+            return "页面或标记变化，暂停";
+        switch (page) {
+            case HOME: return "游戏主页";
+            case CAREER: return "培育页面";
+            case RACE: return "比赛页面";
+            case RESULT: return "结算页面 · 未计入完成局数";
+            case EVENT:
+                if (!event.sameObservation(frame)) return "事件内容或位置变化，暂停";
+                EventPolicy.Decision d = events.observe(session, 2, captured, now, w, h, true, frame);
+                return d.matched ? "事件 · 自选规则对应第 " + d.row + " 项，未点击" : "事件 · " + d.reason + "，暂停";
+            default: return "页面未知，暂停";
+        }
+    }
+}

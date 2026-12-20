@@ -60,27 +60,35 @@ final class EventReader {
         if (view == null) return unknown;
         Bitmap screen = normalize(bitmap, view);
         try {
-            List<Box> titles = lines(screen, titleArea, 1);
-            if (titles.size() != 1) return unknown;
-            List<Box> options = lines(screen, optionsArea, 3);
-            if (options.size() < 2) return unknown;
-            String title = readLine(screen, titles.get(0));
-            if (title.isEmpty()) return unknown;
-            String[] rows = new String[options.size()];
-            int[] y = new int[rows.length];
-            for (int i = 0; i < rows.length; i++) {
-                Box line = options.get(i);
-                rows[i] = readLine(screen, line);
-                if (rows[i].isEmpty()) return unknown;
-                y[i] = line.centerY();
-            }
-            return new EventPolicy.Frame(true, title, rows, y, "", view.top);
+            return readNormalized(screen, view.top);
         } finally {
             if (screen != bitmap) screen.recycle();
         }
     }
 
-    private static Bitmap normalize(Bitmap original, GameViewport view) {
+    EventPolicy.Frame readNormalized(Bitmap screen, int viewportTop) throws Exception {
+        EventPolicy.Frame unknown = new EventPolicy.Frame(true, "", new String[0], new int[0]);
+        if (titleArea == null || screen == null || screen.isRecycled() || viewportTop < 0 ||
+                screen.getConfig() == Bitmap.Config.HARDWARE ||
+                screen.getWidth() != WIDTH || screen.getHeight() != HEIGHT) return unknown;
+        List<Box> titles = lines(screen, titleArea, 1);
+        if (titles.size() != 1) return unknown;
+        List<Box> options = lines(screen, optionsArea, 3);
+        if (options.size() < 2) return unknown;
+        String title = readLine(screen, titles.get(0));
+        if (title.isEmpty()) return unknown;
+        String[] rows = new String[options.size()];
+        int[] y = new int[rows.length];
+        for (int i = 0; i < rows.length; i++) {
+            Box line = options.get(i);
+            rows[i] = readLine(screen, line);
+            if (rows[i].isEmpty()) return unknown;
+            y[i] = line.centerY();
+        }
+        return new EventPolicy.Frame(true, title, rows, y, "", viewportTop);
+    }
+
+    static Bitmap normalize(Bitmap original, GameViewport view) {
         if (view.top == 0 && view.width == WIDTH) return original;
         Matrix scale = new Matrix();
         scale.setScale(WIDTH / (float) view.width, HEIGHT / (float) view.height);

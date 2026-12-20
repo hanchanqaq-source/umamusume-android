@@ -29,6 +29,9 @@ public final class FarmService extends AccessibilityService {
     private long began, uncertainSince, lastTap;
     private String candidate, sent;
     private Coach plan;
+    private ScreenReview review;
+    private String eventAreas;
+    private long candidateTime, candidateStamp;
 
     public static boolean connected() { return live != null; }
     public static boolean startPlan(String mode) {
@@ -46,7 +49,8 @@ public final class FarmService extends AccessibilityService {
         live = this;
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        // Reading an event never authorizes a tap. Verify a fresh active window for every frame.
+        // A transient focus loss between screenshots must invalidate both observations.
+        if (running && inGame && review != null && !game()) finish("窗口已改变，停止只读核对");
     }
     @Override public void onInterrupt() { finish("服务已中断"); }
     @Override public void onDestroy() {
@@ -58,7 +62,20 @@ public final class FarmService extends AccessibilityService {
     }
     private boolean begin(String mode) {
         if (running) return false;
+        if (!"screen".equals(mode) && !"observe".equals(mode) &&
+                !"run".equals(mode) && !"native".equals(mode)) return false;
         generation++;
+        review = null;
+        eventAreas = "";
+        if ("screen".equals(mode)) {
+            eventAreas = prefs.getString("eventAreas", "");
+            try {
+                review = new ScreenReview(generation, EventRule.parse(prefs.getString("eventRule", "")));
+            } catch (IllegalArgumentException badConfig) {
+                record("请重新设置事件规则");
+                return false;
+            }
+        }
         single = "native".equals(mode);
         boolean run = single || "run".equals(mode);
         execute = run;
@@ -71,7 +88,7 @@ public final class FarmService extends AccessibilityService {
         began = SystemClock.elapsedRealtime();
         inGame = false;
         running = true;
-        prefs.edit().putString("mode",single?"native":run?"run":"observe").apply();
+        prefs.edit().putString("mode",mode).apply();
         record(run ? "等待游戏 · 执行模式" : "等待读取游戏 · 只读模式");
         again(650);
         return true;
@@ -86,6 +103,8 @@ public final class FarmService extends AccessibilityService {
     private void finish(String why) {
         if (!running) return;
         running = false;
+        review = null;
+        eventAreas = "";
         generation++;
         main.removeCallbacksAndMessages(null);
         if (stop != null) {
@@ -117,6 +136,10 @@ public final class FarmService extends AccessibilityService {
         record(execute ? "已接入 · 两帧一致才执行" : "已接入 · 只读核对");
     }
     private boolean game() {
+        try { return activeGameWindow(); }
+        catch (RuntimeException inaccessible) { return false; }
+    }
+    private boolean activeGameWindow() {
         if (!getSystemService(PowerManager.class).isInteractive() ||
                 getSystemService(KeyguardManager.class).isKeyguardLocked()) return false;
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -128,6 +151,15 @@ public final class FarmService extends AccessibilityService {
         return false;
     }
     private boolean valid(int token) { return running && token == generation; }
+    private void monitorReview(int token) {
+        if (!valid(token) || review == null) return;
+        if (!game()) { finish("游戏不在前台，停止核对"); return; }
+        if (SystemClock.elapsedRealtime() - began > 30000) {
+            finish("只读核对超时，未执行操作");
+            return;
+        }
+        main.postDelayed(() -> monitorReview(token), 300);
+    }
     private void again(long delay) {
         final int token = generation;
         main.postDelayed(() -> { if (valid(token)) scan(token); },delay);
@@ -144,10 +176,13 @@ public final class FarmService extends AccessibilityService {
             if (!inGame) {
                 inGame = true;
                 showStop();
+                if (review != null) monitorReview(token);
                 again(650);
                 return;
             }
             final Coach coach = plan;
+            final ScreenReview check = review;
+            final String regions = eventAreas;
             final long frameTime = SystemClock.elapsedRealtime();
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 public void onFailure(int code) {
@@ -161,13 +196,33 @@ public final class FarmService extends AccessibilityService {
                         if (hw == null) { finish("屏幕缓冲区不可读"); return; }
                         Bitmap b = hw.copy(Bitmap.Config.ARGB_8888,false);
                         hw.recycle();
+                        if (b == null) { finish("画面复制失败，已停止"); return; }
+                        final long stamp = result.getTimestamp();
                         worker.execute(() -> {
                             try {
                                 if (reader == null) reader = new Ocr(getApplicationContext());
                                 int width = b.getWidth(), height = b.getHeight();
+                                if (check != null) {
+                                    ScreenReader.Observation seen = new ScreenReader(reader, regions).read(b, true);
+                                    main.post(() -> {
+                                        if (!valid(token) || review != check) return;
+                                        Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+                                        if (bounds.width() != width || bounds.height() != height) {
+                                            finish("显示区域已改变，停止核对");
+                                            return;
+                                        }
+                                        String answer = check.accept(frameTime, SystemClock.elapsedRealtime(), stamp,
+                                                game(), seen.page, seen.signature, seen.width, seen.height, seen.top, seen.event);
+                                        if (answer == null) {
+                                            record("只读 · 正在核对第二帧");
+                                            again(650);
+                                        } else finish("只读 · " + answer);
+                                    });
+                                    return;
+                                }
                                 Coach.Step step = coach.inspect(b,reader);
                                 main.post(() -> {
-                                    if (valid(token)) decide(step, width, height, frameTime, token);
+                                    if (valid(token)) decide(step, width, height, frameTime, stamp, token);
                                 });
                             } catch (Exception | LinkageError e) {
                                 main.post(() -> { if (valid(token)) finish("本地识别中断 · "+e.getClass().getSimpleName()); });
@@ -178,7 +233,7 @@ public final class FarmService extends AccessibilityService {
             });
         } catch (RuntimeException e) { finish("无法接入前台或显示停止按钮"); }
     }
-    private void decide(Coach.Step step,int width,int height,long frameTime,int token) {
+    private void decide(Coach.Step step,int width,int height,long frameTime,long stamp,int token) {
         long now = SystemClock.elapsedRealtime();
         if (!game()) { finish("已离开游戏"); return; }
         if (step.waiting) {
@@ -189,7 +244,18 @@ public final class FarmService extends AccessibilityService {
             return;
         }
         uncertainSince = 0;
-        if (!execute) { finish("只读 · "+step.label); return; }
+        String key = step.key + "|" + width + "|" + height + "|" + step.offset;
+        if (!execute) {
+            if (candidate == null) {
+                candidate = key;
+                candidateTime = frameTime;
+                candidateStamp = stamp;
+                again(650);
+            } else if (!candidate.equals(key) || stamp <= candidateStamp ||
+                    now - candidateTime > ScreenReview.MAX_AGE) finish("训练画面变化或过期，预览暂停");
+            else finish("只读 · "+step.label);
+            return;
+        }
         if (step.x == 0 || step.nativeStart != single) {
             finish("已暂停 · "+step.label+" · 请核对所选模式"); return;
         }
@@ -199,13 +265,16 @@ public final class FarmService extends AccessibilityService {
             else again(850);
             return;
         }
-        if (!step.key.equals(candidate)) {
-            candidate = step.key;
+        if (!key.equals(candidate)) {
+            candidate = key;
+            candidateTime = frameTime;
+            candidateStamp = stamp;
             record("复核 · "+step.label);
             again(800);
             return;
         }
-        if (now - frameTime > 2200 || !game()) { finish("画面过期或前台变化，未点击"); return; }
+        if (now - frameTime > 2200 || now - candidateTime > ScreenReview.MAX_AGE ||
+                stamp <= candidateStamp || !game()) { finish("画面过期、重复或前台变化，未点击"); return; }
         Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         if (bounds.width()!=width || bounds.height()!=height) { finish("显示尺寸变化，已暂停"); return; }
         Path path = new Path();

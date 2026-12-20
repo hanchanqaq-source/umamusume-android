@@ -29,16 +29,11 @@ final class Coach {
 
     Step inspect(Bitmap full,Ocr o) throws Exception {
         int w=full.getWidth(), h=full.getHeight();
-        int height=Math.round(w*1280f/720f);
-        if (w<720 || h<height-1 || (w%2!=0) || h>height*1.45) return stop("请使用竖屏 9∶16 游戏画面");
-        int top=Math.max(0,(h-height)/2);
-        if (top>2) {
-            // Allow a centred letterbox. Never assume an arbitrary taller layout has the same controls.
-            for (int i=1; i<10; i++) {
-                if (hi(full.getPixel(i*w/10,top/2))>40 ||
-                        hi(full.getPixel(i*w/10,h-1-top/2))>40) return stop("请切换到 9∶16 全屏布局");
-            }
-        }
+        if ((w%2!=0) || h>Math.round(w*1280f/720f)*1.45) return stop("请使用竖屏 9∶16 游戏画面");
+        GameViewport view=GameViewport.find(w,h,
+                (y,row) -> full.getPixels(row,0,row.length,0,y,row.length,1));
+        if (view==null) return stop("无法核对游戏区域或黑边");
+        int top=view.top, height=view.height;
         Bitmap b=top>0 ? Bitmap.createBitmap(full,0,top,w,height) : full;
         try {
             Step s=read(b,o);
