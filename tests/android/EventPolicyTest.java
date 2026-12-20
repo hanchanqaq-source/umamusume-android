@@ -86,6 +86,9 @@ public final class EventPolicyTest {
 
     private static void edgeCases() {
         hold("同一次观测重复传入", CATALOG, NORMAL, NORMAL);
+        hold("两帧上下黑边变化", CATALOG, NORMAL, new Frame(true, TITLE, ROWS, Y, "", 40));
+        hold("负裁剪偏移", CATALOG, new Frame(true, TITLE, ROWS, Y, "", -1),
+                new Frame(true, TITLE, ROWS, Y, "", -1));
         hold("仅非目标行偏移", CATALOG, NORMAL, new Frame(true, TITLE, ROWS, new int[]{10, 21, 30}));
         hold("缺位置", new Frame(true, TITLE, ROWS, new int[]{10, 20}));
         hold("位置为空", new Frame(true, TITLE, ROWS, null));

@@ -1,17 +1,19 @@
 package io.github.umafarm.local;
 
 import android.graphics.Bitmap;
+import android.graphics.Matrix;
 import android.graphics.Rect;
 
 import io.github.umafarm.local.EventLines.Box;
 import static io.github.umafarm.local.EventLines.MARGIN;
+import static io.github.umafarm.local.GameViewport.HEIGHT;
+import static io.github.umafarm.local.GameViewport.WIDTH;
 import java.util.List;
 
 /** Read-only event replay. The caller owns the software bitmap and the OCR session. */
 final class EventReader {
     // Example for a synthetic panel. Real frames need user-supplied calibration.
     static final String EXAMPLE_REGIONS = "70,225,650,295\n70,480,650,900";
-    private static final int WIDTH = 720, HEIGHT = 1280;
     private final Ocr ocr;
     private final Rect titleArea, optionsArea;
 
@@ -52,9 +54,11 @@ final class EventReader {
     EventPolicy.Frame read(Bitmap bitmap, boolean foreground) throws Exception {
         EventPolicy.Frame unknown = new EventPolicy.Frame(foreground, "", new String[0], new int[0]);
         if (!foreground || titleArea == null || bitmap == null || bitmap.isRecycled() ||
-                bitmap.getConfig() == Bitmap.Config.HARDWARE || bitmap.getWidth() < WIDTH ||
-                bitmap.getWidth() * 16L != bitmap.getHeight() * 9L) return unknown;
-        Bitmap screen = Bitmap.createScaledBitmap(bitmap, WIDTH, HEIGHT, true);
+                bitmap.getConfig() == Bitmap.Config.HARDWARE) return unknown;
+        GameViewport view = GameViewport.find(bitmap.getWidth(), bitmap.getHeight(),
+                (y, row) -> bitmap.getPixels(row, 0, row.length, 0, y, row.length, 1));
+        if (view == null) return unknown;
+        Bitmap screen = normalize(bitmap, view);
         try {
             List<Box> titles = lines(screen, titleArea, 1);
             if (titles.size() != 1) return unknown;
@@ -70,10 +74,17 @@ final class EventReader {
                 if (rows[i].isEmpty()) return unknown;
                 y[i] = line.centerY();
             }
-            return new EventPolicy.Frame(true, title, rows, y);
+            return new EventPolicy.Frame(true, title, rows, y, "", view.top);
         } finally {
             if (screen != bitmap) screen.recycle();
         }
+    }
+
+    private static Bitmap normalize(Bitmap original, GameViewport view) {
+        if (view.top == 0 && view.width == WIDTH) return original;
+        Matrix scale = new Matrix();
+        scale.setScale(WIDTH / (float) view.width, HEIGHT / (float) view.height);
+        return Bitmap.createBitmap(original, 0, view.top, view.width, view.height, scale, true);
     }
 
     // The recognizer suppresses low-confidence lines. Require agreement under two crops too.

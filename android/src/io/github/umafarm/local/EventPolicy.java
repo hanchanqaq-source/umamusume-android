@@ -48,6 +48,7 @@ public final class EventPolicy {
         private final String title, context;
         private final String[] rows;
         private final int[] y;
+        private final int viewportTop;
 
         public Frame(boolean foreground, String title, String[] rows, int[] y) {
             this(foreground, title, rows, y, "");
@@ -55,15 +56,30 @@ public final class EventPolicy {
 
         /** Pass false if the foreground app cannot be verified. Rows must be in screen order. */
         public Frame(boolean foreground, String title, String[] rows, int[] y, String context) {
+            this(foreground, title, rows, y, context, 0);
+        }
+
+        // Row coordinates use the 720 x 1280 reference image. Keep the raw crop offset separate.
+        Frame(boolean foreground, String title, String[] rows, int[] y, String context, int viewportTop) {
             this.foreground = foreground;
             this.title = title;
             this.rows = rows == null ? null : rows.clone();
             this.y = y == null ? null : y.clone();
             this.context = blank(context) ? "" : context;
+            this.viewportTop = viewportTop;
         }
 
         String title() { return title; }
         String[] rows() { return rows == null ? new String[0] : rows.clone(); }
+        boolean usable() {
+            if (!foreground || viewportTop < 0 || blank(title) || rows == null || rows.length < 2 || rows.length > 3 ||
+                    y == null || y.length != rows.length) return false;
+            for (int i = 0; i < rows.length; i++) {
+                if (blank(rows[i]) || y[i] < 0 || y[i] >= 1280 || (i > 0 && y[i] <= y[i - 1]))
+                    return false;
+            }
+            return true;
+        }
     }
 
     public static final class Decision {
@@ -80,7 +96,7 @@ public final class EventPolicy {
         }
     }
 
-    private static Decision hold(String reason) {
+    static Decision hold(String reason) {
         return new Decision(0, "", "", reason);
     }
 
@@ -105,6 +121,7 @@ public final class EventPolicy {
     public static Decision evaluate(Entry[] catalog, Frame before, Frame current) {
         if (before == null || current == null) return hold("需要连续两帧");
         if (!before.foreground || !current.foreground) return hold("两帧都需确认游戏在前台");
+        if (current.viewportTop < 0 || before.viewportTop != current.viewportTop) return hold("画面裁剪区域变化");
         if (blank(current.title) || !current.title.equals(before.title)) return hold("标题缺失或变化");
         if (!current.context.equals(before.context)) return hold("事件上下文变化");
         if (!Arrays.equals(before.rows, current.rows)) return hold("选项文字或顺序变化");
