@@ -272,11 +272,28 @@ public final class MainActivity extends Activity {
         if (!open && body == logBody) pages[3].scrollTo(0, 0);
     }
 
-    private void buildControls(LinearLayout page) {
-        LinearLayout guide = card(page, 0xff123f39);
-        GradientDrawable surface = (GradientDrawable) guide.getBackground();
-        surface.setColors(new int[]{0xff103e38, 0xff116451});
+    LinearLayout featureCard(LinearLayout page) {
+        LinearLayout box = card(page, 0xff123f39);
+        GradientDrawable surface = (GradientDrawable) box.getBackground();
+        surface.setColors(new int[]{0xff123d35, 0xff116751});
         surface.setOrientation(GradientDrawable.Orientation.TL_BR);
+        return box;
+    }
+
+    LinearLayout featureHeading(LinearLayout box, String caption, int drawable) {
+        LinearLayout top = row(box, 0);
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        top.addView(copy, weighted(0));
+        label(copy, caption, 12, MINT, true, 0);
+        ImageView art = new ImageView(this);
+        art.setImageResource(drawable);
+        top.addView(art, dp(59), dp(56));
+        return copy;
+    }
+
+    private void buildControls(LinearLayout page) {
+        LinearLayout guide = featureCard(page);
         LinearLayout top = row(guide, 0);
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -378,7 +395,7 @@ public final class MainActivity extends Activity {
     private void readDaily(boolean shop) {
         new AlertDialog.Builder(this).setTitle(shop ? "检查特卖 · 不兑换" : "读取社团库存")
                 .setMessage((shop ? "先打开限时特卖的商品列表，回到顶部，取消所有勾选。只核对金币、商品和按钮，不花金币。需 720 × 1280。" :
-                        "先打开社团 → 要求道具，选择运动鞋或锦旗，按持有数升序回到顶部。读当前可见项，回助手核对保存。仓库单件详情请用「选道具与库存」里的入口。")+
+                        "先打开社团 → 要求道具，选择运动鞋或锦旗，按持有数升序回到顶部。读当前可见项，回助手核对保存。读仓库单件详情，请点「选道具 → 读仓库单件详情」。")+
                         "\n\n请保持游戏全屏。若普通截图黑屏，选系统共享。本次只读两帧，不录音、不存图。")
                 .setNegativeButton("返回",null).setNeutralButton("普通截图",(b,w)->start(shop ? "shop_preview" : "club"))
                 .setPositiveButton("系统共享",(b,w)->requestProjection(shop ? SHOP_DISPLAY : CLUB_DISPLAY)).show();
@@ -487,7 +504,7 @@ public final class MainActivity extends Activity {
         if (!identity.equals(shownRunner)) {
             runners.hero(runner, planPortrait, planStars);
             shownRunner = identity;
-            update(scenarioDetail, book == null ? "按用途挑选 11 个剧本" :
+            update(scenarioDetail, book == null ? "再按目标挑选剧本" :
                     runner.isEmpty() ? "角色暂不指定" : RunnerCatalog.title(runner));
         }
         String caption = "培育计划";
@@ -500,7 +517,7 @@ public final class MainActivity extends Activity {
         }
         String pair=plan.getString("planParents","");
         update(scenarioState, idle ? caption+(pair.isEmpty() ? "" : "\n双亲"+pair) : "计划已锁定");
-        update(scenarioTitle, book == null ? "选择培育剧本" : "climax".equals(book.id) ? "巅峰杯" : book.name);
+        update(scenarioTitle, book == null ? "先选角色和用途" : "climax".equals(book.id) ? "巅峰杯" : book.name);
         update(chooseScenario, book == null ? "制定培育计划" : "调整培育计划");
         chooseScenario.setEnabled(idle);
         chooseScenario.setAlpha(idle ? 1f : 0.48f);
@@ -557,11 +574,13 @@ public final class MainActivity extends Activity {
     }
 
     private void buildBreeding(LinearLayout page) {
-        LinearLayout stable = card(page,WHITE);
-        section(stable,"一键筛选马库").setText("本机记录");
-        label(stable,"按领头、前列、居中、后追匹配技能，再比蓝星。大赛马单独保护，未标记也不会被删除。",14,MUTED,false,6);
-        stable.addView(button("一键筛选 · 查看标记建议",WHITE,GREEN,v -> StableDialog.show(this)),full(10));
-        stable.addView(button("图标代表什么",GREEN,PALE,v -> BreedingDialog.legend(this)),full(8));
+        LinearLayout stable = featureCard(page);
+        LinearLayout heading = featureHeading(stable, "本机马库    /    标记建议", R.drawable.picks);
+        label(heading, "先看技能，再比蓝星", 21, WHITE, true, 5).setAccessibilityHeading(true);
+        label(stable, "按跑法分别筛选。大赛马单列，未标记也不会被删除。", 14, 0xffe2fff3, false, 6);
+        LinearLayout actions = row(stable, 12);
+        actions.addView(button("一键筛选", INK, MINT, v -> StableDialog.show(this)), weighted(0));
+        actions.addView(button("图标含义", WHITE, 0x26ffffff, v -> BreedingDialog.legend(this)), weighted(8));
         LinearLayout panel = card(page,WHITE);
         LinearLayout summary = row(panel,0);
         summary.setOrientation(LinearLayout.VERTICAL);
@@ -594,12 +613,15 @@ public final class MainActivity extends Activity {
     }
 
     private void buildRecognition(LinearLayout page) {
+        LinearLayout test = featureCard(page);
+        LinearLayout heading = featureHeading(test, "离线自检    /    不进游戏", R.drawable.recognition);
+        label(heading, "本机运行检查", 21, WHITE, true, 5).setAccessibilityHeading(true);
+        label(test, "用示例图检查库存、任务文字和领取按钮识别。", 14, 0xffe2fff3, false, 6);
+        test.addView(button("检查 9 个示例", INK, MINT, v -> DailyCheck.open(this)), full(12));
+
         LinearLayout panel = card(page, WHITE);
         section(panel, "识别游戏画面").setText("只读测试");
-        ordinaryButton = button("", WHITE, GREEN, v -> ordinaryDialog());
-        panel.addView(ordinaryButton,full(8));
-        label(panel, "本机先定位画面，再读文字。下方两种测速比较取图和处理耗时，无法据此判断准确率。", 14, MUTED, false, 7);
-        panel.addView(button("本机运行检查 · 不进游戏",GREEN,PALE,v->DailyCheck.open(this)),full(9));
+        label(panel, "切到游戏后读取当前画面。测速只比较取图和识别耗时。", 14, MUTED, false, 6);
         Button check = button("检查当前画面", WHITE, GREEN, v -> start("screen"));
         panel.addView(check, full(12));
         LinearLayout speed = row(panel, 8);
@@ -608,6 +630,8 @@ public final class MainActivity extends Activity {
         speed.addView(probe, weighted(0));
         speed.addView(share, weighted(8));
         probes = new Button[]{check, probe, share};
+        ordinaryButton = button("", GREEN, PALE, v -> ordinaryDialog());
+        panel.addView(ordinaryButton, full(8));
 
         LinearLayout library = card(page, WHITE);
         section(library, "事件与资料").setText("仅本机");
@@ -926,7 +950,7 @@ public final class MainActivity extends Activity {
     }
 
     void start(String mode) {
-        if (!jobsEditor.read().permits(mode)) { message("此项未开启或今天已暂停，请先查看日常清单");return; }
+        if (!jobsEditor.read().permits(mode)) { message("此项未开启或今天已暂停，请到日常页查看设置");return; }
         if (!FarmService.connected()) {message("请先在右上角开启服务");return;}
         if ("legend".equals(mode) && !LegendTargetDialog.ready(this)) { message("请先核对目标样本"); return; }
         if (("run".equals(mode) || "native".equals(mode)) && !runners.selectable(plan.getString("scenarioRunner",""))) {

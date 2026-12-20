@@ -60,19 +60,10 @@ final class DailyDialog {
     }
 
     void build(LinearLayout page) {
-        LinearLayout top=host.card(page,0xff173f36);
-        android.graphics.drawable.GradientDrawable bg=(android.graphics.drawable.GradientDrawable)top.getBackground();
-        bg.setColors(new int[]{0xff123d35,0xff116751});
-        bg.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TL_BR);
-        LinearLayout title=host.row(top,0);
-        LinearLayout copy=new LinearLayout(host);
-        copy.setOrientation(1);
-        title.addView(copy,host.weighted(0));
-        host.label(copy,"每日安排    /    05:00 更新进度",12,MINT,true,0);
+        LinearLayout top=host.featureCard(page);
+        LinearLayout copy=host.featureHeading(top,"每日安排    /    05:00 更新进度",R.drawable.track);
         summary=host.label(copy,"",21,WHITE,true,5);
-        android.widget.ImageView flag=new android.widget.ImageView(host);
-        flag.setImageResource(R.drawable.track);
-        title.addView(flag,host.dp(59),host.dp(56));
+        summary.setAccessibilityHeading(true);
         following=host.label(top,"",14,0xffe2fff3,false,6);
         report=host.label(top,"",14,0xffffdf97,false,8);
         String[] actions={"选道具","选碎片","次数与补充","兑换说明","设目标","地点与材料","选奖励"};
