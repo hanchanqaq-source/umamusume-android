@@ -55,11 +55,23 @@ final class RosterImport {
         } finally { decoded.recycle(); }
     }
 
+    static RosterScan liveTemplates(android.content.Context context) throws IOException {
+        RunnerCatalog catalog=new RunnerCatalog();
+        try (java.io.Reader data=new java.io.InputStreamReader(context.getAssets().open("portraits/roster.tsv"),"UTF-8")) {
+            catalog.load(data);
+        }
+        return templates(context,catalog,()->false);
+    }
+
     RosterScan templates(RunnerCatalog catalog) {
+        return templates(host,catalog,()->cancelled || host.isDestroyed());
+    }
+
+    private static RosterScan templates(android.content.Context context,RunnerCatalog catalog,java.util.function.BooleanSupplier stop) {
         RosterScan scanner = new RosterScan();
         for (RunnerCatalog.Entry entry : catalog.entries) {
-            if (cancelled || host.isDestroyed()) break;
-            try (InputStream in = host.getAssets().open("portraits/" + entry.id + ".png")) {
+            if (stop.getAsBoolean()) break;
+            try (InputStream in = context.getAssets().open("portraits/" + entry.id + ".png")) {
                 Bitmap bmp = BitmapFactory.decodeStream(in);
                 if (bmp == null) continue;
                 try {

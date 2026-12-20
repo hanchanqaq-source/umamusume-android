@@ -1,0 +1,33 @@
+package io.github.umafarm.local;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Editable itinerary hints. Rewards depend on the actual server and tour. */
+final class TourPlan {
+    static final String[] SHOES={"短距離運動鞋","一哩運動鞋","中距離運動鞋","長距離運動鞋","沙地運動鞋"};
+    static final String DREAM="夢想光輝";
+    static final String[] SITES={"札幌","函館","新潟","福島","小倉","盛岡","中山","中山","東京","東京","東京",
+            "船橋","大井","川崎","中京","京都","京都","阪神","阪神"};
+    private static final int[] SHOE={3,1,2,0,4,4,0,3,1,1,2,4,4,4,0,2,3,1,2};
+    private static final String[] FLAGS={"","","","","","JBC短途賽/JBC經典賽/一哩CS南部盃",
+            "短途跑者S/希望S","皋月賞/有馬紀念","二月S/NHK一哩C/安田紀念","維多利亞一哩賽/奧克斯",
+            "日本打比/天皇賞（秋）/日本盃","JBC經典賽/JBC女士經典賽/柏紀念","日本沙地打比/帝王賞/東京大賞典",
+            "川崎紀念/全日本新手級優駿","高松宮紀念/日本冠軍盃","秋華賞/一哩CS/伊麗莎白女王盃","天皇賞（春）/菊花賞",
+            "櫻花賞/阪神JF/朝日盃FS","大阪盃/寶塚紀念"};
+
+    static List<String> rewards(int index) {
+        List<String> result=new ArrayList<>();
+        result.add(SHOES[SHOE[index]]);
+        if (FLAGS[index].isEmpty()) result.add(DREAM);
+        else for (String name : FLAGS[index].split("/")) result.add(name+"優勝錦旗");
+        return result;
+    }
+
+    static List<String> items() {
+        List<String> all=new ArrayList<>();
+        for (String shoe : SHOES) all.add(shoe);
+        for (int i=0;i<SITES.length;i++) for (String name : rewards(i)) if (!all.contains(name)) all.add(name);
+        return all;
+    }
+}

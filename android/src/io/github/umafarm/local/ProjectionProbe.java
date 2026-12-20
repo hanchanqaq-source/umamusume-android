@@ -39,11 +39,11 @@ public final class ProjectionProbe extends Service {
         try {
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(new NotificationChannel(CHANNEL,
-                    "本机读屏测速",NotificationManager.IMPORTANCE_LOW));
+                    "本机只读识别",NotificationManager.IMPORTANCE_LOW));
             Notification note = new Notification.Builder(this,CHANNEL)
                     .setSmallIcon(android.R.drawable.ic_menu_view)
-                    .setContentTitle("育成助手 · 只读测速")
-                    .setContentText("仅在游戏前台核对 8 帧，无录音、无存图。").setOngoing(true).build();
+                    .setContentTitle("育成助手 · 只读识别")
+                    .setContentText("仅在游戏前台读取，最多 8 帧，无录音、无存图。").setOngoing(true).build();
             startForeground(604,note,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
             Intent grant = request == null ? null : request.getParcelableExtra("grant");
             if (grant == null || !FarmService.waitingForProjection()) { release(); return START_NOT_STICKY; }

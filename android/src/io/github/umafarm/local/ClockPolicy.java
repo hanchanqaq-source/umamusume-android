@@ -78,6 +78,30 @@ public final class ClockPolicy {
     public synchronized int used(String raceId) { return clocks.getOrDefault(key(raceId), 0); }
     public synchronized int freeUsed() { return freeRaces.size(); }
 
+    // Serialize settings alone. Never copy receipts, race IDs or usage into a new career.
+    public synchronized String rules() {
+        StringBuilder value = new StringBuilder((enabled ? "1" : "0") + "," + (oncePerRace ? "1" : "0") + "," + limit);
+        for (Race race : allowed) value.append(",").append(race.name());
+        return value.toString();
+    }
+
+    static ClockPolicy restore(String settings) {
+        ClockPolicy policy = new ClockPolicy();
+        if (settings == null || !settings.matches("[01],[01],[0-9]{1,2}(,[A-Z0-9]+)*")) return policy;
+        String[] parts = settings.split(",");
+        EnumSet<Race> races = EnumSet.noneOf(Race.class);
+        try {
+            for (int i=3; i<parts.length; i++) races.add(Race.valueOf(parts[i]));
+            if (races.isEmpty() && "1".equals(parts[0])) return policy;
+            policy.configure("1".equals(parts[0]),"1".equals(parts[1]),Integer.parseInt(parts[2]),races);
+        } catch (IllegalArgumentException invalid) { return new ClockPolicy(); }
+        return policy;
+    }
+
+    static String warning(int stock, int threshold) {
+        return stock < 0 || stock > threshold ? "" : stock == 0 ? "库存已用完" : "库存仅剩 " + stock + " 个";
+    }
+
     private static Decision hold(String reason) {
         return new Decision(false, false, reason);
     }

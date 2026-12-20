@@ -228,6 +228,14 @@ final class MarkLegend {
         p.setStrokeCap(Paint.Cap.ROUND);
         Path shape = new Path();
         switch (icon) {
+            case 16: // A pennant used only in the inventory list.
+                shape.moveTo(10,6);shape.lineTo(10,43);
+                stroke(c,p,shape,0xff9c6321,4);
+                shape.moveTo(12,7);shape.lineTo(44,17);shape.lineTo(12,29);
+                fill(c,p,shape,0xffd63e4d);
+                shape.moveTo(18,14);shape.lineTo(26,17);shape.lineTo(18,21);
+                fill(c,p,shape,0xffffecab);
+                break;
             case 0:
                 shape.moveTo(24,43);
                 shape.cubicTo(20,39,3,28,3,16);

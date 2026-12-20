@@ -6,7 +6,20 @@ import java.util.function.LongSupplier;
 /** Main-thread state for one shop transaction or one read-only club or legend pair. */
 final class DailyCapture {
     final ShopPolicy shop;
-    final boolean legend, bind;
+    final boolean legend, bind, preview;
+    final LiveRoster roster;
+    final String claim;
+    final int scan;
+    String firstText;
+    int badFrames;
+
+    boolean sale() {return preview || shop!=null;}
+
+    String previewResult(ShopPolicy.Frame next) {
+        if (!preview || firstSale==null || !firstSale.agrees(next)) return "特卖 · 两帧不同，请停在商品列表顶部";
+        if (next.stage!=ShopPolicy.Stage.EMPTY) return "特卖 · 请取消所有勾选并返回商品列表顶部";
+        return "特卖 · 已核对列表和余额 "+next.before+" 金币，未选择、未兑换";
+    }
     private final SharedPreferences ledger;
     private static final long DAY_MS = 86400000L, RESET_OFFSET = 3 * 3600000L;
     private final LongSupplier clock;
@@ -27,10 +40,16 @@ final class DailyCapture {
     }
 
     DailyCapture(String mode, SharedPreferences shopLedger, LongSupplier clock) {
+        scan=DailyScanDialog.type(mode);
+        roster="roster_stream".equals(mode) ? new LiveRoster() : null;
+        if (roster!=null) LiveRoster.reset();
+        preview="shop_preview".equals(mode) || "shop_stream".equals(mode);
+        claim=RewardPolicy.index(mode)<0 ? "" : mode;
         bind = "legend_bind".equals(mode);
         legend = bind || "legend".equals(mode);
         if ("shop".equals(mode) != (shopLedger != null) ||
-                (shopLedger == null && !legend && !"club".equals(mode))) throw new IllegalArgumentException();
+                (shopLedger == null && !legend && !"club".equals(mode) && !"club_stream".equals(mode) &&
+                        !preview && roster==null && claim.isEmpty() && scan<0)) throw new IllegalArgumentException();
         ledger = shopLedger;
         shop = ledger == null ? null : new ShopPolicy();
         this.clock = clock;

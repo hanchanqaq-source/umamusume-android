@@ -126,11 +126,13 @@ final class ParentPair {
                     out.append(" · 红").append(c.red.isEmpty() ? "待核对" : red.equals(c.red) ? "命中" : "未中");
                 }
                 if (!white.isEmpty()) {
-                    boolean found = false;
+                    int found = 0;
+                    for (String target : white.split("、")) {
                     if (c.white != null) for (String skill : c.white)
-                        if (SkillGroups.key(skill).equals(SkillGroups.key(white))) { found = true; break; }
-                    if (found) matched++;
-                    out.append(" · 白").append(c.white == null ? "待核对" : found ? "命中" : "未中");
+                            if (SkillGroups.key(skill).equals(SkillGroups.key(target))) { found++; break; }
+                    }
+                    matched+=found;
+                    out.append(" · 白").append(c.white == null ? "待核对" : found>0 ? "命中 "+found+" 项" : "未中");
                 }
                 out.append("\n与上代各同胜 ").append(c.ancestry);
             }
@@ -147,14 +149,18 @@ final class ParentPair {
     }
 
     static Report compare(List<Candidate> candidates, String runner, String blue, String red, String white) {
+        return rank(candidates,runner,blue,red,white,false);
+    }
+
+    static Report rank(List<Candidate> candidates,String runner,String blue,String red,String white,boolean template) {
         if (clean(runner).isEmpty()) throw new IllegalArgumentException("请先填本局培育角色，排除同角色亲本");
         String main = key(character(runner));
         if (candidates == null || candidates.size() > LIMIT) throw new IllegalArgumentException("请核对候选数量");
         if (!Arrays.asList(BLUE).contains(blue) || !Arrays.asList(RED).contains(red))
             throw new IllegalArgumentException("请核对目标因子");
         Set<String> wanted = names(white, "目标白因子");
-        if (wanted != null && wanted.size() != 1) throw new IllegalArgumentException("只填一个目标白因子，或留空");
-        String target = wanted == null ? "" : wanted.iterator().next();
+        if (!template && wanted != null && wanted.size() != 1) throw new IllegalArgumentException("只填一个目标白因子，或留空");
+        String target = wanted == null ? "" : String.join("、",wanted);
         Set<String> ids = new HashSet<>();
         List<Candidate> eligible = new ArrayList<>();
         Report report = new Report();
@@ -174,8 +180,8 @@ final class ParentPair {
             }
         }
         report.pairs.sort((a,b) -> {
-            int n = Integer.compare(b.shared.size(), a.shared.size());
-            if (n == 0) n = Integer.compare(b.hits, a.hits);
+            int n = template ? Integer.compare(b.hits,a.hits) : Integer.compare(b.shared.size(),a.shared.size());
+            if (n == 0) n = template ? Integer.compare(b.shared.size(),a.shared.size()) : Integer.compare(b.hits,a.hits);
             if (n == 0) n = Integer.compare(b.blueStars, a.blueStars);
             return n;
         });

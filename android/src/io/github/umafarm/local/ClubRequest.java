@@ -97,6 +97,15 @@ final class ClubRequest {
         return result;
     }
 
+    static String merge(String rows,String read) {
+        Map<String,Integer> items=parse(rows);
+        items.putAll(parse(read));
+        List<String> result=new ArrayList<>();
+        for (Map.Entry<String,Integer> e : items.entrySet())
+            result.add(e.getKey()+","+(e.getValue()<0 ? "-" : e.getValue()));
+        return String.join("\n",result);
+    }
+
     static String change(String rows, String name, String value) {
         if (name.isEmpty() || name.matches(".*[|，,\\s].*") || uncertain(name))
             throw new IllegalArgumentException("请核对道具名，不能有空格、问号或逗号");

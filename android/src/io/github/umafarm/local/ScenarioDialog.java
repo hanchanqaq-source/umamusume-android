@@ -22,15 +22,31 @@ final class ScenarioDialog {
     private final MainActivity host;
     private int goal, filter, route;
     private final PlanTargets targets = new PlanTargets();
-    private Button extra, surface, style, skills;
+    private Button extra, surface, style, skills, parents;
     private ScenarioGuide book;
     private String runner;
     private Button purpose, detail, scenario, character, calendar, guide, supports;
     private TextView traits;
     private TextView explanation, advice;
     private CheckBox sync;
-    private boolean syncDefault;
+    private boolean syncDefault,arenaDraft;
     private AlertDialog dialog;
+
+    static void forArena(MainActivity host,ArenaLineup.Pick pick,int group) {
+        ScenarioDialog draft=new ScenarioDialog(host,host.getSharedPreferences("plan",0));
+        draft.runner=pick.name;
+        draft.goal=ScenarioGuide.RACE;
+        draft.filter=group==4 ? 1 : group;
+        draft.targets.surface=group==4 ? 1 : 0;
+        draft.targets.style=pick.style();
+        draft.targets.skills=PlanTargets.template(pick.style(),draft.filter);
+        draft.targets.manualPair="";
+        draft.targets.schedule=new RaceDraft(null);
+        draft.book=draft.targets.ordered(draft.goal,draft.filter).get(0);
+        draft.syncDefault=true;
+        draft.arenaDraft=true;
+        draft.open();
+    }
 
     static void show(MainActivity host, SharedPreferences plan) {
         new ScenarioDialog(host, plan).open();
@@ -53,6 +69,7 @@ final class ScenarioDialog {
         int style = plan.getInt("scenarioStyle",4);
         targets.style = style >= 0 && style < 5 ? style : 4;
         targets.skills = plan.getString("scenarioSkills","");
+        targets.manualPair=plan.getString("parentSelection","");
         syncDefault = plan.getBoolean("scenarioSync",true);
     }
 
@@ -116,8 +133,13 @@ final class ScenarioDialog {
         form.addView(calendar, host.full(8));
         guide = field(form, () -> showGuide(false));
         host.label(form, "3　选双亲，再配支援卡", 15, MainActivity.INK, true, 14);
-        field(form, () -> ParentPairDialog.show(host,runnerName(),goal,filter,targets))
-                .setText("双亲 · 按候选资料推荐组合");
+        parents=field(form,()->{
+            String text=ParentPairDialog.select(host,runnerName(),goal,filter,targets,true,this::refresh);
+            if (targets.parents.isEmpty()) host.message(text);
+        });
+        host.label(form,"先比计划里的技能因子和目标红因子，再比共同 GⅠ、目标蓝星。点推荐组合可自己换。",13,MainActivity.MUTED,false,6);
+        field(form, () -> ParentPairDialog.show(host,runnerName(),goal,filter,targets,this::refresh))
+                .setText("添加双亲候选 · 查看战绩");
         supports = field(form, () -> showGuide(true));
         sync = new CheckBox(host);
         sync.setChecked(syncDefault);
@@ -131,7 +153,7 @@ final class ScenarioDialog {
                 .setPositiveButton("保存计划", (d, w) -> {
                     if (book != null) host.saveScenario(book, goal, filter, runner, sync.isChecked(), route, targets);
                 });
-        if (book != null) builder.setNeutralButton("清除计划", (d, w) ->
+        if (book != null && !arenaDraft) builder.setNeutralButton("清除计划", (d, w) ->
                 host.saveScenario(null, ScenarioGuide.ALL, 0, "", false, route, targets));
         dialog = builder.show();
         refresh();
@@ -178,8 +200,19 @@ final class ScenarioDialog {
                 16,MainActivity.INK,true,0);
         host.label(list,SkillGroups.NOTES[targets.style],14,MainActivity.MUTED,false,6);
         EditText input = input(list,"输入技能原名，用顿号分隔");
+        input.setSingleLine(false);
+        input.setMaxLines(4);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(160)});
         input.setText(targets.skills);
+        String aptitude=host.runners.traits(runner);
+        int distance=goal==ScenarioGuide.RACE ? filter : aptitude==null ? -1 : PlanTargets.initialDistance(aptitude);
+        String template=PlanTargets.template(targets.style,distance);
+        host.label(list,(runner.isEmpty() ? "" : RunnerCatalog.title(runner)+" · ")+(distance<0 ? "适性待确认" : ScenarioGuide.DISTANCE[distance])+" · "+SkillGroups.NAMES[targets.style],
+                14,MainActivity.GREEN,true,8);
+        host.label(list,template,14,MainActivity.INK,false,6);
+        if (distance>=0) field(list,()->input.setText(template)).setText("套用跑法＋距离模板");
+        field(list,()->input.setText(SkillGroups.EXAMPLES[targets.style])).setText("只用跑法模板");
+        field(list,()->{input.setText("");input.requestFocus();}).setText("清空后自定义");
         for (String name : SkillGroups.EXAMPLES[targets.style].split("、")) {
             field(list,() -> {
                 String text = input.getText().toString().trim();
@@ -187,7 +220,7 @@ final class ScenarioDialog {
                 input.setText(text + (text.isEmpty() ? "" : "、") + name);
             }).setText("＋  " + name);
         }
-        host.label(list,"点名称添加，也可以直接修改。第一项会带入双亲试配，可再调整。",13,MainActivity.MUTED,false,10);
+        host.label(list,"套用会替换输入框，保存前可增删。种马距离按本机适性建议，双亲推荐会比较整组。",13,MainActivity.MUTED,false,10);
         new AlertDialog.Builder(host).setTitle(SkillGroups.NAMES[targets.style] + " · 技能目标").setView(scroll)
                 .setNegativeButton("取消",null).setPositiveButton("应用",(d,i) -> {
                     targets.skills = input.getText().toString().trim(); refresh();
@@ -204,6 +237,7 @@ final class ScenarioDialog {
     }
 
     private void refresh() {
+        parents.setText("双亲 · "+ParentPairDialog.select(host,runnerName(),goal,filter,targets,false,this::refresh));
         purpose.setText(goal == ScenarioGuide.ALL ? "选用途 · 种马或大赛马" : "用途 · " + ScenarioGuide.GOALS[goal]);
         String[] filters = ScenarioGuide.filters(goal);
         detail.setVisibility(filters.length == 0 ? View.GONE : View.VISIBLE);
@@ -345,6 +379,10 @@ final class ScenarioDialog {
     }
 
     static void pickCards(MainActivity host, String title, String[] items, int current, IntConsumer select) {
+        pickCards(host,title,items,current,select,null);
+    }
+
+    private static void pickCards(MainActivity host,String title,String[] items,int current,IntConsumer select,int[] ratings) {
         ScrollView scroll = new ScrollView(host);
         LinearLayout list = new LinearLayout(host);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -352,6 +390,7 @@ final class ScenarioDialog {
         scroll.addView(list);
         AlertDialog chooser = new AlertDialog.Builder(host).setTitle(title)
                 .setView(scroll).setNegativeButton("返回", null).create();
+        if (ratings!=null) host.label(list,"符合用途得 2 星，参考路线或目标赛道适性达 B 再加 1 星。仅供选剧本参考。",14,MainActivity.MUTED,false,4);
         for (int i = 0; i < items.length; i++) {
             boolean selected = current == i;
             String[] lines = items[i].split("\\n", 2);
@@ -365,7 +404,15 @@ final class ScenarioDialog {
             heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             heading.setTextColor(selected ? MainActivity.GREEN : MainActivity.INK);
             top.addView(heading, host.weighted(0));
-            if (selected) {
+            if (ratings!=null) {
+                TextView stars=new TextView(host);
+                stars.setText(new String[]{"☆☆☆","★☆☆","★★☆","★★★"}[ratings[i]]);
+                stars.setTextColor(0xffa45b00);
+                stars.setTextSize(16);
+                stars.setPadding(host.dp(6),0,0,0);
+                top.addView(stars);
+                if (selected) host.label(box,"已选",12,MainActivity.GREEN,true,2);
+            } else if (selected) {
                 TextView tag = new TextView(host);
                 tag.setText("已选");
                 tag.setTextSize(13);
@@ -391,10 +438,12 @@ final class ScenarioDialog {
         List<ScenarioGuide> choices = targets.ordered(goal, filter);
         int count = goal == ScenarioGuide.ALL ? 0 : targets.recommended(goal,filter).size();
         String[] names = new String[choices.size()];
+        int[] ratings=goal==ScenarioGuide.ALL ? null : new int[choices.size()];
         for (int i = 0; i < names.length; i++) {
             ScenarioGuide entry = choices.get(i);
             ScenarioBuilds build = ScenarioBuilds.forBook(entry.id, route);
             String traits = host.runners.traits(runner);
+            if (ratings!=null) ratings[i]=targets.fitRating(i<count,traits,goal,filter,build);
             String match = traits == null ? "" : goal == ScenarioGuide.RACE
                     ? targets.fitsRace(traits,filter) ? " · 大赛适性 B 以上" : " · 核对大赛适性"
                     : ScenarioBuilds.fits(traits,build.min,build.max) ? " · 参考路线适性 B 以上" : " · 核对适性";
@@ -402,12 +451,12 @@ final class ScenarioDialog {
                     : goal == ScenarioGuide.BLUE ? build.style : entry.use;
             names[i] = entry.name + "\n" + (i < count ? "推荐 · " : "") + reason + match;
         }
-        pick("全部 " + choices.size() + " 个剧本" + (count > 0 ? " · 推荐 " + count + " 个" : ""), names, choices.indexOf(book), index -> {
+        pickCards(host,"全部 " + choices.size() + " 个剧本" + (count > 0 ? " · 推荐 " + count + " 个" : ""), names, choices.indexOf(book), index -> {
             book = choices.get(index);
             boolean checked = sync.isChecked();
             refresh();
             sync.setChecked(checked);
-        });
+        },ratings);
     }
 
     private void pickRunner() {
@@ -437,7 +486,8 @@ final class ScenarioDialog {
 
     private void setRunner(String label) {
         runner = label;
-        renderRunner();
+        targets.manualPair="";
+        refresh();
     }
 
     private EditText input(LinearLayout parent, String hint) {

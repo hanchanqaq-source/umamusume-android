@@ -74,7 +74,8 @@ final class LegendTargetDialog {
             LegendTarget bound = saved(p);
             boolean same = bound != null && RunnerCatalog.title(bound.label).equals(label);
             p.edit().putString("draft",same ? "" : label).remove("draftFull").remove("draftAlias").apply();
-            Toast.makeText(host, same ? "已选已核对的目标" : "已选 " + label + "，请核对样本", Toast.LENGTH_SHORT).show();
+            host.render();
+            ShardDialog.show(host,label);
         });
     }
 

@@ -57,13 +57,14 @@ final class ClubRequestDialog {
         String scope = shoes.isEmpty() ? "仅优胜锦旗" : flags.isEmpty() ? "仅运动鞋" : "运动鞋和优胜锦旗";
         new AlertDialog.Builder(host).setTitle("核对可见项 · " + scope)
                 .setMessage(data + "\n\n只比较已读到的可见项。「？」表示名称未确认，请填入清单后对照画面补全。"
-                        + "9,999+ 的道具以 - 标记，暂不参与比较。填入会替换编辑框内容，保存后才生效。")
+                        + "9,999+ 的道具以 - 标记，暂不参与比较。只合并读到的条目，保存后生效。")
                 .setPositiveButton("填入清单", (d, w) -> {
                     if (!data.equals(recent())) {
                         Toast.makeText(host, "读取结果已变更，请重新核对", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    rows.setText(data);
+                    try {rows.setText(ClubRequest.merge(rows.getText().toString(),data));}
+                    catch (IllegalArgumentException e) {rows.setError(e.getMessage());return;}
                     rows.requestFocus();
                 }).setNegativeButton("返回", null).show();
     }
@@ -71,9 +72,22 @@ final class ClubRequestDialog {
     static String summary(MainActivity host) {
         SharedPreferences p = host.getSharedPreferences("club_request",0);
         String name = p.getString("preferred","").trim();
-        if (name.isEmpty()) return p.getInt("gap",0)==0 ? "默认 · 优先库存最少" : "低库存优先 · 相差 " + p.getInt("gap",0) + " 件内并列";
-        int aim = p.getInt("aim",0);
-        return "指定 · " + name + (aim>0 ? " · 补到 " + aim + " 件" : "");
+        int aim=p.getInt("aim",0);
+        Map<String,Integer> counts;
+        try { counts=ClubRequest.parse(p.getString("rows","")); }
+        catch (IllegalArgumentException e) {return "库存格式待核对";}
+        if (name.isEmpty()) {
+            Integer min=null;
+            String item="";
+            for (Map.Entry<String,Integer> entry : counts.entrySet()) {
+                int n=entry.getValue();
+                if (n>=0 && (min==null || n<min)) {min=n;item=entry.getKey();}
+            }
+            return "低库存优先 · "+(min==null ? "还没有库存记录" : item+" 最少，"+min+" 件");
+        }
+        Integer count=counts.get(name);
+        return name+" · "+(count==null ? "库存待录入" : count<0 ? "已跳过" : "持有 "+count+" 件")+
+                (aim<=0 ? "" : count==null || count<0 ? " · 目标 "+aim : count>=aim ? " · 已达标" : " · 还差 "+(aim-count)+" 件");
     }
 
     private static void choose(MainActivity host, EditText rows, EditText preferred, boolean asc) {
@@ -88,21 +102,34 @@ final class ClubRequestDialog {
             rows.requestFocus();
             return;
         }
-        for (String name : new String[]{"短距離運動鞋","一哩運動鞋","中距離運動鞋","長距離運動鞋","沙地運動鞋"})
-            if (!names.contains(name)) names.add(name);
-        String[] labels = new String[names.size()+2];
-        labels[0] = "默认 · 先选库存最少的";
-        for (int i=0; i<names.size(); i++) {
-            String name = names.get(i);
-            Integer n = stock.get(name);
-            labels[i+1] = name + "　" + (n==null ? "未录入" : n<0 ? "跳过" : n+" 件");
-        }
-        labels[labels.length-1] = "＋ 录入优胜锦旗或其他道具";
-        new AlertDialog.Builder(host).setTitle(asc ? "持有数从少到多" : "持有数从多到少")
-                .setItems(labels,(d,i) -> {
-                    if (i==0) { preferred.setText(""); return; }
-                    String name = i==labels.length-1 ? "" : names.get(i-1);
-                    Integer value = stock.get(name);
+        for (String name : TourPlan.items())
+            if (!TourPlan.DREAM.equals(name) && !names.contains(name)) names.add(name);
+        ScrollView scroll=new ScrollView(host);
+        LinearLayout list=new LinearLayout(host);
+        list.setOrientation(1);
+        list.setPadding(host.dp(15),0,host.dp(15),host.dp(12));
+        scroll.addView(list);
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle(asc ? "库存 · 从少到多" : "库存 · 从多到少")
+                .setView(scroll).setNeutralButton(asc ? "改为降序" : "改为升序",(d,i)->choose(host,rows,preferred,!asc))
+                .setNegativeButton("返回",null).show();
+        list.addView(host.button("默认 · 库存最少优先",MainActivity.WHITE,GREEN,v->{
+            preferred.setText("");dialog.dismiss();
+        }),host.full(8));
+        host.label(list,"图标为示意，点道具填持有数。可请求范围以社团列表为准。",13,MUTED,false,8);
+        names.add(0,"");
+        for (String name : names) {
+            Integer value=stock.get(name);
+            Button target=host.button(name.isEmpty() ? "＋ 其他道具" : name+"\n"+
+                    (value==null ? "库存未知" : value<0 ? "已跳过" : "持有 "+value+" 件"),
+                    INK, !name.isEmpty() && name.equals(preferred.getText().toString()) ? MainActivity.MINT : MainActivity.PALE,null);
+            if (!name.isEmpty()) {
+                int shoe=java.util.Arrays.asList(TourPlan.SHOES).indexOf(name);
+                target.setCompoundDrawables(MarkLegend.symbol(host,shoe<0 ? 16 : new int[]{5,10,11,12,13}[shoe],38),null,null,null);
+                target.setCompoundDrawablePadding(host.dp(10));
+                target.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            }
+            list.addView(target,host.full(6));
+            target.setOnClickListener(clicked -> {
                     LinearLayout form = new LinearLayout(host);
                     form.setPadding(host.dp(18),0,host.dp(18),host.dp(10));
                     form.setOrientation(LinearLayout.VERTICAL);
@@ -137,9 +164,11 @@ final class ClubRequestDialog {
                             } catch (IllegalArgumentException error) { item.setError(error.getMessage()); return; }
                             if (id==AlertDialog.BUTTON_POSITIVE) preferred.setText(key);
                             edit.dismiss();
+                            dialog.dismiss();
+                            if (id==AlertDialog.BUTTON_NEUTRAL) choose(host,rows,preferred,asc);
                         });
-                }).setNeutralButton(asc ? "改为降序" : "改为升序",(d,i) -> choose(host,rows,preferred,!asc))
-                .setNegativeButton("返回",null).show();
+            });
+        }
     }
 
     static void show(MainActivity host) {
@@ -161,6 +190,7 @@ final class ClubRequestDialog {
         preferred.setHint("默认 · 最低库存优先");
         preferred.setText(prefs.getString("preferred", ""));
         form.addView(host.button("选择道具与数量",MainActivity.WHITE,GREEN,v -> choose(host,rows,preferred,true)),host.full(12));
+        DailyScanDialog.controls(host,form,DailyScanDialog.STOCK,rows);
         host.label(form,"指定道具 · 留空按最低库存",14,INK,true,10);
         form.addView(preferred, host.full(0));
         EditText aim = new EditText(host);
@@ -187,7 +217,7 @@ final class ClubRequestDialog {
         rows.setMinLines(2);
         rows.setGravity(Gravity.TOP | Gravity.START);
         rows.setContentDescription("道具名称和库存清单");
-        rows.setHint("道具甲 12\n道具乙 8");
+        rows.setHint("暂无记录，可点上面选择道具");
         rows.setText(prefs.getString("rows", ""));
         form.addView(rows, host.full(2));
 
@@ -215,9 +245,9 @@ final class ClubRequestDialog {
         host.label(advanced, "关闭轮换时固定选并列项中最靠前的一个。指定道具优先，不可请求时不替换。",
                 14, MUTED, false, 2);
 
-        boolean completed = !last.isEmpty() && prefs.getString("pending", "").isEmpty();
+        DailyChecklist opened=host.jobsEditor.read();
         AlertDialog.Builder builder = new AlertDialog.Builder(host).setTitle("社团道具请求")
-                .setView(scroll).setPositiveButton(completed ? "准备下一次" : "保存并查看", null)
+                .setView(scroll).setPositiveButton("保存并查看", null)
                 .setNegativeButton("关闭", null);
         boolean hasReadings = !recent().isEmpty();
         if (hasReadings) builder.setNeutralButton("核对读取", null);
@@ -250,6 +280,12 @@ final class ClubRequestDialog {
             prefs.edit().putString("rows", inventory).putString("preferred", target)
                     .putInt("aim",goal).putInt("gap", limit).putBoolean("rotate", rotate.isChecked())
                     .putString("pending", suggestion.id).apply();
+            host.render();
+            if (!host.jobsEditor.read().pending(DailyChecklist.CLUB)) {
+                host.message("已保存道具设置。社团请求当前不在待办中。");
+                settings.dismiss();
+                return;
+            }
             if (suggestion.item.isEmpty()) {
                 new AlertDialog.Builder(host).setTitle("设置已保存 · 暂无建议")
                         .setMessage(suggestion.reason).setPositiveButton("返回修改", null).show();
@@ -260,9 +296,12 @@ final class ClubRequestDialog {
                             + "」后再确认。仅记录这次选择，库存仍需手动更新。")
                     .setNegativeButton("返回", null)
                     .setPositiveButton("本人确认发布成功", (d, w) -> {
+                        if (opened.day!=host.jobsEditor.read().day || !host.canEditScenario() ||
+                                !host.jobsEditor.read().pending(DailyChecklist.CLUB)) { host.message("待办已变更，请重新核对");return; }
                         if (suggestion.confirm(prefs.getString("pending", ""), true)) {
                             prefs.edit().putString("last", suggestion.item).remove("pending").apply();
                             shoes = flags = "";
+                            host.jobsEditor.completed(DailyChecklist.CLUB,true,opened.day);
                             Toast.makeText(host, "本机已记录 · " + suggestion.item, Toast.LENGTH_SHORT).show();
                         } else {
                             Toast.makeText(host, "建议已过期或已记录", Toast.LENGTH_SHORT).show();

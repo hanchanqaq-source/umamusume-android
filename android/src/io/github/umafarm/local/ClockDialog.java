@@ -63,7 +63,7 @@ final class ClockDialog {
     void open() {
         ScrollView scroll=new ScrollView(host);
         LinearLayout box=form(scroll);
-        CheckBox enabled=toggle(box,"允许本局使用闹钟",policy.enabled());
+        CheckBox enabled=toggle(box,"允许用库存闹钟重赛",policy.enabled());
         CheckBox once=toggle(box,"同一场最多用 1 个",policy.oncePerRace());
         host.label(box,"可重赛的赛事",15,MainActivity.GREEN,true,10);
         CheckBox[] flags=new CheckBox[TYPES.length];
@@ -77,11 +77,33 @@ final class ClockDialog {
         host.label(box,"整局最多消耗多少个库存闹钟（0–99）",14,MainActivity.INK,true,8);
         EditText cap=field(box,"整局上限",true);
         cap.setText(String.valueOf(policy.limit()));
-        host.label(box, (session==null ? "只用于下次普通单局，离开进程后失效。" :
+        android.content.SharedPreferences prefs=host.getSharedPreferences("plan",0);
+        host.label(box,"剩余库存（个）　　　 提醒线（个）",14,MainActivity.INK,true,8);
+        LinearLayout pair=new LinearLayout(host);
+        box.addView(pair,host.full(0));
+        EditText stock=new EditText(host), low=new EditText(host);
+        stock.setHint("未知可留空");
+        stock.setContentDescription("剩余库存");
+        low.setContentDescription("提醒线");
+        for (EditText e : new EditText[]{stock,low}) {
+            e.setInputType(InputType.TYPE_CLASS_NUMBER);
+            e.setSelectAllOnFocus(true);
+            pair.addView(e,host.weighted(e==stock ? 0 : 8));
+        }
+        if (session==null) {
+            DailyScanDialog.controls(host,box,DailyScanDialog.ALARM,stock);
+            String report=prefs.getString("alarmReport","");
+            if (!report.isEmpty()) host.label(box,"上次 · "+report,13,MainActivity.MUTED,false,5);
+        }
+        int saved=prefs.getInt("clockStock",-1);
+        if (saved>=0) stock.setText(String.valueOf(saved));
+        low.setText(String.valueOf(prefs.getInt("clockLow",10)));
+        host.label(box,"规则一直保留，开新局只重算当局用量。登记后更新余量，达到提醒线会提示。"+
+                (session==null ? "" :
                 "本局已登记 "+policy.used()+" 个，另有 "+policy.freeUsed()+" 次免费重赛。")+
                 "免费不扣库存额度。只做判断与登记，须在游戏中手动重赛，不用宝石或购买。",
                 13,MainActivity.MUTED,false,6);
-        AlertDialog.Builder builder=new AlertDialog.Builder(host).setTitle("闹钟重赛 · 单局")
+        AlertDialog.Builder builder=new AlertDialog.Builder(host).setTitle("闹钟重赛 · 长期设置")
                 .setView(scroll).setPositiveButton("保存",null).setNegativeButton("取消",null);
         if (session!=null) builder.setNeutralButton("保存并核对", null);
         AlertDialog dialog=builder.show();
@@ -89,6 +111,9 @@ final class ClockDialog {
             if (!valid()) {dialog.dismiss();return;}
             String value=cap.getText().toString().trim();
             if (!value.matches("[0-9]{1,2}")) {cap.setError("请输入 0 到 99");return;}
+            String left=stock.getText().toString().trim(), threshold=low.getText().toString().trim();
+            if (!left.matches("[0-9]{0,7}")) {stock.setError("最多 7 位");return;}
+            if (!threshold.matches("[0-9]{1,7}")) {low.setError("请填写提醒线");return;}
             EnumSet<Race> types=EnumSet.noneOf(Race.class);
             for (int i=0;i<TYPES.length;i++) if (flags[i].isChecked()) types.add(TYPES[i]);
             if (enabled.isChecked() && types.isEmpty()) {
@@ -97,6 +122,7 @@ final class ClockDialog {
             if (!policy.configure(enabled.isChecked(), once.isChecked(),Integer.parseInt(value),types)) {
                 cap.setError("请核对本局已用数和上限");return;
             }
+            host.saveClocks(policy,left.isEmpty() ? -1 : Integer.parseInt(left),Integer.parseInt(threshold));
             dialog.dismiss();
         };
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->save.run());
@@ -114,7 +140,7 @@ final class ClockDialog {
         Spinner race=new Spinner(host);
         race.setAdapter(new ArrayAdapter<>(host,android.R.layout.simple_spinner_dropdown_item,NAMES));
         box.addView(race,host.full(6));
-        EditText inventory=field(box,"当前库存",true);
+        EditText inventory=field(box,"重赛前的实际库存，请重新核对",true);
         CheckBox loss=toggle(box,"已确认这场未获胜",false);
         CheckBox retry=toggle(box,"仍可继续挑战",false);
         CheckBox free=toggle(box,"本次明确标为免费",false);
@@ -138,7 +164,15 @@ final class ClockDialog {
                 prompt.setPositiveButton("已手动重赛，登记",(d,w)->{
                     if (!valid()) return;
                     ClockPolicy.Decision answer=policy.confirm(input,receipt);
-                    Toast.makeText(host,answer.reason,Toast.LENGTH_LONG).show();
+                    String note=answer.reason;
+                    if (answer.allowed) {
+                        int remaining=input.inventory-(answer.free ? 0 : 1);
+                        android.content.SharedPreferences prefs=host.getSharedPreferences("plan",0);
+                        prefs.edit().putInt("clockStock",remaining).apply();
+                        String warning=ClockPolicy.warning(remaining,prefs.getInt("clockLow",10));
+                        if (!warning.isEmpty()) note+=" · "+warning;
+                    }
+                    Toast.makeText(host,note,Toast.LENGTH_LONG).show();
                     review.dismiss();
                 });
             }

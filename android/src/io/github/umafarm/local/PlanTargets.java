@@ -10,7 +10,20 @@ final class PlanTargets {
     static final String[] JOBS = {"社团 · 读取库存", "传奇 · 核对碎片", "竞技场 · 已报名第 5 场快进"};
     static final String[] MODES = {"club","legend","stadium"};
     int extra = -1, surface, style = 4;
-    String skills = "";
+    String skills = "", manualPair = "", parents = "";
+
+    static String template(int style,int distance) {
+        String group=SkillGroups.EXAMPLES[style];
+        if (distance<0 || distance>=4) return group;
+        String type=new String[]{"短距離","一哩","中距離","長距離"}[distance];
+        return group+"、"+type+"彎道○、"+type+"直線○";
+    }
+
+    int fitRating(boolean recommended,String traits,int goal,int filter,ScenarioBuilds build) {
+        if (goal==ALL) return 0;
+        boolean fits=goal==RACE ? fitsRace(traits,filter) : ScenarioBuilds.fits(traits,build.min,build.max);
+        return (recommended ? 2 : 0)+(fits ? 1 : 0);
+    }
     RaceDraft schedule = new RaceDraft(null);
 
     static int secondary(int primary, int second) {

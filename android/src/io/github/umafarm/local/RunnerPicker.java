@@ -136,6 +136,17 @@ final class RunnerPicker {
     private final SharedPreferences saved;
     private Picker pending;
 
+    int grade(String label) {
+        Entry entry=catalog.find(label);
+        return entry==null ? -1 : stars(entry);
+    }
+
+    java.util.List<Entry> owned() {
+        java.util.List<Entry> pool=new java.util.ArrayList<>();
+        for (Entry e : catalog.entries) if (RunnerCatalog.owned(stars(e))) pool.add(e);
+        return pool;
+    }
+
     private int stars(Entry entry) {
         return saved.getInt(entry.id, entry.stars);
     }
@@ -194,7 +205,7 @@ final class RunnerPicker {
             LinearLayout box = new LinearLayout(host);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(host.dp(12), host.dp(2), host.dp(12), 0);
-            if (legend) host.label(box,"繁中服 · 截至 2026 年 7 月 23 日。无需持有，点头像选择碎片。",14,MUTED,false,4);
+            if (legend) host.label(box,"繁中服 · 截至 2026 年 7 月 23 日。点头像选择并填写碎片数，绿色边框为当前选择。",14,MUTED,false,4);
             else if (!manage) {
                 LinearLayout bar = new LinearLayout(host);
                 box.addView(bar,host.full(4));
@@ -265,7 +276,19 @@ final class RunnerPicker {
             scroll.addView(list);
             AlertDialog popup = new AlertDialog.Builder(host).setTitle("更新已拥有").setView(scroll)
                     .setNegativeButton("返回", null).create();
-            LinearLayout scan = ScenarioDialog.tile(host,list,0xffe7f5ee,false);
+            LinearLayout live=ScenarioDialog.tile(host,list,0xffe7f5ee,false);
+            host.label(live,"直接读游戏列表",17,GREEN,true,0);
+            host.label(live,"先打开「培育賽馬娘一覽」五列头像页。授权系统共享后，每隔约两秒读一页，最多八页。请自己缓慢翻页。回这里核对后才写入。",14,INK,false,5);
+            String report=host.getSharedPreferences("plan",0).getString("rosterReport","");
+            if (!report.isEmpty()) host.label(live,"上次 · "+report,13,MUTED,false,5);
+            RosterScan.Batch result=LiveRoster.result();
+            if (result!=null) live.addView(host.button("核对上次结果 · "+result.seen.size()+" 个版本",WHITE,GREEN,v->{
+                popup.dismiss();review(result);
+            }),host.full(8));
+            live.addView(host.button("只读扫描 · 不点游戏",GREEN,WHITE,v->{
+                popup.dismiss();host.requestProjection(MainActivity.ROSTER_DISPLAY);
+            }),host.full(8));
+            LinearLayout scan = ScenarioDialog.tile(host,list,0xfff1f5f3,false);
             host.label(scan,"识别列表截图",17,GREEN,true,0);
             host.label(scan,"在「培育賽馬娘一覽」截下五列头像和星数。可多选完整竖屏原图，翻页时保留一行重叠。",14,INK,false,6);
             scan.addView(host.button("选择本机截图 · 可多选",WHITE,GREEN,v -> {
@@ -426,10 +449,11 @@ final class RunnerPicker {
                 version.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 version.setAutoSizeTextTypeUniformWithConfiguration(10,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 grade = host.label(info,"",13,0xffac5c00,true,2);
-                grade.setMaxLines(1);
+                grade.setMaxLines(legend ? 2 : 1);
+                grade.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 // GridView advances by the last tile's height. Keep both columns on the same baseline.
                 setLayoutParams(new GridView.LayoutParams(MATCH_PARENT,
-                        host.dp(Math.max(88, Math.round(72 * getResources().getConfiguration().fontScale) + 16))));
+                        host.dp((legend ? 20 : 0)+Math.max(92, Math.round(76 * getResources().getConfiguration().fontScale) + 16))));
             }
 
             void bind(Entry entry) {
@@ -444,7 +468,7 @@ final class RunnerPicker {
                 else image.setImageBitmap(bitmap);
                 name.setText(entry.name);
                 version.setText(entry.costume);
-                String status = legend ? (selected ? "已选碎片" : "可选碎片") : rating(entry);
+                String status = legend ? ShardDialog.summary(host,entry.fullName) : rating(entry);
                 grade.setText(status);
                 grade.setTextColor(legend ? GREEN : stars(entry) > 0 ? 0xffac5c00 : stars(entry) == 0 ? 0xffa44231 : MUTED);
                 setContentDescription(entry.fullName + "，" + status + (selected ? "，当前选择" : ""));

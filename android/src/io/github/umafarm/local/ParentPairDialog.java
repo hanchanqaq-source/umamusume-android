@@ -29,8 +29,8 @@ final class ParentPairDialog {
     private final List<Candidate> candidates = new ArrayList<>();
     private LinearLayout list;
 
-    static void show(MainActivity host, String runner, int goal, int filter, PlanTargets targets) {
-        new ParentPairDialog(host).open(runner == null ? "" : runner.trim(),goal,filter,targets);
+    static void show(MainActivity host, String runner, int goal, int filter, PlanTargets targets,Runnable refresh) {
+        new ParentPairDialog(host).open(runner == null ? "" : runner.trim(),goal,filter,targets,refresh);
     }
 
     private ParentPairDialog(MainActivity host) {
@@ -80,7 +80,7 @@ final class ParentPairDialog {
         return line;
     }
 
-    private void open(String runner, int goal, int filter, PlanTargets targets) {
+    private void open(String runner, int goal, int filter, PlanTargets targets,Runnable onClose) {
         ScrollView scroll = new ScrollView(host);
         LinearLayout box = body(scroll);
         EditText main = runner.isEmpty() ? input(box, "培育角色", "", "游戏原名，不含版本") : null;
@@ -99,6 +99,7 @@ final class ParentPairDialog {
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle("双亲试配")
                 .setView(scroll).setNegativeButton("关闭", null)
                 .setNeutralButton("添加候选", null).setPositiveButton("试配", null).show();
+        dialog.setOnDismissListener(b->onClose.run());
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> edit(null));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
@@ -113,8 +114,7 @@ final class ParentPairDialog {
         Toast.makeText(host, msg, Toast.LENGTH_LONG).show();
     }
 
-    private void refresh() {
-        list.removeAllViews();
+    private int load() {
         candidates.clear();
         int invalid = 0;
         for (Map.Entry<String,?> item : saved.getAll().entrySet()) {
@@ -128,6 +128,12 @@ final class ParentPairDialog {
             } catch (JSONException | IllegalArgumentException bad) { invalid++; }
         }
         candidates.sort((a,b) -> a.idKey.compareTo(b.idKey));
+        return invalid;
+    }
+
+    private void refresh() {
+        list.removeAllViews();
+        int invalid=load();
         host.label(list, "本机候选 · " + candidates.size(), 16, INK, true, 8);
         host.label(list, "点候选可修改或删除。只保存你确认过的候选，试配目标不保存。", 13, MUTED, false, 3);
         if (invalid > 0) host.label(list, "有 " + invalid + " 条记录无法读取，已跳过。", 13, 0xff984500, false, 6);
@@ -139,6 +145,43 @@ final class ParentPairDialog {
             card.setFocusable(true);
             card.setOnClickListener(v -> edit(c));
         }
+    }
+
+    private static String identity(Pair p) {
+        return p.left.idKey.length()+":"+p.left.idKey+p.right.idKey;
+    }
+
+    static String select(MainActivity host,String runner,int goal,int filter,PlanTargets targets,boolean open,Runnable refresh) {
+        ParentPairDialog form=new ParentPairDialog(host);
+        form.load();
+        targets.parents="";
+        if (runner.isEmpty()) return "先选择培育角色";
+        String blue=goal==ScenarioGuide.BLUE ? BLUE[filter+1] : BLUE[0];
+        String red=goal==ScenarioGuide.RACE ? ScenarioGuide.DISTANCE[filter] : RED[0];
+        Report report;
+        try {report=rank(form.candidates,runner,blue,red,goal==ScenarioGuide.ALL ? "" : targets.skills,true);}
+        catch (IllegalArgumentException e) {return e.getMessage();}
+        if (report.pairs.isEmpty()) return "还没有可配对的候选";
+        Pair best=report.pairs.get(0);
+        boolean manual=false;
+        for (Pair p : report.pairs) if (identity(p).equals(targets.manualPair)) {
+            best=p; manual=true;break;
+        }
+        if (!manual) targets.manualPair="";
+        targets.parents=(manual ? "自选" : "推荐")+" · "+best.left.label()+" ＋ "+best.right.label();
+        if (open) {
+            String[] labels=new String[report.pairs.size()+1];
+            labels[0]="使用自动推荐 · 随目标更新";
+            int j=1;
+            for (Pair pair : report.pairs)
+                labels[j++]=pair.left.label()+" ＋ "+pair.right.label()+"\n因子命中 "+pair.hits+" · 共同 GⅠ "+
+                        pair.shared.size()+" · 蓝 "+pair.blueStars+" 星";
+            new AlertDialog.Builder(host).setTitle("双亲自选 · 按目标命中排序")
+                    .setItems(labels,(b,w)->{
+                        targets.manualPair=w==0 ? "" : identity(report.pairs.get(w-1));refresh.run();
+                    }).setNegativeButton("返回",null).show();
+        }
+        return targets.parents+"\n因子命中 "+best.hits+" · 同胜 GⅠ "+best.shared.size()+" · 蓝 "+best.blueStars+" 星";
     }
 
     private void edit(Candidate old) {
