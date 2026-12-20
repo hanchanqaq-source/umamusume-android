@@ -64,18 +64,46 @@ final class BreedingDialog {
         host.section(box, screen.purpose(id)).setText(saved.contains(key+"blue") ? "已保存" : "默认条件");
         screen.factor(box,"蓝因子",0xff255fa4,BLUE[saved.getInt(key+"blue",0)] + "   本体"
                 + minimum(saved.getString(key+"self","3")) + "   合计" + minimum(saved.getString(key+"family","9")));
+        screen.hint(box,"蓝色传五维属性。6 耐 3 速是本体和双亲合计。");
         screen.factor(box,"红因子",0xffb44749,RED[saved.getInt(key+"red",0)] + "   本体"
                 + minimum(saved.getString(key+"stars","1")));
+        screen.hint(box,"红色提升适性，包括场地、距离或跑法。");
         screen.factor(box,"白因子",MUTED,"总数" + minimum(saved.getString(key+"total","0"))
                 + "   指定命中" + minimum(saved.getString(key+"hits","0")));
-        screen.factor(box,"TP 重抽",GREEN,saved.getBoolean(key+"reroll",false) ?
-                "最多 " + saved.getString(key+"limit","1") + " 次   保留 " + saved.getString(key+"reserve","0") + " TP" :
-                "建议已关闭");
-        host.label(box,"收藏标记怎么用",15,INK,true,14);
-        for (int i = 0; i < MARKS.length; i++) {
-            int icon = saved.getInt(key + "icon" + i, i);
-            screen.factor(box, ICONS[icon], GREEN, WHY[i]);
-        }
+        screen.hint(box,"白色包括技能提示、比赛和剧本因子。学过的技能不一定会变成可传的白因子。");
+    }
+
+    static void reroll(MainActivity host) {
+        BreedingDialog screen = new BreedingDialog(host,null);
+        screen.budget(screen.lastPlan());
+    }
+
+    private void budget(int id) {
+        String key = "plan." + id + ".";
+        ScrollView scroll = new ScrollView(host);
+        LinearLayout box = form(scroll);
+        host.label(box,"结算核对用途 · " + purpose(id),16,GREEN,true,0);
+        hint(box,"与种马页当前保存的筛选用途同步。只计算建议，不会用 TP 或宝石。");
+        CheckBox reroll = check(box,"建议用 TP 重抽因子",plans.getBoolean(key+"reroll",false));
+        LinearLayout line = row(box);
+        EditText limit = field(line,"每局最多次数",plans.getString(key+"limit","1"),true);
+        EditText reserve = field(line,"抽后保留 TP",plans.getString(key+"reserve","0"),true);
+        line.setVisibility(reroll.isChecked() ? View.VISIBLE : View.GONE);
+        reroll.setOnCheckedChangeListener((v,on) -> line.setVisibility(on ? View.VISIBLE : View.GONE));
+        hint(box,"开启后，在「种马 → 手动核对本局因子」填写本局 TP 和价格。已有保留价值时不建议重抽。");
+        AlertDialog dialog = new AlertDialog.Builder(host).setTitle("TP 重抽建议")
+                .setView(scroll).setNegativeButton("取消",null).setPositiveButton("保存",null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!host.canEditScenario()) { notice("计划已锁定"); return; }
+            SharedPreferences.Editor save = plans.edit().putBoolean(key+"reroll",reroll.isChecked());
+            if (reroll.isChecked()) {
+                int n = number(limit), r = number(reserve);
+                if (n < 1 || n > 99 || r < 0 || r > 999) { notice("最多次数填 1–99，保留 TP 填 0–999"); return; }
+                save.putString(key+"limit",String.valueOf(n)).putString(key+"reserve",String.valueOf(r));
+            }
+            save.apply();
+            dialog.dismiss();
+        });
     }
 
     private static String minimum(String n) {
@@ -222,13 +250,7 @@ final class BreedingDialog {
         hint(box,"点模板可预览。保存只影响当前用途。");
         LinearLayout shortcuts = row(box);
         TextView rules = host.label(box,"",14,INK,false,10);
-        CheckBox reroll = check(box,"建议用 TP 重抽因子",plans.getBoolean(key+"reroll",false));
-        LinearLayout budget = row(box);
-        EditText limit = field(budget,"每局最多次数",plans.getString(key+"limit","1"),true);
-        EditText reserve = field(budget,"抽后保留 TP",plans.getString(key+"reserve","0"),true);
-        budget.setVisibility(reroll.isChecked() ? View.VISIBLE : View.GONE);
-        reroll.setOnCheckedChangeListener((v,yes) -> budget.setVisibility(yes ? View.VISIBLE : View.GONE));
-        hint(box,"只给建议，不会消耗 TP 或自动打标。");
+        hint(box,"按结算出的因子给收藏建议。重抽预算在培育页设置。");
         LinearLayout details = fold(box,"自定义筛选");
         LinearLayout colors = row(details);
         Spinner blue = pick(colors,"蓝因子",BLUE,plans.getInt(key+"blue",0));
@@ -313,10 +335,10 @@ final class BreedingDialog {
             p.minHits = number(hits);
             p.minWhites = number(total);
             p.wanted = names(wanted);
-            p.reroll = reroll.isChecked();
+            p.reroll = plans.getBoolean(key+"reroll",false);
             if (p.reroll) {
-                p.limit = number(limit);
-                p.reserveTp = number(reserve);
+                p.limit = StableFilter.number(plans.getString(key+"limit","1"));
+                p.reserveTp = StableFilter.number(plans.getString(key+"reserve","0"));
             }
             String error = BreedingPolicy.validate(p);
             if (!error.isEmpty()) { notice(error); return; }
@@ -335,9 +357,7 @@ final class BreedingDialog {
                     .putInt(key+"blue",blue.getSelectedItemPosition()).putInt(key+"red",red.getSelectedItemPosition())
                     .putString(key+"self",""+p.minSelf).putString(key+"family",""+p.minFamily)
                     .putString(key+"stars",""+p.minRed).putString(key+"wanted",String.join("、",p.wanted))
-                    .putString(key+"hits",""+p.minHits).putString(key+"total",""+p.minWhites)
-                    .putBoolean(key+"reroll",p.reroll);
-            if (p.reroll) save.putString(key+"limit",""+p.limit).putString(key+"reserve",""+p.reserveTp);
+                    .putString(key+"hits",""+p.minHits).putString(key+"total",""+p.minWhites);
             for (int i=0; i<chosen.length; i++) save.putInt(key+"icon"+i,chosen[i]);
             Runnable commit = () -> {
                 save.apply();

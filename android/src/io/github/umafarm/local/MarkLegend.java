@@ -38,19 +38,20 @@ final class MarkLegend {
     };
     private static final String[] IDEAS = {
             "种马优选", "蓝因子候选", "目标技能候选", "大赛主力", "大赛替补", "领头 · 先鋒",
-            "蓝因子组合", "回复技能", "加速技能", "赛事白因子", "居中 · 弯道", "通用技能", "前列 · 正面對決", "后追 · 直線一口氣", "双亲备选"
+            "技能 ＋ 9 蓝", "技能 ＋ 6–8 蓝", "技能 ＋ 3–5 蓝", "赛事白因子", "居中 · 弯道", "通用技能", "前列 · 正面對決", "后追 · 直線一口氣", "双亲备选"
     };
     private static final String[] EXAMPLES = {
             "想留作亲本时，一起核对技能和蓝因子。", "暂时拿不定主意时留到下次择亲前复核。",
             "保留能传目标技能的亲本。", "这匹直接上场。看赛道、跑法、五维和已经学会的技能，不按三蓝淘汰。",
             "备用阵容或不同赛道需要的成品。同样从种马淘汰候选中排除。", "",
-            "家族合计 9 蓝可能是 9 耐，也可能是 6 耐 3 速。按实际分布核对。", "留作回复技能的亲本。",
-            "按目标赛道核对终盘加速技能。", "想保留指定比赛的白因子时，可以按赛事整理。",
+            "白因子命中且同属性合计 9 星。6 耐 3 速的最高单项是 6 星。", "命中技能，同属性合计 6 至 8 星。",
+            "命中技能，同属性 3 至 5 星。留作技能备用。", "想保留指定比赛的白因子时，可以按赛事整理。",
             "", "", "", "", "挑好一位亲本后，把另一侧的备选放在一起比较。"
     };
     static int suggested(MainActivity host, StableFilter.Row row, int[] icons) {
         int fallback = row.group < 3 ? icons[row.group] : -1;
         int icon = row.raceIcon;
+        if (row.auto && row.tag >= 0 && icons[row.group] == row.group) icon = row.tag;
         if (icon < 0 && row.skill >= 0 && (row.group == 0 || row.group == 2)
                 && icons[row.group] == row.group) icon = SkillGroups.ICONS[row.skill];
         if (icon < 0 || !host.getSharedPreferences("mark_legend",0).getString("icon."+icon,"").isEmpty()) return fallback;
@@ -81,7 +82,7 @@ final class MarkLegend {
     private void open() {
         ScrollView scroll = new ScrollView(host);
         LinearLayout list = form(scroll);
-        host.label(list, "先分上场和留种。点图标看技能、用途或写备注。每匹只建议一个标记。", 14, MUTED, false, 0);
+        host.label(list, "黑桃代表大赛主力。种马命中技能后，白饭、饮料、巧克力分别表示同属性 9、6–8、3–5 蓝。跑法另列。点图标看说明或写备注。", 14, MUTED, false, 0);
         host.label(list, "种马 · 本局结算", 16, INK, true, 14).setAccessibilityHeading(true);
         for (int i = 0; i < USES.length; i++) {
             for (int icon = 0; icon < uses.length; icon++)
@@ -91,8 +92,9 @@ final class MarkLegend {
         android.content.res.Configuration config = host.getResources().getConfiguration();
         int columns = config.screenWidthDp < 340 || config.fontScale > 1.2f ? 1 : 2;
         group(list, columns, "大赛马 · 直接上场", 3, 4);
+        group(list, columns, "种马 · 命中技能后的同属性蓝星", 6, 7, 8);
         group(list, columns, "种马 · 想传的技能", SkillGroups.ICONS);
-        group(list, columns, "种马 · 因子与配对", 6, 14, 7, 8, 9, 0, 1, 2);
+        group(list, columns, "种马 · 因子与配对", 14, 9, 0, 1, 2);
         host.label(list, "无标记", 16, INK, true, 18).setAccessibilityHeading(true);
         Button none = host.button("无设定  ·  保留角色，不加图标", MUTED, 0xfff2f5f5, v ->
                 new AlertDialog.Builder(host).setTitle("无设定").setIcon(symbol(host, ICONS.length, 32))

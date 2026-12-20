@@ -152,21 +152,37 @@ final class RunnerPicker {
     }
 
     void open(String current, Consumer<String> choose, Runnable custom, Runnable changed) {
-        new Picker(current, choose, custom, changed, false).show();
+        new Picker(current, choose, custom, changed, false, false).show();
+    }
+
+    void openLegend(String current, Consumer<String> choose) {
+        new Picker(current, choose, null, null, false, true).show();
+    }
+
+    boolean matchesLegend(String label, String name) {
+        Entry entry = catalog.find(label);
+        return entry != null && LegendCatalog.available(entry.id) && entry.name.equals(name);
+    }
+
+    int legendCount() {
+        return catalog.browse("", RunnerCatalog.ListMode.LEGEND, this::stars).size();
     }
 
     private final class Picker extends BaseAdapter {
         final Entry current;
         final Consumer<String> choose;
         final Runnable custom, changed;
-        final boolean manage;
+        final boolean manage, legend;
+        boolean ownedOnly;
+        Button filter;
         final List<Entry> visible = new ArrayList<>();
         AlertDialog dialog;
         EditText query;
         TextView empty;
         GridView grid;
 
-        Picker(String label, Consumer<String> choose, Runnable custom, Runnable changed, boolean manage) {
+        Picker(String label, Consumer<String> choose, Runnable custom, Runnable changed, boolean manage, boolean legend) {
+            this.legend = legend;
             this.changed = changed;
             this.manage = manage;
             this.current = catalog.find(label);
@@ -178,7 +194,18 @@ final class RunnerPicker {
             LinearLayout box = new LinearLayout(host);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(host.dp(12), host.dp(2), host.dp(12), 0);
-            if (!manage) box.addView(host.button("更新已拥有",WHITE,GREEN,v -> update()),host.full(0));
+            if (legend) host.label(box,"繁中服 · 截至 2026 年 7 月 23 日。无需持有，点头像选择碎片。",14,MUTED,false,4);
+            else if (!manage) {
+                LinearLayout bar = new LinearLayout(host);
+                box.addView(bar,host.full(4));
+                filter = host.button("只看已拥有",GREEN,PALE,v -> {
+                    ownedOnly = !ownedOnly;
+                    filter.setText(ownedOnly ? "显示全部" : "只看已拥有");
+                    refresh();
+                });
+                bar.addView(filter,host.weighted(0));
+                bar.addView(host.button("更新已拥有",GREEN,PALE,v -> update()),host.weighted(8));
+            }
             else host.label(box,"点头像核对版本和当前星数，保存后返回选马。",14,MUTED,false,4);
             query = new EditText(host);
             query.setHint("搜索角色名或版本名");
@@ -195,10 +222,17 @@ final class RunnerPicker {
             grid.setOnItemClickListener((parent, view, index, id) -> {
                 Entry entry = visible.get(index);
                 if (manage) { correct(entry); return; }
-                if (RunnerCatalog.owned(stars(entry))) {
+                if (legend || RunnerCatalog.owned(stars(entry))) {
                     dialog.dismiss();
                     choose.accept(entry.fullName);
+                    return;
                 }
+                boolean missing = stars(entry) == 0;
+                new AlertDialog.Builder(host).setTitle(missing ? "未拥有，无法选择" : "持有情况未核对")
+                        .setMessage(entry.fullName + (missing ? "\n已标为未拥有。刚抽到可以更新星数。" :
+                                "\n本机还没有这个版本的持有记录。已有这张卡可核对星数，其他版本不会代替它。"))
+                        .setNegativeButton("返回选马",null)
+                        .setPositiveButton("核对持有情况",(d,w) -> correct(entry)).show();
             });
             android.widget.FrameLayout list = new android.widget.FrameLayout(host);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH_PARENT, host.dp(372), 1);
@@ -211,7 +245,7 @@ final class RunnerPicker {
             list.addView(empty, MATCH_PARENT, MATCH_PARENT);
             grid.setEmptyView(empty);
             AlertDialog.Builder builder = new AlertDialog.Builder(host).setView(box);
-            if (!manage) builder.setNeutralButton("自定义", (d,w) -> custom.run())
+            if (!manage && !legend) builder.setNeutralButton("自定义", (d,w) -> custom.run())
                     .setNegativeButton("暂不指定", (d,w) -> choose.accept(""));
             dialog = builder.setPositiveButton("返回", null).create();
             query.addTextChangedListener(new TextWatcher() {
@@ -248,7 +282,7 @@ final class RunnerPicker {
             host.label(manual,"按头像和版本名补录，或改正已有星数。图鉴里没有的可返回选「自定义」。",14,MUTED,false,5);
             manual.addView(host.button("图鉴补录与校正 · " + catalog.entries.size() + " 个版本",GREEN,WHITE,v -> {
                 popup.dismiss();
-                new Picker(current == null ? "" : current.fullName,choose,custom,this::updated,true).show();
+                new Picker(current == null ? "" : current.fullName,choose,custom,this::updated,true,false).show();
             }),host.full(10));
             host.label(list,"截图只在本机处理。确认后才更新，未出现的角色照常保留。",13,MUTED,false,12);
             popup.show();
@@ -261,25 +295,30 @@ final class RunnerPicker {
 
         private void correct(Entry entry) {
             int was = stars(entry);
-            String[] items = {"未拥有 · 从选马隐藏","★","★★","★★★","★★★★","★★★★★"};
-            int[] value = {was};
+            String[] items = {"未拥有 · 不能选入计划","★","★★","★★★","★★★★","★★★★★"};
+            String[] options = manage ? items : new String[]{"★","★★","★★★","★★★★","★★★★★"};
+            int[] value = {manage ? was : -1};
             AlertDialog edit = new AlertDialog.Builder(host).setTitle(entry.fullName)
-                    .setSingleChoiceItems(items,was,(d,i) -> value[0] = i)
-                    .setNegativeButton("取消",null).setPositiveButton("确认持有状态",null).show();
+                    .setSingleChoiceItems(options,manage ? was : -1,(d,i) -> value[0] = manage ? i : i+1)
+                    .setNegativeButton("取消",null).setPositiveButton(manage ? "确认持有状态" : "确认并选用",null).show();
             edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if (!host.canEditScenario() || value[0] < 0) { notice("请核对星数和计划状态"); return; }
                 if (value[0] == 0 && (entry == current || entry == catalog.find(
                         host.getSharedPreferences("plan",0).getString("scenarioRunner","")))) {
-                    notice("这个版本已在计划中，请先更换角色再隐藏。");
+                    notice("这个版本已在计划中，请先更换角色再改为未拥有。");
                     return;
                 }
                 if (was != value[0]) {
                     saved.edit().putInt(entry.id,value[0]).apply();
-                    notifyDataSetChanged();
+                    refresh();
                     changed.run();
                     notice("已更新 " + entry.fullName + " · " + rating(entry));
                 }
                 edit.dismiss();
+                if (!manage && RunnerCatalog.owned(value[0])) {
+                    dialog.dismiss();
+                    choose.accept(entry.fullName);
+                }
             });
         }
 
@@ -347,11 +386,12 @@ final class RunnerPicker {
         private void refresh() {
             visible.clear();
             String search = query.getText().toString().trim();
-            for (Entry e : catalog.entries) {
-                if ((manage || RunnerCatalog.owned(stars(e))) && e.matches(search)) visible.add(e);
-            }
-            dialog.setTitle((manage ? "图鉴补录 · " : "已拥有 · ") + visible.size());
-            empty.setText(manage ? "图鉴中没有匹配项" : search.isEmpty() ? "还没有已核对的角色" : "已拥有的角色中没有匹配项");
+            RunnerCatalog.ListMode mode = legend ? RunnerCatalog.ListMode.LEGEND :
+                    ownedOnly ? RunnerCatalog.ListMode.OWNED : RunnerCatalog.ListMode.ALL;
+            visible.addAll(catalog.browse(search, mode, RunnerPicker.this::stars));
+            dialog.setTitle((manage ? "图鉴补录 · " : legend ? "传奇碎片 · " :
+                    ownedOnly ? "已拥有 · " : "全部角色 · ") + visible.size());
+            empty.setText(ownedOnly ? "没有符合条件的持有记录" : "没有匹配的版本");
             grid.setAdapter(this);
         }
 
@@ -404,9 +444,10 @@ final class RunnerPicker {
                 else image.setImageBitmap(bitmap);
                 name.setText(entry.name);
                 version.setText(entry.costume);
-                grade.setText(rating(entry));
-                grade.setTextColor(stars(entry) > 0 ? 0xffac5c00 : MUTED);
-                setContentDescription(entry.fullName + "，" + rating(entry) + (selected ? "，当前选择" : ""));
+                String status = legend ? (selected ? "已选碎片" : "可选碎片") : rating(entry);
+                grade.setText(status);
+                grade.setTextColor(legend ? GREEN : stars(entry) > 0 ? 0xffac5c00 : stars(entry) == 0 ? 0xffa44231 : MUTED);
+                setContentDescription(entry.fullName + "，" + status + (selected ? "，当前选择" : ""));
             }
         }
     }

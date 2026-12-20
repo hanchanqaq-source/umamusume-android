@@ -214,6 +214,20 @@ def build(work):
                 method = zipfile.ZIP_DEFLATED if file.suffix == ".txt" else zipfile.ZIP_STORED
                 out.writestr(zipfile.ZipInfo(name), file.read_bytes(), compress_type=method)
         add_portraits(out)
+        # Optional reference index. No scripts, links, execution rules or other files.
+        reference = BUILD / "tw-reference.tsv"
+        if reference.is_file():
+            if reference.stat().st_size > 8 * 1024 * 1024:
+                raise ValueError("Reference index exceeds 8 MiB")
+            payload = reference.read_bytes()
+            lines = payload.decode("utf-8").splitlines()
+            if not 0 < len(lines) <= 30000 or any(
+                len(row) > 2400 or row.count("\t") != 3 or not all(row.split("\t"))
+                or row.split("\t", 1)[0] not in {"角色事件", "支援事件", "剧本与通用", "技能", "支援卡"}
+                for row in lines
+            ):
+                raise ValueError("Invalid reference index")
+            out.writestr(zipfile.ZipInfo("assets/tw-reference.tsv"), payload, compress_type=zipfile.ZIP_DEFLATED)
         for file in sorted(dex.glob("classes*.dex")):
             out.writestr(zipfile.ZipInfo(file.name), file.read_bytes())
         for file in libraries:

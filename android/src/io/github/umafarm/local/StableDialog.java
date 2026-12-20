@@ -18,12 +18,14 @@ final class StableDialog {
     private static final int MINT_BG = 0xffe8f6ef, SAND = 0xfffff4df;
     private static final String[] STATES = {"种马", "锁定", "已标记", "待核对", "大赛主力", "大赛替补"};
     private static final String EXAMPLE = "01|示例甲|3速|6耐3速|2|直線一口氣、後追彎道○\n"
-            + "02|示例甲|3耐|9耐|1|先鋒\n03|示例乙|2速|6耐2速|1|直線一口氣\n"
+            + "02|示例甲|3耐|9耐|1|先鋒\n03|示例乙|2速|3耐2速|1|直線一口氣\n"
             + "04|示例丙|2|7|1|快速\n05|示例丁|1|5|0|无|已标记\n"
-            + "06|示例戊|1|4|0|无|大赛主力\n07|示例己|2|9|0|无";
+            + "06|示例戊|1|4|0|无|大赛主力|草地 · 中距离 · 前列\n07|示例己|2|9|0|无";
     private final MainActivity host;
     private final SharedPreferences prefs;
     private LinearLayout main;
+    private int style = -1;
+    private static final String[] MODES = {"沿用培育计划","自动比较四种跑法","领头","前列","居中","后追"};
 
     static void show(MainActivity host) { new StableDialog(host).open(); }
 
@@ -60,13 +62,63 @@ final class StableDialog {
     private void render() {
         main.removeAllViews();
         String rows = prefs.getString("rows", "");
-        String targets = prefs.getString("targets", "");
-        int minimum = prefs.getInt("minimum", 1);
-        main.addView(host.button("选技能组与录入马库", WHITE, GREEN, v -> edit()), host.full(4));
-        main.addView(host.button("查看图标及用途", GREEN, MINT_BG, v -> BreedingDialog.legend(host)), host.full(6));
-        results(main, rows, targets, minimum, order(), false);
-        main.addView(host.button("查看合成示例", GREEN, MINT_BG,
-                v -> preview("合成示例 · 不保存", EXAMPLE, "直線一口氣、後追彎道○、先鋒", 1, 4)), host.full(12));
+        SharedPreferences plan = host.getSharedPreferences("plan",0);
+        int goal = ScenarioGuide.fromStorage(plan.getInt("scenarioGoal",ScenarioGuide.ALL));
+        int focus = goal == ScenarioGuide.BLUE ? plan.getInt("scenarioFilter",-1) : -1;
+        if (focus >= 5) focus = -1;
+        int current = style == -1 ? plan.getInt("scenarioStyle",4) : style;
+        String skills = style == -1 ? plan.getString("scenarioSkills","") : "";
+        boolean chosen = current>=0 && current<4;
+        String label = chosen ? SkillGroups.NAMES[current] : "自动比较四种";
+        String blue = focus < 0 ? "最高单项" : ScenarioGuide.STATS[focus];
+        main.addView(host.button("跑法 · " + label + "　更换",GREEN,MINT_BG,v ->
+                ScenarioDialog.pickCards(host,"本次按哪种跑法筛",MODES,style==-1 ? 0 : style==4 ? 1 : style+2,i -> {
+                    style = i==0 ? -1 : i==1 ? 4 : i-2;
+                    render();
+                })),host.full(4));
+        hint(main, "目标技能每项 100 分，同属性蓝星每星 10 分，本体蓝每星再加 1 分。本次看" + blue + "。");
+        if (!skills.isEmpty()) hint(main,"培育计划 · " + skills);
+        else if (chosen) hint(main, SkillGroups.EXAMPLES[current] + "、" + SkillGroups.EXAMPLES[4]);
+        main.addView(host.button("录入马库与自定条件", WHITE, GREEN, v -> edit()),host.full(8));
+        main.addView(host.button("查看跑法、权重和标记",GREEN,MINT_BG,v -> explain()),host.full(6));
+        main.addView(host.button("查看筛选示例 · 不保存",GREEN,MINT_BG,v -> {
+            ScrollView scroll = new ScrollView(host);
+            ranked(form(scroll),EXAMPLE,4,"",-1);
+            new AlertDialog.Builder(host).setTitle("自动排序示例").setView(scroll).setNegativeButton("返回",null).show();
+        }),host.full(6));
+        ranked(main,rows,current,skills,focus);
+        if (!prefs.getString("targets","").trim().isEmpty())
+            main.addView(host.button("按自定条件复查",GREEN,MINT_BG,v ->
+                    preview("已保存的条件",rows,prefs.getString("targets",""),prefs.getInt("minimum",1),order())),host.full(10));
+    }
+
+    private void ranked(LinearLayout list,String rows,int current,String skills,int focus) {
+        Report r = automatic(rows,current,skills,focus);
+        if (r.rows.isEmpty()) {
+            host.label(list,"本机还没有马库记录",16,INK,true,16);
+            hint(list,"先录入结算白因子、蓝星和用途。每次打开会重新排序。这里不会扫描或更改游戏。");
+            return;
+        }
+        if (!r.warning.isEmpty()) hint(list,r.warning);
+        host.label(list,"共 " + r.rows.size() + " 匹 · 技能命中 " + (r.counts[0]+r.counts[2]) +
+                " · 保护 " + r.counts[HOLD],16,GREEN,true,14);
+        hint(list,"点图标看含义。只给建议，未标记也不能直接当作可删除。");
+        display(list,r,false);
+    }
+
+    private void explain() {
+        ScrollView scroll = new ScrollView(host);
+        LinearLayout list = form(scroll);
+        host.label(list,"按结算白因子逐项匹配",16,GREEN,true,4);
+        hint(list,"一、二、三项各得 100、200、300 分。自动比较时每匹取最高的一种跑法，不把不同跑法加在一起。已保存的目标技能优先。");
+        for (int i=0;i<SkillGroups.NAMES.length;i++) {
+            LinearLayout card = ScenarioDialog.tile(host,list,MINT_BG,false);
+            host.label(card,new String[]{"领头（逃）","前列（先）","居中（差）","后追（追）","通用"}[i] + " · " + SkillGroups.EXAMPLES[i],15,INK,true,0);
+            hint(card,SkillGroups.NOTES[i]);
+        }
+        hint(list,"同属性 9 蓝用白饭，6–8 蓝用饮料，3–5 蓝用巧克力。低蓝有技能的仍会保留。已自定义的图标优先。");
+        list.addView(host.button("看全部图标",GREEN,MINT_BG,v -> BreedingDialog.legend(host)),host.full(10));
+        new AlertDialog.Builder(host).setTitle("怎么筛种马").setView(scroll).setNegativeButton("返回",null).show();
     }
 
     private void preview(String title, String rows, String targets, int minimum, int sort) {
@@ -111,17 +163,19 @@ final class StableDialog {
         int previous = -1;
         for (Row row : report.rows) {
             if (only && row.group != 3) continue;
-            if (previous != row.group) {
+            if (!row.auto && previous != row.group) {
                 previous = row.group;
                 host.label(list, GROUPS[previous] + " · " + report.counts[previous], 16, GREEN, true, 12);
             }
             LinearLayout card = ScenarioDialog.tile(host, list, row.group == 3 ? SAND : 0xffeff5f3, false);
             String rank = row.group == HOLD ? "" : (row.tied ? "并列" : "") + "第 " + row.rank + "  ·  ";
             host.label(card, rank + row.title, 15, INK, true, 0);
+            if (row.auto && row.group!=HOLD) host.label(card,AUTO[row.group] + (row.tag<0 ? "" : " · 同属性 " + TAGS[row.tag-6]),14,GREEN,true,3);
             int icon = MarkLegend.suggested(host,row,icons);
             String advice = icon >= 0 ? (row.raceIcon >= 0 ? "大赛马" : "种马") + " · 建议用" + MarkLegend.ICONS[icon]
-                    : row.group == HOLD ? "保护 · 保留原标记" : "仅列为候选 · 不改标记";
+                    : row.group == HOLD ? "保护 · 保留原标记" : "不改标记";
             android.widget.TextView tag = host.label(card, advice, 14, row.group < 3 ? GREEN : MUTED, true, 4);
+            if (row.auto && row.group==3) tag.setVisibility(android.view.View.GONE);
             if (icon >= 0) {
                 tag.setCompoundDrawables(MarkLegend.symbol(host,icon,22), null, null, null);
                 tag.setCompoundDrawablePadding(host.dp(6));
@@ -150,7 +204,7 @@ final class StableDialog {
         LinearLayout rule = ScenarioDialog.tile(host, form, MINT_BG, false);
         host.label(rule, "种马 · 想传什么技能？", 16, INK, true, 0);
         EditText targets = field(rule, "白因子中的技能，用顿号分隔", prefs.getString("targets", ""), false);
-        targets.setHint("如 直線一口氣、後追彎道○");
+        targets.setHint("可留空，默认按跑法自动比较");
         rule.addView(host.button("按跑法添加目标技能",GREEN,WHITE,v -> {
             String[] options = new String[SkillGroups.NAMES.length];
             for (int i=0; i<options.length; i++)
@@ -192,20 +246,25 @@ final class StableDialog {
         form.addView(host.button("逐匹添加", WHITE, GREEN, v -> append(rows)), host.full(12));
         host.label(form, "批量编辑 · 每行一匹", 15, INK, true, 10);
         hint(form, "编号|名称|本体蓝|家族蓝|白总数|全部白因子\n如 3速 和 6耐3速，旧记录可只写星数。零个白因子写「无」。");
-        hint(form, "默认按种马核对。可在行末加 |大赛主力、|大赛替补、|已标记、|锁定 或 |待核对。");
+        hint(form,"用途可追加 |已标记、|锁定 或 |待核对。大赛马可写 |大赛主力|草地·中距离·前列 或 |大赛替补。");
         rows.setHint("01|示例甲|3|8|2|前列彎道○、快速\n02|示例乙|2|6|0|无|锁定");
         form.addView(rows, host.full(4));
         hint(form, "预览不写入。保存会替换本机马库及筛选条件，不改培育计划。");
         AlertDialog editor = new AlertDialog.Builder(host).setTitle("条件与名单").setView(scroll)
                 .setPositiveButton("保存", null).setNeutralButton("预览", null).setNegativeButton("取消", null).show();
-        editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
-                preview("预览 · 未保存", rows.getText().toString(), targets.getText().toString(),
-                        number(minimum.getText().toString()), sort[0]));
+        editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (targets.getText().toString().trim().isEmpty()) {
+                ScrollView box = new ScrollView(host);
+                ranked(form(box),rows.getText().toString(),4,"",-1);
+                new AlertDialog.Builder(host).setTitle("自动筛选预览").setView(box).setNegativeButton("返回",null).show();
+            } else preview("预览 · 未保存",rows.getText().toString(),targets.getText().toString(),
+                    number(minimum.getText().toString()),sort[0]);
+        });
         editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String wanted = targets.getText().toString().trim();
             int threshold = number(minimum.getText().toString());
             Report validation = review("", wanted, threshold, sort[0]);
-            if (!validation.warning.isEmpty()) {
+            if (!wanted.isEmpty() && !validation.warning.isEmpty()) {
                 targets.setError(validation.warning);
                 targets.requestFocus();
                 return;
@@ -227,13 +286,46 @@ final class StableDialog {
     private void append(EditText rows) {
         ScrollView scroll = new ScrollView(host);
         LinearLayout box = form(scroll);
+        SharedPreferences plan = host.getSharedPreferences("plan",0);
         EditText[] fields = {
-                field(box, "唯一编号", "", false), field(box, "角色与衣装", "", false),
+                field(box, "唯一编号", "", false), field(box, "角色与衣装", RunnerCatalog.title(plan.getString("scenarioRunner","")), false),
                 field(box, "本体蓝 · 如 3速 或 3", "", false), field(box, "本体加双亲 · 如 6耐3速、9耐 或 9", "", false),
                 field(box, "白因子总数", "", true), field(box, "全部白因子，用顿号分隔。零个写无", "", false)
         };
-        int[] state = {0};
-        box.addView(host.button("用途与状态 · 种马", GREEN, MINT_BG,
+        box.addView(host.button("勾选已出的技能因子",GREEN,MINT_BG,v -> {
+            java.util.Set<String> options = new java.util.LinkedHashSet<>();
+            String wanted = plan.getString("scenarioSkills","");
+            for (String part : (wanted + "、" + String.join("、",SkillGroups.EXAMPLES)).split("[、,，]"))
+                if (!part.trim().isEmpty()) options.add(part.trim());
+            String old = fields[5].getText().toString().trim();
+            if (!old.isEmpty() && !old.equals("无") && !old.equals("無"))
+                for (String item : old.split("[、,，]")) if (!item.trim().isEmpty()) options.add(item.trim());
+            String[] choices=options.toArray(new String[0]);
+            boolean[] marked=new boolean[choices.length];
+            for (int i=0;i<choices.length;i++) for (String item:old.split("[、,，]"))
+                if (item.trim().equals(choices[i])) marked[i]=true;
+            new AlertDialog.Builder(host).setTitle("只勾结算实际出现的白因子")
+                    .setMultiChoiceItems(choices,marked,(d,i,on) -> marked[i]=on)
+                    .setNegativeButton("取消",null).setPositiveButton("填入草稿",(d,w) -> {
+                        java.util.List<String> chosen=new java.util.ArrayList<>();
+                        for (int i=0;i<choices.length;i++) if (marked[i]) chosen.add(choices[i]);
+                        fields[5].setText(chosen.isEmpty() ? "无" : String.join("、",chosen));
+                        if (fields[4].getText().toString().trim().isEmpty())
+                            fields[4].setText(String.valueOf(chosen.size()));
+                    }).show();
+        }),host.full(6));
+        hint(box,"先列培育计划里的目标，再列各跑法常用项。其他白因子请补全并核对总数。");
+        boolean race = ScenarioGuide.fromStorage(plan.getInt("scenarioGoal",0)) == ScenarioGuide.RACE;
+        String note = "";
+        if (race) {
+            int distance = plan.getInt("scenarioFilter",-1), running = plan.getInt("scenarioStyle",4);
+            note = PlanTargets.SURFACES[plan.getInt("scenarioSurface",0)==1 ? 1 : 0] +
+                    (distance>=0 && distance<4 ? " · " + ScenarioGuide.DISTANCE[distance] : "") +
+                    (running>=0 && running<4 ? " · " + SkillGroups.NAMES[running] : "");
+        }
+        EditText event = field(box,"大赛马备注 · 场地、距离、跑法或比赛",note,false);
+        int[] state = {race ? 4 : 0};
+        box.addView(host.button("用途与状态 · " + STATES[state[0]], GREEN, MINT_BG,
                 v -> ScenarioDialog.pickCards(host, "用途与保护状态", STATES, state[0], i -> {
                     state[0] = i;
                     ((Button)v).setText("用途与状态 · " + STATES[i]);
@@ -253,6 +345,13 @@ final class StableDialog {
             }
             if (parts[4].equals("0") && parts[5].isEmpty()) parts[5] = "无";
             String line = String.join("|", parts) + (state[0] == 0 ? "" : "|" + STATES[state[0]]);
+            if (state[0] >= 4 && !event.getText().toString().trim().isEmpty()) {
+                String value = event.getText().toString().trim();
+                if (value.length()>100 || value.matches("(?s).*[|｜\\r\\n].*")) {
+                    event.setError("最多 100 字，不可含竖线、换行"); return;
+                }
+                line += "|" + value;
+            }
             if (rows.length() > 0 && rows.getText().charAt(rows.length()-1) != '\n') rows.append("\n");
             rows.append(line);
             add.dismiss();

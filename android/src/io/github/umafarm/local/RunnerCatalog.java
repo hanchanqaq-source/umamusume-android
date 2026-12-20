@@ -34,6 +34,19 @@ final class RunnerCatalog {
         return stars >= 1 && stars <= 5;
     }
 
+    enum ListMode { ALL, OWNED, LEGEND }
+
+    List<Entry> browse(String query, ListMode mode, java.util.function.ToIntFunction<Entry> stars) {
+        List<Entry> visible = new ArrayList<>();
+        for (Entry e : entries) {
+            if (mode == ListMode.OWNED && !owned(stars.applyAsInt(e))) continue;
+            if (mode == ListMode.LEGEND && !LegendCatalog.available(e.id)) continue;
+            if (e.matches(query)) visible.add(e);
+        }
+        visible.sort((a,b) -> a.id.compareTo(b.id));
+        return visible;
+    }
+
     private static String searchKey(String value) {
         return Normalizer.normalize(value, Normalizer.Form.NFKC).trim().toLowerCase(Locale.ROOT);
     }

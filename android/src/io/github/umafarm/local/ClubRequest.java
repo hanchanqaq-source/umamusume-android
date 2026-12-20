@@ -27,6 +27,14 @@ final class ClubRequest {
         return true;
     }
 
+    static ClubRequest restock(int aim, String rows, String preferred, int gap, boolean rotate, String last) {
+        ClubRequest result = suggest(rows,preferred,gap,rotate,last);
+        if (aim <= 0 || result.item.isEmpty() || clean(preferred).isEmpty()) return result;
+        int count = parse(rows).get(result.item);
+        if (count >= aim) return new ClubRequest("",result.item + " 已有 " + count + " 件，达到目标，本次跳过。");
+        return new ClubRequest(result.item,result.reason + "离目标还差 " + (aim-count) + " 件，单次实际请求量以游戏为准。");
+    }
+
     static ClubRequest suggest(String rows, String preferred, int gap, boolean rotate, String last) {
         if (gap < 0) throw new IllegalArgumentException("接近范围不能为负数");
         Map<String, Integer> stock = parse(rows);
@@ -78,7 +86,30 @@ final class ClubRequest {
         return text.replace('　', ' ').replace('\u00a0', ' ').trim();
     }
 
-    private static Map<String, Integer> parse(String rows) {
+    static List<String> choices(String rows, boolean ascending) {
+        Map<String,Integer> stock = parse(rows);
+        List<String> result = new ArrayList<>(stock.keySet());
+        result.sort((a,b) -> {
+            int x = stock.get(a), y = stock.get(b);
+            if (x < 0 || y < 0) return Integer.compare(y,x);
+            return ascending ? Integer.compare(x,y) : Integer.compare(y,x);
+        });
+        return result;
+    }
+
+    static String change(String rows, String name, String value) {
+        if (name.isEmpty() || name.matches(".*[|，,\\s].*") || uncertain(name))
+            throw new IllegalArgumentException("请核对道具名，不能有空格、问号或逗号");
+        Map<String,Integer> stock = parse(rows);
+        if (value.isEmpty()) stock.remove(name);
+        else stock.put(name, "-".equals(value) ? -1 : quantity(value,"持有数"));
+        List<String> lines = new ArrayList<>();
+        for (String item : stock.keySet())
+            lines.add(item + "," + (stock.get(item) < 0 ? "-" : stock.get(item)));
+        return String.join("\n", lines);
+    }
+
+    static Map<String, Integer> parse(String rows) {
         Map<String, Integer> stock = new LinkedHashMap<>();
         String[] lines = rows.split("\\r\\n|\\r|\\n");
         for (int i = 0; i < lines.length; i++) {

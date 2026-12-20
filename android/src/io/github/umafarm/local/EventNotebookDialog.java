@@ -59,7 +59,7 @@ final class EventNotebookDialog {
         AlertDialog.Builder builder = new AlertDialog.Builder(host).setTitle("事件笔记 · " + entries.size() + " 条")
                 .setNegativeButton("关闭", null);
         if (entries.isEmpty()) {
-            builder.setMessage("尚无笔记。用只读识别或普通单局核对事件。区域留空会尝试繁中双选画面。"
+            builder.setMessage("尚无笔记。用只读识别或普通单局核对事件。会自动定位繁中双选画面的两个选项。"
                     + "两帧的标题、选项和位置一致且未匹配规则时，助手会记录文字。").show();
             return;
         }
@@ -111,6 +111,8 @@ final class EventNotebookDialog {
         host.label(form, entry.title, 17, MainActivity.INK, true, 0);
         for (int i = 0; i < entry.options.length; i++)
             host.label(form, (i + 1) + "　" + entry.options[i], 15, MainActivity.INK, false, 8);
+        form.addView(host.button("按标题查攻略资料",MainActivity.GREEN,MainActivity.PALE,
+                v -> ReferenceDialog.open(host,entry.title)),host.full(10));
         host.label(form, "手动分类", 14, MainActivity.GREEN, true, 16);
         Spinner kind = new Spinner(host);
         kind.setAdapter(new ArrayAdapter<>(host, android.R.layout.simple_spinner_dropdown_item, LABELS));
