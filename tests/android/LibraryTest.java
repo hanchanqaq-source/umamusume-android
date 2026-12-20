@@ -47,6 +47,11 @@ public final class LibraryTest {
             byte[] one = pack(1, DATA);
             reject(new Library(dir), one);
             Library db = new Library(dir, "SYNTHETIC");
+            String key = "TW2." + String.join("", java.util.Collections.nCopies(64, "a"));
+            String tagged = DATA.replace("\t-\t", "\t" + key + "\t");
+            reject(db, pack(1, tagged.replace(key, "TW2.missing")));
+            reject(db, pack(1, tagged + tagged.substring(0,tagged.indexOf('\n')+1).replace("\te\t","\te2\t")));
+            reject(db, pack(1, tagged.replace("甲\t乙\n","甲\t乙\t丙\n")));
             check(review(db.load(), "合成题\n*甲\n乙").contains("对应第 2 项"));
             reject(db, pack(1, DATA.replace("指定乙", "")));
             reject(db, pack(1, DATA.replace("指定乙", "\uDB40\uDC61")));
@@ -59,6 +64,7 @@ public final class LibraryTest {
             check(first.search("同名").size() == 3 && first.search("").size() == 5);
             check(review(first, "").contains("对应第 1 项"));
             check(review(first, "合成题\n*甲\n乙").contains("暂停"));
+            check(!first.hasMasks() && first.lookup(key,0)==null);
             reject(db, one);
             byte[] broken = pack(2, DATA);
             broken[broken.length-2] ^= 1;
@@ -104,6 +110,16 @@ public final class LibraryTest {
             EventPolicy.Frame a = new EventPolicy.Frame(true, "合成题", new String[]{"AB","乙"}, y);
             EventPolicy.Frame b = new EventPolicy.Frame(true, "合成题", new String[]{"AB","乙"}, y);
             check(EventPolicy.evaluate(original.rules(""), a, b).row == 2);
+            db.install(new ByteArrayInputStream(pack(5, tagged)));
+            Library.Snapshot indexed = db.load();
+            check(indexed.hasMasks() && indexed.lookup(key, -1)==null);
+            check(indexed.lookup(key.substring(1),0)==null);
+            check(review(indexed, "").contains("暂停"));
+            EventPolicy.Frame x = indexed.lookup(key, 0);
+            EventPolicy.Frame z = indexed.lookup(key, 0);
+            check(x != z && x.sameObservation(z));
+            check(EventPolicy.evaluate(indexed.rules(""), x, z).row == 2);
+            check(!EventPolicy.evaluate(indexed.rules("合成题\n*甲\n乙"), x, z).matched);
             System.out.println("PASS LibraryTest (synthetic only)");
         } finally {
             for (File file : dir.listFiles()) Files.delete(file.toPath());

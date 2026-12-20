@@ -1,0 +1,63 @@
+package io.github.umafarm.local;
+
+/** One locally named costume. No race action or ticket consumption is exposed. */
+final class LegendTarget {
+    static final long FRESH_MS = 120_000L;
+    enum Verdict { UNCERTAIN, UNBOUND, DIFFERENT, MATCH }
+
+    static final class Frame {
+        final String name, course, portrait, fragment;
+
+        Frame(String name, String course, String portrait, String fragment) {
+            this.name = name;
+            this.course = course;
+            this.portrait = portrait;
+            this.fragment = fragment;
+        }
+
+        boolean valid() {
+            return name != null && name.matches("[一-鿿ぁ-ヿ][一-鿿ぁ-ヿA-Za-z0-9·]{1,17}") &&
+                    course != null && course.matches("[一-鿿]{2,10}(草地|泥地|沙地)[1-4][0-9]{3}m"
+                            + "[(][一-鿿]{2,5}[)][一-鿿·・]{1,8}") &&
+                    portrait != null && portrait.matches("[0-9a-f]{64}") &&
+                    fragment != null && fragment.matches("[0-9a-f]{64}") && !portrait.equals(fragment);
+        }
+
+        private boolean same(Frame other) {
+            return name.equals(other.name) && course.equals(other.course) &&
+                    portrait.equals(other.portrait) && fragment.equals(other.fragment);
+        }
+    }
+
+    final String label;
+    final Frame sample;
+
+    private LegendTarget(String label, Frame sample) {
+        this.label = label;
+        this.sample = sample;
+    }
+
+    static LegendTarget bind(String label, Frame sample) {
+        String clean = cleanLabel(label);
+        if (clean.isEmpty() || sample == null || !sample.valid()) return null;
+        return new LegendTarget(clean, sample);
+    }
+
+    static String cleanLabel(String label) {
+        if (label == null || label.matches("(?s).*\\p{C}.*")) return "";
+        String clean = label.replace('　', ' ').trim();
+        return clean.length() > 32 ? "" : clean;
+    }
+
+    static boolean fresh(long captured, long now) {
+        return captured >= 0 && now >= captured && now - captured < FRESH_MS;
+    }
+
+    // The capture service separately verifies increasing frame times and foreground.
+    static Verdict compare(LegendTarget target, Frame first, Frame second) {
+        if (first == null || second == null || first == second || !first.valid() || !second.valid() ||
+                !first.same(second)) return Verdict.UNCERTAIN;
+        if (target == null) return Verdict.UNBOUND;
+        return target.sample.same(second) ? Verdict.MATCH : Verdict.DIFFERENT;
+    }
+}

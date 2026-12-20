@@ -30,6 +30,10 @@ public final class FarmService extends AccessibilityService {
     private String candidate, sent;
     private Coach plan;
     private ScreenReview review;
+    private DailyShortcut stadium;
+    private DailyShortcut.Frame stadiumFirst;
+    private DailyCapture daily;
+    private int dailyWindow;
     private Ordinary ordinary;
     private int[] ordinaryCrop;
     private String manualRule;
@@ -96,7 +100,8 @@ public final class FarmService extends AccessibilityService {
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         // A transient focus loss between screenshots must invalidate both observations.
-        if (running && inGame && review != null && !game()) finish("窗口已改变，停止只读核对");
+        if (running && inGame && (review != null || stadium != null || daily != null) && !game())
+            finish("窗口已改变，停止核对");
     }
     @Override public void onInterrupt() { finish("服务已中断"); }
     @Override public void onDestroy() {
@@ -113,11 +118,21 @@ public final class FarmService extends AccessibilityService {
     }
     private boolean begin(String mode) {
         if (running) return false;
+        if ("native".equals(mode)) {
+            String scenario = prefs.getString("scenarioId", "");
+            if (!scenario.isEmpty() && !"ura".equals(scenario)) return false;
+        }
         if ("ordinary".equals(mode) != (ordinary != null)) return false;
-        if (ordinary == null && !"screen".equals(mode) && !"observe".equals(mode) &&
-                !"run".equals(mode) && !"native".equals(mode)) return false;
+        boolean shop = "shop".equals(mode);
+        boolean dailyMode = shop || "club".equals(mode) || "legend".equals(mode) || "legend_bind".equals(mode);
+        if (ordinary == null && !dailyMode && !"screen".equals(mode) && !"observe".equals(mode) &&
+                !"run".equals(mode) && !"native".equals(mode) && !"stadium".equals(mode)) return false;
         generation++;
         review = null;
+        stadium = "stadium".equals(mode) ? new DailyShortcut() : null;
+        stadiumFirst = null;
+        daily = dailyMode ? new DailyCapture(mode, shop ? getSharedPreferences("shop_ledger", MODE_PRIVATE) : null) : null;
+        dailyWindow = -1;
         eventAreas = "";
         ordinaryCrop = null;
         if (ordinary != null || "screen".equals(mode)) {
@@ -132,10 +147,10 @@ public final class FarmService extends AccessibilityService {
             }
         }
         single = "native".equals(mode);
-        boolean run = single || "run".equals(mode);
+        boolean run = single || "run".equals(mode) || stadium != null || shop;
         execute = run;
         count = 0;
-        limit = single ? 1 : Math.max(1, Math.min(200, prefs.getInt("limit",10)));
+        limit = shop ? 3 : single || stadium != null ? 1 : Math.max(1, Math.min(200, prefs.getInt("limit",10)));
         plan = new Coach(prefs.getString("focus","speed"), prefs.getInt("stamina",40),
                 prefs.getInt("risk",5));
         lastTap = uncertainSince = 0;
@@ -153,12 +168,19 @@ public final class FarmService extends AccessibilityService {
         String report = new SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(new Date())+"  "+line+"\n"+old;
         prefs.edit().putBoolean("running",running).putInt("count",count)
                 .putString("status",line).putString("log",report.substring(0,Math.min(2500,report.length()))).apply();
-        if (stop != null) stop.setText((execute ? "执行 "+count+"/"+limit : "只读")+"  ·  停止");
+        if (stop != null) {
+            String mode = execute ? "执行 "+count+"/"+limit : "只读";
+            if (daily != null && daily.legend) mode = daily.bind ? "只读取样" : "只读核对";
+            stop.setText(mode + "  ·  停止");
+        }
     }
     private void finish(String why) {
         if (!running) return;
         running = false;
         review = null;
+        daily = null;
+        stadium = null;
+        stadiumFirst = null;
         eventAreas = "";
         generation++;
         main.removeCallbacksAndMessages(null);
@@ -188,6 +210,10 @@ public final class FarmService extends AccessibilityService {
                 PixelFormat.TRANSLUCENT);
         p.gravity = Gravity.END|Gravity.TOP;
         p.y = getResources().getDisplayMetrics().heightPixels / 4;
+        // Keep the stop control away from the reader's text and portrait regions.
+        if (daily != null) p.y = daily.shop != null ? 110 :
+                getResources().getDisplayMetrics().heightPixels / 2 +
+                Math.round(getResources().getDisplayMetrics().widthPixels * (daily.legend ? 332 : 450) / 720f);
         getSystemService(WindowManager.class).addView(stop,p);
         record(execute ? "已接入 · 两帧一致才执行" : "已接入 · 只读核对");
     }
@@ -200,18 +226,39 @@ public final class FarmService extends AccessibilityService {
                 getSystemService(KeyguardManager.class).isKeyguardLocked()) return false;
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null || !GAME.contentEquals(String.valueOf(root.getPackageName()))) return false;
-        for (AccessibilityWindowInfo w : getWindows()) {
+        List<AccessibilityWindowInfo> windows = getWindows();
+        for (AccessibilityWindowInfo w : windows) {
             if (w.isActive() && w.isFocused() && w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION
-                    && w.getId()==root.getWindowId() && w.getDisplayId()==Display.DEFAULT_DISPLAY) return true;
+                    && w.getId()==root.getWindowId() && w.getDisplayId()==Display.DEFAULT_DISPLAY)
+                return (stadium == null && daily == null) || clearDailyWindow(w, windows);
         }
         return false;
     }
+    private boolean clearDailyWindow(AccessibilityWindowInfo app, List<AccessibilityWindowInfo> windows) {
+        if (dailyWindow != -1 && dailyWindow != app.getId()) return false;
+        Rect display = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        Rect area = new Rect();
+        app.getBoundsInScreen(area);
+        if (!area.equals(display)) return false;
+        if ((stadium != null || daily.shop != null) && !area.equals(new Rect(0, 0, 720, 1280))) return false;
+        int own = stop == null ? -1 : stop.createAccessibilityNodeInfo().getWindowId();
+        for (AccessibilityWindowInfo other : windows) {
+            if (other.getDisplayId() != Display.DEFAULT_DISPLAY || other.getLayer() <= app.getLayer()) continue;
+            if (own >= 0 && other.getId() == own &&
+                    other.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+            other.getBoundsInScreen(area);
+            if (Rect.intersects(area, display)) return false;
+        }
+        dailyWindow = app.getId();
+        return true;
+    }
     private boolean valid(int token) { return running && token == generation; }
     private void monitorReview(int token) {
-        if (!valid(token) || review == null) return;
+        if (!valid(token) || (review == null && stadium == null && daily == null)) return;
         if (!game()) { finish("游戏不在前台，停止核对"); return; }
         if (SystemClock.elapsedRealtime() - began > 30000) {
-            finish("只读核对超时，未执行操作");
+            finish(daily != null ? "日常核对超时，已停止" :
+                    stadium == null ? "只读核对超时，未执行操作" : "竞技场核对超时，已停止");
             return;
         }
         main.postDelayed(() -> monitorReview(token), 300);
@@ -232,6 +279,15 @@ public final class FarmService extends AccessibilityService {
             if (!inGame) {
                 inGame = true;
                 showStop();
+                if (stadium != null || daily != null) {
+                    if (daily != null) {
+                        String reason = daily.unavailable();
+                        if (reason != null) { finish("限时特卖 · " + reason); return; }
+                    }
+                    monitorReview(token);
+                    if (valid(token)) again(1000);
+                    return;
+                }
                 if (review != null) {
                     monitorReview(token);
                     if (!valid(token)) return;
@@ -257,6 +313,8 @@ public final class FarmService extends AccessibilityService {
             }
             final Coach coach = plan;
             final ScreenReview check = review;
+            final DailyShortcut shortcut = stadium;
+            final DailyCapture operation = daily;
             final String regions = eventAreas;
             final Ordinary session = ordinary;
             final int[] crop = ordinaryCrop;
@@ -279,8 +337,36 @@ public final class FarmService extends AccessibilityService {
                             try {
                                 if (reader == null) reader = new Ocr(getApplicationContext());
                                 int width = b.getWidth(), height = b.getHeight();
+                                if (operation != null) {
+                                    boolean shop = operation.shop != null;
+                                    ShopPolicy.Frame sale = shop && width == 720 && height == 1280 &&
+                                            GameViewport.find(width, height, (y, row) ->
+                                                    b.getPixels(row, 0, width, 0, y, width, 1)) != null
+                                            ? ShopReader.read(b, reader) : null;
+                                    ClubReader.Result club = shop || operation.legend ? null : ClubReader.read(b, reader);
+                                    LegendTarget.Frame target = operation.legend ? LegendReader.read(b, reader) : null;
+                                    main.post(() -> {
+                                        if (!valid(token) || daily != operation) return;
+                                        try {
+                                            dailyResult(sale, club, target, frameTime, stamp, width, height, token);
+                                        } catch (RuntimeException error) {
+                                            finish("日常核对中断，请手动检查");
+                                        }
+                                    });
+                                    return;
+                                }
+                                if (shortcut != null) {
+                                    DailyShortcut.Frame frame = StadiumReader.read(b, reader, stamp);
+                                    main.post(() -> {
+                                        if (valid(token) && stadium == shortcut)
+                                            stadiumResult(frame, frameTime, stamp, token);
+                                    });
+                                    return;
+                                }
                                 if (check != null) {
-                                    ScreenReader.Observation seen = new ScreenReader(reader, regions).read(
+                                    boolean waiting = check.startup.waitForFirstFrame(width, height,
+                                            (y, row) -> b.getPixels(row, 0, width, 0, y, width, 1));
+                                    ScreenReader.Observation seen = waiting ? null : new ScreenReader(reader, regions, check.snapshot()).read(
                                             b, true, crop, session == null ? null : screen -> coach.turnDetails(screen, reader));
                                     main.post(() -> {
                                         if (!valid(token) || review != check) return;
@@ -291,11 +377,20 @@ public final class FarmService extends AccessibilityService {
                                         }
                                         long now = SystemClock.elapsedRealtime();
                                         if (now - began > 30000) { finish("核对超时"); return; }
+                                        if (waiting) {
+                                            String issue = ScreenReview.frameIssue(frameTime, now, stamp, game());
+                                            if (issue != null) { finish("只读 · " + issue); return; }
+                                            record("切回游戏时画面全黑，等待首帧");
+                                            again(850);
+                                            return;
+                                        }
                                         String answer = check.accept(frameTime, now, stamp,
                                                 game(), seen.page, seen.signature, seen.width, seen.height, seen.top, seen.event);
                                         if (answer == null) {
                                             record("只读 · 正在核对第二帧");
                                             again(650);
+                                        } else if (check.notebookEvent() != null) {
+                                            rememberEvent(check, token, answer);
                                         } else if (session != null && session == ordinary &&
                                                 check.verifiedPage() != ScreenClassifier.Page.UNKNOWN) {
                                             String receipt = session.receive(check);
@@ -318,6 +413,180 @@ public final class FarmService extends AccessibilityService {
             });
         } catch (RuntimeException e) { finish("无法接入前台或显示停止按钮"); }
     }
+    private void rememberEvent(ScreenReview check, int token, String answer) {
+        EventPolicy.Frame event = check.notebookEvent();
+        worker.execute(() -> {
+            String note;
+            try {
+                boolean added = new EventNotebook(getFilesDir()).record("未分类", event.title(), event.rows());
+                note = added ? "已记入事件笔记" : "事件笔记已有记录";
+            } catch (java.io.IOException | RuntimeException failure) {
+                note = "笔记未保存，请检查文字、存储或清理笔记（最多 500 条、1 MiB）";
+            }
+            String report = "只读 · " + note + " · " + answer;
+            main.post(() -> {
+                if (!valid(token) || review != check) return;
+                finish(game() ? report : "游戏已离开前台，停止核对");
+            });
+        });
+    }
+
+    private void dailyResult(ShopPolicy.Frame sale, ClubReader.Result club, LegendTarget.Frame target,
+                             long captured, long stamp, int width, int height, int token) {
+        Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        long now = SystemClock.elapsedRealtime();
+        if (!game() || bounds.width() != width || bounds.height() != height || now - began > 30000 ||
+                !daily.accept(captured, now, stamp, width, height)) {
+            finish("日常 · 画面过期、重复或前台变化，已停止");
+            return;
+        }
+        if (daily.legend) {
+            if (target == null || !target.valid()) {
+                finish("传奇赛事 · 未确认目标画面，请手动核对");
+            } else if (daily.first(null, null, target)) {
+                record("传奇赛事 · 只读复核第二帧");
+                again(650);
+            } else {
+                finish(daily.reviewLegend(this, target));
+            }
+            return;
+        }
+        if (daily.shop == null) {
+            if (club == null || !club.valid()) {
+                finish(club == null ? "社团 · 未确认清单" : club.message);
+            } else if (daily.first(null, club, null)) {
+                record("社团 · 只读复核库存");
+                again(650);
+            } else if (!daily.matches(club)) {
+                finish("社团 · 两帧清单或库存不同，未保存");
+            } else {
+                ClubRequestDialog.remember(this, club);
+                finish(club.message);
+            }
+            return;
+        }
+        if (sale == null) {
+            finish("限时特卖 · 未核实金币、按钮或页面，请手动检查");
+            return;
+        }
+        ShopPolicy.Action action;
+        if (daily.verifying()) {
+            if (!daily.verify(sale)) {
+                finish("限时特卖 · 预留后确认画面变化，未提交");
+                return;
+            }
+            action = ShopPolicy.Action.CONFIRM;
+        } else {
+            if (daily.first(sale, null, null)) {
+                record("限时特卖 · 复核金币、商品及金额");
+                again(650);
+                return;
+            }
+            action = daily.decide(sale);
+            if (action == ShopPolicy.Action.CONFIRM) {
+                if (!daily.reserve()) {
+                    finish("限时特卖 · 无法预留当天兑换次数，未确认");
+                    return;
+                }
+                record("限时特卖 · 已预留次数，再次核对确认页");
+                again(650);
+                return;
+            }
+        }
+        if (action == ShopPolicy.Action.DONE) {
+            finish(daily.receipt() ? "限时特卖 · 已核实兑换回执，消耗 " + sale.cost + " 金币"
+                    : "限时特卖 · 回执记录失败，请手动检查");
+            return;
+        }
+        final int x, y;
+        final String label;
+        switch (action) {
+            case SELECT_ALL:
+                x = ShopReader.ALL_X; y = ShopReader.ALL_Y; label = "全选";
+                break;
+            case DECIDE:
+                x = ShopReader.DECIDE_X; y = ShopReader.DECIDE_Y; label = "决定";
+                break;
+            case CONFIRM:
+                x = ShopReader.CONFIRM_X; y = ShopReader.CONFIRM_Y; label = "兑换，等待读取回执";
+                break;
+            default:
+                finish("限时特卖 · 两帧不符或兑换步骤异常，已停止");
+                return;
+        }
+        // Allow an intervening stop to invalidate this task before dispatch.
+        main.post(() -> {
+            if (!valid(token) || daily == null || daily.shop == null) return;
+            try {
+                Path path = new Path();
+                path.moveTo(x, y);
+                GestureDescription tap = new GestureDescription.Builder()
+                        .addStroke(new GestureDescription.StrokeDescription(path, 0, 80)).build();
+                if (!game() || !execute || count >= limit || !stop.isShown() || !daily.canTap() ||
+                        !daily.fresh(captured, SystemClock.elapsedRealtime()) ||
+                        (action == ShopPolicy.Action.CONFIRM && SystemClock.elapsedRealtime() - captured > 1200) ||
+                        SystemClock.elapsedRealtime() - began > 30000) {
+                    finish("限时特卖 · 前台、时效或操作条件变化，已停止");
+                    return;
+                }
+                boolean sent = dispatchGesture(tap, new GestureResultCallback() {
+                    @Override public void onCompleted(GestureDescription gesture) {
+                        if (!valid(token)) return;
+                        count++;
+                        record("限时特卖 · 已点按" + label);
+                        again(1100);
+                    }
+                    @Override public void onCancelled(GestureDescription gesture) {
+                        if (valid(token)) finish("限时特卖 · 点按取消，不重试");
+                    }
+                }, main);
+                if (!sent) finish("限时特卖 · 系统拒绝点按，不重试");
+            } catch (RuntimeException error) {
+                finish("限时特卖 · 点按中断，不重试");
+            }
+        });
+    }
+
+    private void stadiumResult(DailyShortcut.Frame frame, long captured, long stamp, int token) {
+        long now = SystemClock.elapsedRealtime();
+        if (frame == null || stamp < 0 || now < captured || now - captured > 1800 ||
+                now - began > 30000 || !game()) {
+            finish("竞技场 · 未确认第 5 场免费按钮或画面已变，请手动处理");
+            return;
+        }
+        if (stadiumFirst == null) {
+            stadiumFirst = frame;
+            candidateTime = captured;
+            record("竞技场 · 复核第 5 场免费「觀看結果」");
+            again(650);
+            return;
+        }
+        if (captured <= candidateTime || now - candidateTime > ScreenReview.MAX_AGE ||
+                stadium.decide(stadiumFirst, frame) != DailyShortcut.Action.VIEW_RESULT || !game()) {
+            finish("竞技场 · 两帧不一致、过期或页面变化，已停止");
+            return;
+        }
+        Path path = new Path();
+        path.moveTo(StadiumReader.RESULT_X, StadiumReader.RESULT_Y);
+        GestureDescription tap = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 80)).build();
+        try {
+            boolean accepted = dispatchGesture(tap, new GestureResultCallback() {
+                @Override public void onCompleted(GestureDescription gesture) {
+                    if (!valid(token)) return;
+                    count++;
+                    finish("竞技场 · 已点一次「觀看結果」，请手动查看结果");
+                }
+                @Override public void onCancelled(GestureDescription gesture) {
+                    if (valid(token)) finish("竞技场 · 点按已取消，不重试");
+                }
+            }, main);
+            if (!accepted) finish("竞技场 · 系统拒绝点按，不重试");
+        } catch (RuntimeException error) {
+            finish("竞技场 · 点按中断，不重试");
+        }
+    }
+
     private void decide(Coach.Step step,int width,int height,long frameTime,long stamp,int token) {
         long now = SystemClock.elapsedRealtime();
         if (!game()) { finish("已离开游戏"); return; }

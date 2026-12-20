@@ -26,7 +26,37 @@ public final class GameViewportTest {
         cases++;
     }
 
+    private static void startup() {
+        GameViewport.Source black = (y, row) -> Arrays.fill(row, BLACK);
+        GameViewport.Startup loading = new GameViewport.Startup();
+        if (!loading.waitForFirstFrame(720, 1280, black)
+                || !loading.waitForFirstFrame(720, 1280, black)
+                || loading.waitForFirstFrame(720, 1280, black))
+            throw new AssertionError("expected exactly two retries for black frames");
+        cases++;
+
+        for (int pixel : new int[]{0xff000001, 0}) {
+            GameViewport.Source last = (y, row) -> {
+                Arrays.fill(row, BLACK);
+                if (y == 1279) row[719] = pixel;
+            };
+            GameViewport.Startup first = new GameViewport.Startup();
+            if (first.waitForFirstFrame(720, 1280, last)
+                    || first.waitForFirstFrame(720, 1280, black))
+                throw new AssertionError("treated non-black or transparent pixels as loading");
+            cases++;
+        }
+
+        GameViewport.Startup ready = new GameViewport.Startup();
+        if (!ready.waitForFirstFrame(720, 1600, black)
+                || ready.waitForFirstFrame(720, 1600, frame(1600, 160, 160))
+                || ready.waitForFirstFrame(720, 1600, black))
+            throw new AssertionError("discarded the first or second observation");
+        cases++;
+    }
+
     public static void main(String[] args) {
+        startup();
         accept(720, 1280, 0);
         accept(1080, 1920, 0);
         accept(720, 1282, 1);
@@ -35,6 +65,11 @@ public final class GameViewportTest {
         accept(1440, 3200, 320);
 
         GameViewport.Source unused = (y, row) -> { throw new AssertionError("invalid geometry read"); };
+        if (new GameViewport.Startup().waitForFirstFrame(1280, 720, unused)
+                || new GameViewport.Startup().waitForFirstFrame(720, 1601, unused)
+                || new GameViewport.Startup().waitForFirstFrame(720, 1280, null))
+            throw new AssertionError("retried an invalid screenshot");
+        cases++;
         reject(540, 960, unused, "too small");
         reject(1280, 720, unused, "landscape");
         reject(720, 1279, unused, "short frame");

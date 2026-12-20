@@ -34,6 +34,15 @@ final class Library {
         final String source;
         private final List<String> records = new ArrayList<>();
         private final List<EventPolicy.Entry> events = new ArrayList<>();
+        private final Map<String, String[]> masks = new HashMap<>();
+        boolean hasMasks() { return !masks.isEmpty(); }
+
+        EventPolicy.Frame lookup(String signature, int top) {
+            String[] row = masks.get(signature);
+            if (row == null || top < 0) return null;
+            return new EventPolicy.Frame(true, row[0], new String[]{row[1],row[2]},
+                    new int[]{718,830}, signature, top);
+        }
         boolean damaged;
 
         Snapshot(File file, int version, String source) {
@@ -154,11 +163,17 @@ final class Library {
                     require(!options[j].isEmpty() && unique.add(options[j]), error);
                 }
                 String context = f[4].equals("-") ? "" : f[4];
+                if (context.startsWith("TW2.")) {
+                    require(context.matches("TW2\\.[0-9a-f]{64}") && options.length == 2 &&
+                            !result.masks.containsKey(context), error);
+                    result.masks.put(context, new String[]{EventRule.canonical(f[2]),options[0],options[1]});
+                }
                 EventPolicy.Entry entry = new EventPolicy.Entry(EventRule.canonical(f[2]), options,
                         EventRule.canonical(f[5]), "资料库 v" + result.version + " [" + f[1] + "] " + f[3], context);
                 require(entry.valid(), error);
                 result.events.add(entry);
-                row += "\n上下文 " + f[4] + " · 目标 " + f[5] + " · 选项 " + String.join(" / ", original);
+                String scope = context.startsWith("TW2.") ? "繁中双选画面" : f[4];
+                row += "\n上下文 " + scope + " · 目标 " + f[5] + " · 选项 " + String.join(" / ", original);
             } else require(f.length == 4, error);
             result.records.add(row);
         }

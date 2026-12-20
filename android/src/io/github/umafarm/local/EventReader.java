@@ -12,14 +12,16 @@ import java.util.List;
 
 /** Read-only event replay. The caller owns the software bitmap and the OCR session. */
 final class EventReader {
-    // Example for a synthetic panel. Real frames need user-supplied calibration.
+    // Explicit regions retain the light-panel reader. Empty settings use the TW layout.
     static final String EXAMPLE_REGIONS = "70,225,650,295\n70,480,650,900";
     private final Ocr ocr;
     private final Rect titleArea, optionsArea;
+    final boolean automatic;
 
     /** Two lines of left,top,right,bottom at 720x1280. Include every option in the second box. */
     EventReader(Ocr ocr, String regions) {
         this.ocr = ocr;
+        automatic = regions == null || regions.trim().isEmpty();
         Rect[] boxes = parse(regions);
         titleArea = boxes == null ? null : boxes[0];
         optionsArea = boxes == null ? null : boxes[1];
@@ -53,7 +55,7 @@ final class EventReader {
 
     EventPolicy.Frame read(Bitmap bitmap, boolean foreground) throws Exception {
         EventPolicy.Frame unknown = new EventPolicy.Frame(foreground, "", new String[0], new int[0]);
-        if (!foreground || titleArea == null || bitmap == null || bitmap.isRecycled() ||
+        if (!foreground || (!automatic && titleArea == null) || bitmap == null || bitmap.isRecycled() ||
                 bitmap.getConfig() == Bitmap.Config.HARDWARE) return unknown;
         GameViewport view = GameViewport.find(bitmap.getWidth(), bitmap.getHeight(),
                 (y, row) -> bitmap.getPixels(row, 0, row.length, 0, y, row.length, 1));
@@ -68,9 +70,10 @@ final class EventReader {
 
     EventPolicy.Frame readNormalized(Bitmap screen, int viewportTop) throws Exception {
         EventPolicy.Frame unknown = new EventPolicy.Frame(true, "", new String[0], new int[0]);
-        if (titleArea == null || screen == null || screen.isRecycled() || viewportTop < 0 ||
+        if ((!automatic && titleArea == null) || screen == null || screen.isRecycled() || viewportTop < 0 ||
                 screen.getConfig() == Bitmap.Config.HARDWARE ||
                 screen.getWidth() != WIDTH || screen.getHeight() != HEIGHT) return unknown;
+        if (automatic) return TwEventReader.read(screen, ocr, viewportTop, unknown);
         List<Box> titles = lines(screen, titleArea, 1);
         if (titles.size() != 1) return unknown;
         List<Box> options = lines(screen, optionsArea, 3);

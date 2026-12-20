@@ -39,13 +39,17 @@ public final class MainActivity extends Activity {
     private static final String GAME = "com.komoe.umamusumeofficial";
     private static final String[] FOCUS = {"speed", "stamina", "power", "guts", "wisdom"};
     private static final String[] LABELS = {"速度", "耐力", "力量", "毅力", "智力"};
-    private static final int INK = 0xff15352f, MUTED = 0xff516761, GREEN = 0xff00765e;
+    static final int INK = 0xff15352f, MUTED = 0xff516761, GREEN = 0xff00765e;
     private static final int WHITE = 0xffffffff, MINT = 0xffa6f2d3, PALE = 0xffe4f2eb;
 
     private SharedPreferences plan;
     private TextView state, hint, saved, count, status, log;
     private Button settings, connect, calibration, ordinaryButton, pause;
+    private Button chooseScenario, nativeButton;
+    private TextView scenarioState, scenarioTitle, scenarioDetail;
     private LinearLayout readyActions, runningActions;
+    private TextView dailyStatus;
+    private Button[] dailyGame, dailyLocal;
     private RadioGroup focus;
     private SeekBar limit, stamina, risk;
 
@@ -65,6 +69,7 @@ public final class MainActivity extends Activity {
         page.setPadding(dp(16), dp(14), dp(16), dp(26));
         scroll.addView(page, MATCH_PARENT, WRAP_CONTENT);
         buildControls(page);
+        buildDaily(page);
         buildRecognition(page);
         buildPlan(page);
         buildLog(page);
@@ -84,6 +89,17 @@ public final class MainActivity extends Activity {
         label(brand, "繁中服 · 离线 0.4.0", 12, MUTED, false, 0);
         settings = button("服务设置", GREEN, PALE, v -> openSettings());
         header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
+
+        LinearLayout guide = card(page, WHITE);
+        scenarioState = section(guide, "培育计划");
+        scenarioTitle = label(guide, "", 17, INK, true, 10);
+        scenarioDetail = label(guide, "", 14, MUTED, false, 5);
+        chooseScenario = button("选择剧本与角色", WHITE, GREEN, v -> {
+            if (canEditScenario()) ScenarioDialog.show(this, plan);
+        });
+        guide.addView(chooseScenario, full(12));
+        guide.addView(button("历战复盘 · 原皮小栗帽", GREEN, PALE,
+                v -> CareerReviewDialog.show(this)), full(8));
 
         LinearLayout hero = card(page, 0xff123f39);
         GradientDrawable surface = (GradientDrawable) hero.getBackground();
@@ -108,8 +124,8 @@ public final class MainActivity extends Activity {
                 v -> start("observe")), weighted(0));
         regular.addView(button("开始执行", WHITE, 0xff317468,
                 v -> confirmRun()), weighted(10));
-        readyActions.addView(button("游戏自主培育 · 单局", 0xff5e3905, 0xffffdfa2,
-                v -> confirmNative()), full(10));
+        nativeButton = button("游戏自主培育 · 单局", 0xff5e3905, 0xffffdfa2, v -> confirmNative());
+        readyActions.addView(nativeButton, full(10));
         runningActions = row(hero, 16);
         runningActions.addView(button("返回游戏", INK, MINT,
                 v -> openGame(null)), weighted(0));
@@ -121,6 +137,53 @@ public final class MainActivity extends Activity {
 
         label(page, "逐回合执行仅支持已有培育的部分操作。自主培育单局消耗 15 点自然 TP。未知页面会暂停，不处理登录、付费或连续开局。自动点按有账号风险。",
                 13, MUTED, false, 12);
+    }
+
+    private boolean canEditScenario() {
+        return FarmService.current() == null && !(FarmService.connected() && plan.getBoolean("running", false));
+    }
+
+    private boolean nativeAllowed() {
+        String id = plan.getString("scenarioId", "");
+        return id.isEmpty() || "ura".equals(id);
+    }
+
+    void saveScenario(ScenarioGuide book, int goal, int filter, String runner, boolean syncFocus) {
+        if (!canEditScenario()) {
+            message("计划已锁定，请先结束当前操作或普通单局。");
+            return;
+        }
+        SharedPreferences.Editor edit = plan.edit();
+        if (book == null) {
+            edit.remove("scenarioId").remove("scenarioGoal").remove("scenarioFilter").remove("scenarioRunner");
+        } else {
+            edit.putString("scenarioId", book.id).putInt("scenarioGoal", goal)
+                    .putInt("scenarioFilter", filter).putString("scenarioRunner", runner);
+        }
+        boolean sync = book != null && syncFocus && goal == ScenarioGuide.BLUE;
+        if (sync) edit.putString("focus", FOCUS[filter]);
+        edit.apply();
+        if (sync) focus.check(focus.getChildAt(filter).getId());
+        render();
+    }
+
+    private void renderScenario(boolean idle) {
+        int goal = plan.getInt("scenarioGoal", ScenarioGuide.ALL);
+        int filter = plan.getInt("scenarioFilter", 0);
+        ScenarioGuide book = ScenarioGuide.find(plan.getString("scenarioId", ""), goal, filter);
+        String runner = plan.getString("scenarioRunner", "");
+        update(scenarioState, idle ? "手动选本" : "计划已锁定");
+        update(scenarioTitle, book == null ? "按用途挑选 11 个剧本" : book.name);
+        update(scenarioDetail, book == null ? "大赛、种马或日常周回。可选角色和衣装，离线也能规划。" :
+                ScenarioGuide.title(goal, filter) + "\n" + (runner.isEmpty() ? "角色暂不指定" : runner)
+                        + "\n请在游戏中手动选择剧本和角色。");
+        update(chooseScenario, book == null ? "选择剧本与角色" : "调整剧本与角色");
+        chooseScenario.setEnabled(idle);
+        chooseScenario.setAlpha(idle ? 1f : 0.48f);
+        boolean ura = nativeAllowed();
+        nativeButton.setEnabled(ura);
+        nativeButton.setAlpha(ura ? 1f : 0.48f);
+        update(nativeButton, ura ? "游戏自主培育 · 单局" : "自主培育仅限 URA");
     }
 
     private void ordinaryDialog() {
@@ -168,6 +231,59 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void buildDaily(LinearLayout page) {
+        LinearLayout panel = card(page, WHITE);
+        dailyStatus = section(panel, "日常");
+
+        label(panel, "自动点按 · 720 × 1280", 15, INK, true, 14);
+        label(panel, "先手动进入已报名的竞技场第 5 场准备页，或打开限时特卖。每次确认只执行一次。", 13, MUTED, false, 4);
+        LinearLayout actions = row(panel, 10);
+        Button fast = button("竞技场快进", WHITE, GREEN, v -> confirmStadium());
+        Button shop = button("特卖全选", 0xff5e3905, 0xffffdfa2, v -> confirmShop());
+        actions.addView(fast, weighted(0));
+        actions.addView(shop, weighted(10));
+
+        label(panel, "社团道具请求 · 只读", 15, INK, true, 18);
+        label(panel, "打开「要求道具」，按「持有數」升序排好并回到顶部。读取后 2 分钟内查看建议，需自行发布。", 13, MUTED, false, 4);
+        LinearLayout club = row(panel, 10);
+        Button inventory = button("读取库存", GREEN, PALE, v -> start("club"));
+        Button request = button("离线建议", GREEN, PALE, v -> ClubRequestDialog.show(this));
+        club.addView(inventory, weighted(0));
+        club.addView(request, weighted(10));
+
+        LinearLayout legend = row(panel, 18);
+        legend.addView(text("每日传奇 · 只读", 15, INK, true), weighted(0));
+        Button target = button("指定碎片", GREEN, PALE, v -> LegendTargetDialog.show(this));
+        legend.addView(target, WRAP_CONTENT, WRAP_CONTENT);
+        label(panel, "停在竞赛详情页读取样本，2 分钟内点「指定碎片」确认衣装。以后可核对目标，不会参赛。", 13, MUTED, false, 6);
+        LinearLayout check = row(panel, 10);
+        Button sample = button("读取样本", GREEN, PALE, v -> start("legend_bind"));
+        Button compare = button("核对衣装", GREEN, PALE, v -> start("legend"));
+        check.addView(sample, weighted(0));
+        check.addView(compare, weighted(10));
+
+        dailyGame = new Button[]{fast, shop, inventory, sample, compare};
+        dailyLocal = new Button[]{request, target};
+    }
+
+    private void setDailyEnabled(Button[] actions, boolean enabled) {
+        for (Button button : actions) {
+            button.setEnabled(enabled);
+            button.setAlpha(enabled ? 1f : 0.48f);
+        }
+    }
+
+    private void confirmShop() {
+        new AlertDialog.Builder(this).setTitle("用普通金币全选兑换本店商品？")
+                .setMessage("请先逐项核对本次限时特卖的全部商品和价格，再回到列表顶部，保持全未选。\n\n"
+                        + "确认后自动全选当前店的可选商品，包括屏幕外的商品，并点按「决定」和「兑换」。仅限普通金币，不使用宝石或付费。\n\n"
+                        + "助手只能核对前 3 项商品图标和金币总额，无法逐项核实屏外商品。可能花完现有金币，自动点按有账号风险。\n\n"
+                        + "本机每天最多 3 次，台服时间 05:00 换日。确认前预留一次，未核实回执则暂停当天自动兑换，次日少一次。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认全选并用金币兑换", (dialog, which) -> start("shop"))
+                .show();
+    }
+
     private void buildRecognition(LinearLayout page) {
         LinearLayout panel = card(page, WHITE);
         section(panel, "页面核对").setText("只读");
@@ -175,9 +291,13 @@ public final class MainActivity extends Activity {
                 14, MUTED, false, 8);
         calibration = button("", GREEN, PALE, v -> editEvent());
         panel.addView(calibration, full(12));
+        panel.addView(button("事件笔记 · 查看与分类", GREEN, PALE,
+                v -> EventNotebookDialog.show(this)), full(10));
+        label(panel, "两帧一致但未命中规则的事件，会在本机记录标题和选项。笔记不保存截图，也不会自动生成规则。",
+                13, MUTED, false, 8);
         panel.addView(button("离线资料库 · 检索与导入", GREEN, PALE,
                 v -> openLibrary(null)), full(10));
-        label(panel, "请先设置事件区域。手动规则和本地资料一起核对，只有唯一匹配才建议，冲突时暂停。",
+        label(panel, "事件区域留空可尝试繁中双选画面。手动规则和本地资料一起核对，只有唯一匹配才建议，冲突时暂停。",
                 13, MUTED, false, 8);
     }
 
@@ -256,7 +376,7 @@ public final class MainActivity extends Activity {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(22), dp(4), dp(22), dp(12));
         scroll.addView(form, MATCH_PARENT, WRAP_CONTENT);
-        label(form, "按 720 × 1280 坐标填写两行。第一行框住标题，第二行框住全部选项。每行依次填左、上、右、下。示例只用于合成图。",
+        label(form, "留空自动核对繁中双选画面。手动框选浅底事件时，按 720 × 1280 填两行。先标题，后全部选项，每行填左、上、右、下。",
                 14, MUTED, false, 8);
         EditText area = new EditText(this);
         area.setSingleLine(false);
@@ -282,7 +402,7 @@ public final class MainActivity extends Activity {
                 }).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String regions = area.getText().toString().trim();
-            if (!EventReader.valid(regions)) {
+            if (!regions.isEmpty() && !EventReader.valid(regions)) {
                 area.setError("请填写两行有效且不重叠的区域坐标");
                 area.requestFocus();
                 return;
@@ -389,6 +509,15 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void confirmStadium() {
+        new AlertDialog.Builder(this).setTitle("日常 · 竞技场快进")
+                .setMessage("请先手动选择对手并完成报名。仅支持 720 × 1280 队伍竞技场，第 4 场已结束、第 5 场参赛前的准备页。双帧核对后仅点一次免费「觀看結果」。\n\n"
+                        + "不报名、不补充资源、不领奖。其他场次请手动操作。自动点按有账号风险，可随时点悬浮条停止。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("已报名，快进一次", (dialog, which) -> start("stadium"))
+                .show();
+    }
+
     private void confirmRun() {
         new AlertDialog.Builder(this)
                 .setTitle("开始逐回合执行？")
@@ -414,6 +543,10 @@ public final class MainActivity extends Activity {
     }
 
     private void start(String mode) {
+        if ("native".equals(mode) && !nativeAllowed()) {
+            message("当前计划不是 URA，无法启动自主培育。");
+            return;
+        }
         savePlan();
         if (!plan.getBoolean("running", false)) openGame(mode);
     }
@@ -486,6 +619,12 @@ public final class MainActivity extends Activity {
         pause.setVisibility(active && session != null ? View.VISIBLE : View.GONE);
         readyActions.setVisibility(connected && !active && session == null ? View.VISIBLE : View.GONE);
         runningActions.setVisibility(active ? View.VISIBLE : View.GONE);
+        boolean idle = !active && session == null;
+        renderScenario(idle);
+        setDailyEnabled(dailyGame, idle && connected);
+        setDailyEnabled(dailyLocal, idle);
+        update(dailyStatus, active ? "运行中锁定" : session != null ? "普通单局中锁定" :
+                connected ? "先打开游戏目标页" : "未连接 · 仅离线");
         if (!connected) {
             update(state, "无障碍服务未连接");
             update(hint, "请在系统设置中手动开启「育成助手」，再回来选择只读识别或自动点按。启动计划后才会识别游戏画面。");
@@ -497,7 +636,20 @@ public final class MainActivity extends Activity {
             if ("ordinary".equals(mode)) {
                 update(state, plan.getString("status", "请核对本局记录"));
             }
-            update(hint, "先用只读识别核对页面，或用训练预览检查已有培育回合。只有执行模式会自动点按。");
+            boolean daily = "shop".equals(mode) || "stadium".equals(mode) || "club".equals(mode) ||
+                    "legend".equals(mode) || "legend_bind".equals(mode);
+            update(hint, daily ? plan.getString("status", "请核对日常记录") :
+                    "先用只读识别核对页面，或用训练预览检查已有培育回合。只有执行模式会自动点按。");
+        } else if ("shop".equals(mode)) {
+            update(state, "限时特卖 · 金币兑换");
+            update(hint, plan.getString("status", "") + "。点悬浮条可停止，已提交的兑换无法撤销。");
+        } else if ("club".equals(mode) || "legend".equals(mode) || "legend_bind".equals(mode)) {
+            update(state, "club".equals(mode) ? "社团 · 读取库存" :
+                    "legend_bind".equals(mode) ? "每日传奇 · 读取样本" : "每日传奇 · 核对衣装");
+            update(hint, "正在核对两帧。只读，不会发送请求、参赛或消耗资源。");
+        } else if ("stadium".equals(mode)) {
+            update(state, "日常 · 竞技场快进");
+            update(hint, "只核对已报名的第 5 场，最多点一次免费观看结果。点悬浮条可停止。");
         } else if ("native".equals(mode)) {
             update(state, "游戏自主培育 · 单局");
             update(hint, "助手仅在 URA 最后确认页点一次开始。游戏接手后，停止助手无法撤销该局。");
@@ -512,7 +664,7 @@ public final class MainActivity extends Activity {
         stamina.setEnabled(!active && session == null);
         risk.setEnabled(!active && session == null);
         calibration.setEnabled(!active);
-        update(calibration, !plan.contains("eventAreas") ? "设置事件区域与规则" :
+        update(calibration, plan.getString("eventAreas","").isEmpty() ? "自动双选 · 编辑区域与规则" :
                 plan.getString("eventRule","").isEmpty() ? "已设区域 · 编辑规则" : "已设区域和 1 条规则 · 编辑");
         update(saved, active || session != null ? "运行中锁定" : "自动保存");
         update(count, "已执行 " + actions + " 次");
@@ -525,9 +677,9 @@ public final class MainActivity extends Activity {
         if (!TextUtils.equals(view.getText(), value)) view.setText(value);
     }
 
-    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
-    private LinearLayout.LayoutParams full(int margin) {
+    LinearLayout.LayoutParams full(int margin) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
         params.topMargin = dp(margin);
         return params;
@@ -582,13 +734,13 @@ public final class MainActivity extends Activity {
         return text;
     }
 
-    private TextView label(LinearLayout parent, String value, int size, int color, boolean bold, int margin) {
+    TextView label(LinearLayout parent, String value, int size, int color, boolean bold, int margin) {
         TextView label = text(value, size, color, bold);
         parent.addView(label, full(margin));
         return label;
     }
 
-    private Button button(String title, int color, int fill, View.OnClickListener click) {
+    Button button(String title, int color, int fill, View.OnClickListener click) {
         Button button = new Button(this);
         button.setStateListAnimator(null);
         button.setText(title);

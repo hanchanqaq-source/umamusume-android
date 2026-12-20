@@ -8,11 +8,11 @@ import static io.github.umafarm.local.ScreenClassifier.Page.*;
 final class Ordinary {
     private final int minimum, ceiling;
     private final String target;
-    private Page last, beforeSkills;
+    private Page last, beforeSkills, lastNonEvent;
     private String previousTitle;
     private long stamp = -1;
     private int turns;
-    private boolean factors, terminal, raced;
+    private boolean factors, terminal;
     private int lastEnergy;
     private String action = "初始页面";
     private String pending = "普通培育 · 请先核对编组";
@@ -138,7 +138,7 @@ final class Ordinary {
                 case RACE:
                     if (last == RACE || (last == SKILLS && beforeSkills != RACE))
                         return "暂停 · 比赛未推进";
-                    next = "目标比赛 · 核对条件、跑法和技能后手动上场，失败请报告";
+                    next = "目标比赛入口 · 核对条件、跑法和技能后手动上场，赛后复核，失败请报告";
                     break;
                 case SKILLS:
                     if (last != CAREER && last != RACE) return "暂停 · 技能入口不符";
@@ -146,7 +146,8 @@ final class Ordinary {
                     next = "技能 · 核对适性和技能点，点数不足则跳过，返回原页复核";
                     break;
                 case RESULT:
-                    if (last == SKILLS || turns == 0 || !raced) return "暂停 · 缺少回合、比赛或技能返回回执";
+                    if (turns == 0) return "暂停 · 缺少培育回合记录";
+                    if (lastNonEvent != RACE) return "暂停 · 无法确认本次比赛与结算的衔接，请复核比赛页";
                     next = "结算 · 请单独核对本次因子，尚未保存";
                     break;
                 default: return "暂停 · 未收到预期页面";
@@ -159,10 +160,12 @@ final class Ordinary {
             case PREVIEW: action = "训练"; break;
             case EVENT: action = "事件选择"; break;
             case SKILLS: action = "技能处理并返回"; break;
-            case RACE: raced = true; action = "参加比赛"; break;
+            case RACE: action = "比赛后续核对"; break;
             case RESULT: action = "因子核对"; break;
             default: throw new IllegalStateException();
         }
+        // Only verified events can intervene between a race entry and its result.
+        if (p != EVENT) lastNonEvent = p;
         last = p;
         return receipt + " · " + advance(next);
     }

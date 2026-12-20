@@ -95,8 +95,82 @@ public final class ScreenClassifierTest {
         }
     }
 
+    private static void twOverlay() throws Exception {
+        EnumMap<Region,String> lines = sample(EVENT);
+        ScreenClassifier.Source source = r -> lines.getOrDefault(r, "");
+        lines.put(ENERGY, "體力");
+        for (String kind : new String[]{"支援卡片事件","培育赛馬娘事件","主要劇情事件"}) {
+            lines.put(BANNER, kind);
+            check(ScreenClassifier.twEvent(source, EVENT_PANEL, "").page == EVENT, "TW banner");
+            expect(UNKNOWN, lines, EVENT_PANEL);
+        }
+        check(ScreenClassifier.twEvent(source, null, "").page == UNKNOWN, "missing event");
+        check(ScreenClassifier.twEvent(source, EVENT_PANEL, "普通培育编组").page == UNKNOWN, "hint");
+        lines.put(BANNER, "培育馬娘事件");
+        check(ScreenClassifier.twEvent(source, EVENT_PANEL, "").page == UNKNOWN, "partial banner");
+        lines.put(BANNER, "培育賽馬娘事件");
+        lines.remove(ENERGY);
+        check(ScreenClassifier.twEvent(source, EVENT_PANEL, "").page == UNKNOWN, "missing energy");
+        lines.put(ENERGY, "体力");
+        lines.put(SKILL, "技能");
+        check(ScreenClassifier.twEvent(source, EVENT_PANEL, "").page == UNKNOWN, "panel conflict");
+        lines.remove(SKILL);
+        lines.put(FINISH, "培育結束");
+        check(ScreenClassifier.twEvent(source, EVENT_PANEL, "").page == UNKNOWN, "end prompt");
+    }
+
+    private static void changedHomeMarks(String first, String second) {
+        ScreenReview review = new ScreenReview(1, null);
+        check(review.accept(10, 11, 10, true, HOME, first, 720, 1280, 0, null) == null,
+                "home published after one frame");
+        String reply = review.accept(20, 21, 20, true, HOME, second, 720, 1280, 0, null);
+        check(reply != null && reply.contains("暂停") && review.verifiedPage() == UNKNOWN,
+                "changed home markers accepted");
+    }
+
+    private static void homeAlternatives() throws Exception {
+        EnumMap<Region,String> lines = sample(HOME);
+        String gacha = expect(HOME, lines, null);
+        lines.remove(GACHA);
+        for (String partial : new String[]{"編組強", "編組", "強化", "非編組強化"}) {
+            lines.put(FORMATION, partial);
+            expect(UNKNOWN, lines, null);
+        }
+        lines.put(FORMATION, "編組強化");
+        String formation = expect(HOME, lines, null);
+        changedHomeMarks(gacha, formation);
+        lines.put(FORMATION, "编組强化");
+        changedHomeMarks(formation, expect(HOME, lines, null));
+        lines.put(FORMATION, "编组强化");
+        String simplified = expect(HOME, lines, null);
+        lines.put(GACHA, "轉蛋");
+        String both = expect(HOME, lines, null);
+        changedHomeMarks(gacha, both);
+        changedHomeMarks(both, simplified);
+        lines.remove(CARD);
+        expect(UNKNOWN, lines, null); // Even all three footer labels cannot prove home.
+        lines.put(CARD, "培育");
+        lines.remove(STORY);
+        expect(UNKNOWN, lines, null);
+
+        lines.clear();
+        lines.put(FORMATION, "編組強化");
+        expect(UNKNOWN, lines, null);
+        lines.put(STORY, "故事");
+        lines.put(CARD, "培育");
+        expect(UNKNOWN, lines, EVENT_PANEL);
+        check(ScreenClassifier.classify(r -> lines.getOrDefault(r, ""), null,
+                "普通培育編組").page == UNKNOWN, "home and team both visible");
+        lines.put(PENDING, "培育進行中");
+        expect(UNKNOWN, lines, null);
+        EnumMap<Region,String> career = sample(CAREER);
+        career.put(FORMATION, "編組強化");
+        expect(UNKNOWN, career, null);
+    }
+
     public static void main(String[] args) throws Exception {
         coverage();
+        homeAlternatives();
         EnumMap<Region,String> lines = sample(HOME);
         String original = expect(HOME, lines, null);
         lines.put(GACHA, "转蛋");
@@ -150,6 +224,7 @@ public final class ScreenClassifierTest {
         check(!marks.equals(expect(EVENT, lines, EVENT_PANEL)), "changed event type");
         lines.put(BANNER, "其他事件");
         expect(UNKNOWN, lines, EVENT_PANEL);
+        twOverlay();
         System.out.println("ScreenClassifier OK: " + checks + " checks");
     }
 }

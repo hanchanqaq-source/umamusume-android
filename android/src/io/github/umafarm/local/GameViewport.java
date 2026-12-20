@@ -5,6 +5,28 @@ final class GameViewport {
     static final int WIDTH = 720, HEIGHT = 1280;
     interface Source { void getRow(int y, int[] argb); }
 
+    /** A resume transition can return opaque black before the first observation. */
+    static final class Startup {
+        private int remaining = 2;
+
+        boolean waitForFirstFrame(int width, int height, Source source) {
+            if (remaining == 0) return false;
+            if (source == null || !validSize(width, height)) {
+                remaining = 0;
+                return false;
+            }
+            int[] row = new int[width];
+            for (int y = 0; y < height; y++) {
+                if (!blackRow(source, y, row)) {
+                    remaining = 0; // Never skip a black second observation.
+                    return false;
+                }
+            }
+            remaining--;
+            return true;
+        }
+    }
+
     final int width, height, top;
 
     private GameViewport(int width, int height, int top) {
@@ -13,14 +35,17 @@ final class GameViewport {
         this.top = top;
     }
 
+    private static boolean validSize(int width, int height) {
+        // The scaled 9:16 height is even, so any extra rows must also be even.
+        return width >= WIDTH && width % 9 == 0 && height >= width / 9L * 16
+                && height % 2 == 0 && (long) width * height <= Integer.MAX_VALUE;
+    }
+
     /** Returns null if the frame cannot establish both exact geometry and visible edges. */
     static GameViewport find(int width, int height, Source source) {
-        if (source == null || width < WIDTH || height <= width || width % 9 != 0 ||
-                (long) width * height > Integer.MAX_VALUE) return null;
+        if (source == null || !validSize(width, height)) return null;
         int gameHeight = width / 9 * 16;
-        int extra = height - gameHeight;
-        if (extra < 0 || extra % 2 != 0) return null;
-        int top = extra / 2;
+        int top = (height - gameHeight) / 2;
         int[] row = new int[width];
 
         // A single icon or translucent pixel disqualifies either proposed black bar.

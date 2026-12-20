@@ -6,7 +6,7 @@
 
 [V0.1 至 V1.0 版本表](docs/ROADMAP.md) · [V0.2 操作说明和测试报告](docs/V0.2.md)
 
-当前为 **0.4.0 开发测试版**。从「普通培育 · 单局只读」启动，手动操作后逐步核对。因子和保存分别确认。尚未完成本版 APK 构建和实机验收。见 [V0.4 使用和验证](docs/V0.4.md)。保留 [V0.3 离线库](docs/V0.3.md)，默认空库，不附游戏数据。
+当前为 **0.4.0 开发测试版**。已在本地构建 APK。普通单局由玩家操作并逐步核对，因子和保存分别确认。完整无人值守育成还未通过实机验收。见 [V0.4 使用和验证](docs/V0.4.md)、[按目标挑选剧本](docs/SCENARIOS.md)、[巅峰杯回合与技能策略](docs/STRATEGY.md)。保留 [V0.3 离线库](docs/V0.3.md)，默认空库，未附实机截图或个人资料包。
 
 ## 当前进度
 
@@ -14,7 +14,8 @@
 | --- | --- | --- |
 | [排程](android/src/io/github/umafarm/local/TaskPlan.java) | 日常一次、练马 N 局、组合顺序、暂停恢复、结算回执去重 | 界面接入、真实日常完成信号与稳定的结算编号 |
 | [事件判断](android/src/io/github/umafarm/local/EventPolicy.java) | 支持手动规则和离线库规则，冲突暂停。比对两份观测、标题、选项与行位置，只给出建议 | 未附真实事件数据，不计算分支收益 |
-| [事件读图](android/src/io/github/umafarm/local/EventReader.java) | 浅底单行字区域分割、两种裁剪结果交叉核对 | 需要手动标注区域。自绘图和真实画面应分开验收 |
+| [事件读图](android/src/io/github/umafarm/local/EventReader.java) | 留空尝试繁中双选，支持本地样本和未核实笔记。浅底区域可手动标注 | 需继续验证繁中字典缺字、不同衣装、三选和遮挡 |
+| [日常](android/src/io/github/umafarm/local/DailyCapture.java) | 竞技场第 5 场快进、单次限时金币特卖。社团库存和每日传奇目标只读 | 手动进入对应页面。尚未串联整套任务 |
 | [画幅](android/src/io/github/umafarm/local/GameViewport.java)与[连续采样](android/src/io/github/umafarm/local/EventSequence.java) | 核对居中游戏区、会话、时效、序号和尺寸 | 真实设备黑边、分辨率和响应时间待验证 |
 | [页面分类](android/src/io/github/umafarm/local/ScreenClassifier.java)与[核对](android/src/io/github/umafarm/local/ScreenReview.java) | 只读模式接入无障碍截图，冲突或缺项时停止 | 部分区域来自合成布局估计，待用繁中实机图校准 |
 | [现有安卓端](android/src/io/github/umafarm/local/MainActivity.java) | 普通单局只读核对、有限的回合操作、独立的游戏自主培育入口 | 日常与普通单局实测待完成，不支持无人值守连跑 |
@@ -30,12 +31,12 @@
 | TaskPlanTest | 通过 | 组合顺序、暂停恢复、同一计划内按稳定回执编号去重、损坏快照拒绝恢复 |
 | EventLinesTest | 9/9 通过 | 合成像素行，含深色选项、裁切和多余选项。未检验文字模型准确率 |
 | EventSequenceTest | 80 项断言通过 | 检查时间、帧序、会话和中断恢复，输入为合成观测 |
-| GameViewportTest | 26 个样例通过 | 等比及居中纯黑边、偏移、图标干扰、横屏和异常尺寸，使用合成像素 |
+| GameViewportTest | 31 个样例通过 | 等比及居中纯黑边、偏移、图标干扰、横屏和异常尺寸，使用合成像素 |
 | EventRuleTest | 10 项通过 | 自选目标、换行、缺项和重复选项 |
-| ScreenClassifierTest | 184 项断言通过 | 字段丢失、错位、冲突、结束确认和繁简字形 |
+| ScreenClassifierTest | 221 项断言通过 | 字段丢失、错位、冲突、结束确认和繁简字形 |
 | ScreenReviewTest | 35 项断言通过 | 只读结果、过期、变动、重复帧和无选项规则 |
 | LibraryTest | 合成测试通过 | 四类资料、重名、字段校验、双帧冲突、升级和损坏回退 |
-| V0.4 单局 | 90 项合成检查、桌面读屏适配测试通过 | 模拟 OCR 输出，未测真实画面 |
+| V0.4 单局 | 122 项合成检查 | 模拟回执，完整单局尚待验收 |
 | V0.3 安卓构建 | 16 个 Java 文件、APK 签名及对齐检查通过 | 包含离线 OCR，未安装到设备 |
 | V0.3 合成图回放 | 30 组回归和 22 组留出样例均通过 | 在桌面运行本地 OCR，两组合计 16 个应建议样例，未误推 |
 

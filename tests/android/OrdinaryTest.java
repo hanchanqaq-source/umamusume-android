@@ -31,6 +31,30 @@ public final class OrdinaryTest {
         return r;
     }
 
+    private static void checkRaceResults() {
+        Ordinary run = new Ordinary();
+        run.receive(pair(TEAM,"team"));
+        run.receive(pair(CAREER,"menu|8|90"));
+        check(run.receive(pair(RACE,"race")).contains("比赛"));
+        check(run.receive(pair(CAREER,"menu|7|90")).contains("训练"));
+        int steps = run.steps;
+        check(run.receive(pair(RESULT,"result")).contains("暂停"));
+        check(run.steps == steps && !run.needsFactors());
+        check(run.receive(pair(SKILLS,"skills")).contains("技能点"));
+        check(run.receive(pair(CAREER,"menu|7|90")).contains("训练"));
+        check(run.receive(pair(PREVIEW,"失敗率3%|7|90")).contains("确认训练"));
+        check(run.receive(pair(RESULT,"result")).contains("暂停"));
+        check(run.receive(event(true)).contains("第 2 项"));
+        check(run.receive(pair(RESULT,"result")).contains("暂停"));
+        check(run.receive(pair(RACE,"race")).contains("比赛"));
+        check(run.receive(pair(SKILLS,"skills")).contains("技能点"));
+        check(run.receive(pair(RESULT,"result")).contains("暂停"));
+        check(run.receive(pair(RACE,"race")).contains("比赛"));
+        check(run.receive(event(true)).contains("第 2 项"));
+        check(run.receive(pair(RESULT,"result")).contains("因子"));
+        check(run.needsFactors() && !run.done());
+    }
+
     public static void main(String[] args) throws Exception {
         check(ScreenClassifier.classify(r -> "", null, "保存完成").page == SAVED);
         for (String line : new String[]{"確認保存", "培育結束", "保存完成?", "自主培育", "已保存嗎"})
@@ -106,6 +130,7 @@ public final class OrdinaryTest {
         stopped.cancel();
         stopped.receive(pair(TEAM,"team"));
         check(stopped.steps == 0 && stopped.done());
+        checkRaceResults();
         System.out.println("Ordinary OK: " + checks + " checks");
     }
 }

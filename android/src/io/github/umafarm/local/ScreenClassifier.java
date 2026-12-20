@@ -8,13 +8,15 @@ final class ScreenClassifier {
     enum Page { HOME, CAREER, EVENT, RACE, RESULT, PREVIEW, TEAM, SKILLS, SAVED, SHORTAGE, LOST, UNKNOWN }
 
     // Reference crops in 720x1280, right/bottom exclusive. Coach supplies the career menu
-    // and the home card. Other positions are synthetic estimates, not device calibration.
+    // and the home card. Home footer crops are calibrated at 720x1280.
+    // Other positions are synthetic estimates.
     // Scope: lobby, main career menu, three event banners, goal race day, factor results.
     // The OCR dictionary lacks 練 and 賽. Permit complete variants, never truncated labels.
     enum Region {
         CARD(Page.HOME, 475,1066,606,1134, "培育"),
-        STORY(Page.HOME, 240,1226,340,1272, "故事"),
-        GACHA(Page.HOME, 592,1226,712,1272, "[轉转]蛋"),
+        STORY(Page.HOME, 161,1226,327,1268, "故事"),
+        GACHA(Page.HOME, 623,1238,682,1269, "[轉转]蛋"),
+        FORMATION(Page.HOME, 2,1242,125,1266, "[編编][組组][強强]化"),
 
         TURN(Page.CAREER, 91,92,139,119, "回合"),
         ENERGY(Page.CAREER, 166,146,224,176, "[體体]力"),
@@ -67,6 +69,29 @@ final class ScreenClassifier {
         return classify(source, event, "");
     }
 
+    // In this layout the energy label remains visible above the coloured event banner.
+    // Accept it only with a verified two-button panel. All other page conflicts still veto.
+    static ScreenClassifier twEvent(Source source, EventPolicy.Frame frame, String hint) throws Exception {
+        if (source == null || frame == null || !frame.usable() || !"".equals(hint) ||
+                END.matcher(frame.title()).find()) return UNKNOWN;
+        for (String option : frame.rows()) if (END.matcher(option).find()) return UNKNOWN;
+        StringBuilder marks = new StringBuilder("|tw");
+        for (Region region : Region.values()) {
+            String line = source.read(region);
+            if (line == null || END.matcher(line).find()) return UNKNOWN;
+            if (region == Region.BANNER) {
+                if (!line.matches("(?:支援卡片|培育[賽赛][馬马]娘|主要[劇剧]情)事件")) return UNKNOWN;
+            } else if (region == Region.ENERGY) {
+                if (!region.label.matcher(line).matches()) return UNKNOWN;
+            } else {
+                if (region.label.matcher(line).matches()) return UNKNOWN;
+                continue;
+            }
+            marks.append('|').append(line);
+        }
+        return new ScreenClassifier(Page.EVENT, marks.toString());
+    }
+
     // Optional complete line from a user-marked area. No fallback for a conflicting crop.
     static ScreenClassifier classify(Source source, EventPolicy.Frame event, String lineHint) throws Exception {
         if (source == null || lineHint == null) return UNKNOWN;
@@ -106,8 +131,14 @@ final class ScreenClassifier {
         if (extra != Page.UNKNOWN)
             return candidate == Page.UNKNOWN && !panel ? new ScreenClassifier(extra, lineHint) : UNKNOWN;
         if (candidate == Page.UNKNOWN || (candidate == Page.EVENT) != panel) return UNKNOWN;
-        for (Region region : Region.values()) {
-            if (region.page == candidate && !matched.contains(region)) return UNKNOWN;
+        if (candidate == Page.HOME) {
+            // The footer is shared with other pages. Keep every matched label in the signature.
+            if (!matched.contains(Region.CARD) || !matched.contains(Region.STORY) ||
+                    !(matched.contains(Region.GACHA) || matched.contains(Region.FORMATION))) return UNKNOWN;
+        } else {
+            for (Region region : Region.values()) {
+                if (region.page == candidate && !matched.contains(region)) return UNKNOWN;
+            }
         }
         return new ScreenClassifier(candidate, marks.toString());
     }

@@ -1,0 +1,105 @@
+package io.github.umafarm.local;
+
+import io.github.umafarm.local.ShopPolicy.Action;
+import io.github.umafarm.local.ShopPolicy.Frame;
+import io.github.umafarm.local.ShopPolicy.Stage;
+import static io.github.umafarm.local.ShopPolicy.Action.*;
+import static io.github.umafarm.local.ShopPolicy.Stage.*;
+
+public final class ShopPolicyTest {
+    private static int checks;
+    private static final int[] STOCK = new int[ShopPolicy.STOCK_SIZE];
+
+    private static void check(boolean pass) {
+        if (!pass) throw new AssertionError("ShopPolicy check " + checks);
+        checks++;
+    }
+
+    private static Frame frame(Stage stage, long before, long cost, long after) {
+        return new Frame(stage, ShopPolicy.COINS, before, cost, after, STOCK);
+    }
+
+    private static void pair(ShopPolicy policy, Stage stage, long before, long cost,
+                             long after, Action expected) {
+        check(policy.decide(frame(stage, before, cost, after),
+                frame(stage, before, cost, after)) == expected);
+    }
+
+    private static ShopPolicy selected() {
+        ShopPolicy p = new ShopPolicy();
+        pair(p, EMPTY, 12000, 0, -1, SELECT_ALL);
+        return p;
+    }
+
+    private static ShopPolicy question() {
+        ShopPolicy p = selected();
+        pair(p, SELECTED, 12000, 2500, -1, DECIDE);
+        return p;
+    }
+
+    public static void main(String[] args) {
+        check(ShopPolicy.amount("0") == 0);
+        check(ShopPolicy.amount("999") == 999);
+        check(ShopPolicy.amount("1,234,567") == 1234567);
+        for (String bad : new String[]{null,"","00","012","1.234","12,34","-1","+3",
+                "10,0O0","1,000元","10%","1 000","1000","000,100","999,999,999,999,999"}) {
+            check(ShopPolicy.amount(bad) == -1);
+        }
+        ShopPolicy paid = question();
+        pair(paid, QUESTION, 12000, 2500, 9500, CONFIRM);
+        pair(paid, RECEIPT, 12000, 2500, 9500, DONE);
+        pair(paid, RECEIPT, 12000, 2500, 9500, HOLD);
+        pair(paid, EMPTY, 9500, 0, -1, HOLD);
+        ShopPolicy exact = selected();
+        pair(exact, SELECTED, 12000, 12000, -1, DECIDE);
+        pair(exact, QUESTION, 12000, 12000, 0, CONFIRM);
+        pair(exact, RECEIPT, 12000, 12000, 0, DONE);
+
+        Frame first = frame(EMPTY,12000,0,-1);
+        check(new ShopPolicy().decide(first,first) == HOLD);
+        for (Frame bad : new Frame[]{null, frame(null,12000,0,-1), frame(EMPTY,12001,0,-1),
+                frame(EMPTY,12000,1,-1), frame(SELECTED,12000,2500,-1),
+                new Frame(EMPTY, "宝石", 12000,0,-1,STOCK),
+                new Frame(EMPTY, null, 12000,0,-1,STOCK),
+                new Frame(EMPTY, ShopPolicy.COINS, 12000,0,-1,null)}) {
+            check(new ShopPolicy().decide(first,bad) == HOLD);
+            check(new ShopPolicy().decide(bad,first) == HOLD);
+        }
+        pair(new ShopPolicy(), SELECTED, 12000, 2500, -1, HOLD);
+        pair(new ShopPolicy(), QUESTION, 12000, 2500, 9500, HOLD);
+        pair(new ShopPolicy(), RECEIPT, 12000, 2500, 9500, HOLD);
+        pair(new ShopPolicy(), EMPTY, 0, 0, -1, HOLD);
+        pair(selected(), EMPTY, 12000, 0, -1, HOLD);
+        pair(selected(), QUESTION, 12000, 2500, 9500, HOLD);
+        pair(selected(), SELECTED, 12000, 0, -1, HOLD);
+        pair(selected(), SELECTED, 12000, 12001, -1, HOLD);
+        pair(selected(), SELECTED, 12001, 2500, -1, HOLD);
+        check(selected().decide(frame(SELECTED,12000,2500,-1),
+                frame(SELECTED,12000,2501,-1)) == HOLD);
+        pair(question(), SELECTED, 12000, 2500, -1, HOLD);
+        pair(question(), QUESTION, 12000, 2499, 9501, HOLD);
+        pair(question(), QUESTION, 12000, 2500, 9499, HOLD);
+        pair(question(), QUESTION, 12001, 2500, 9501, HOLD);
+        pair(question(), QUESTION, 12000, 2500, -1, HOLD);
+        pair(question(), QUESTION, 12000, 2500, 14500, HOLD);
+        pair(question(), RECEIPT, 12000, 2500, 9500, HOLD);
+        for (String unit : new String[]{"宝石","金","付费",null}) {
+            check(question().decide(new Frame(QUESTION,unit,12000,2500,9500,STOCK),
+                    new Frame(QUESTION,unit,12000,2500,9500,STOCK)) == HOLD);
+        }
+        int[] changed = STOCK.clone();
+        changed[12] = 100;
+        check(question().decide(new Frame(QUESTION, ShopPolicy.COINS,12000,2500,9500,changed),
+                new Frame(QUESTION, ShopPolicy.COINS,12000,2500,9500,changed)) == HOLD);
+        ShopPolicy stopped = question();
+        check(stopped.decide(null,null) == HOLD);
+        pair(stopped, QUESTION, 12000, 2500, 9500, HOLD);
+        ShopPolicy duplicate = question();
+        pair(duplicate, QUESTION, 12000, 2500, 9500, CONFIRM);
+        pair(duplicate, QUESTION, 12000, 2500, 9500, HOLD);
+        ShopPolicy invalidReceipt = question();
+        pair(invalidReceipt, QUESTION, 12000, 2500, 9500, CONFIRM);
+        pair(invalidReceipt, RECEIPT, 12000, 2501, 9499, HOLD);
+        System.out.println("ShopPolicy OK: " + checks + " checks");
+    }
+}

@@ -6,10 +6,16 @@ import android.graphics.Bitmap;
 final class ScreenReader {
     private final Ocr ocr;
     private final EventReader events;
+    private final Library.Snapshot data;
 
     ScreenReader(Ocr ocr, String regions) {
+        this(ocr, regions, null);
+    }
+
+    ScreenReader(Ocr ocr, String regions, Library.Snapshot data) {
         this.ocr = ocr;
         this.events = new EventReader(ocr, regions);
+        this.data = data;
     }
 
     static final class Observation {
@@ -46,10 +52,16 @@ final class ScreenReader {
         try {
             if (screen.getWidth() != GameViewport.WIDTH || screen.getHeight() != GameViewport.HEIGHT)
                 return INVALID;
-            EventPolicy.Frame frame = events.readNormalized(screen, view.top);
+            EventPolicy.Frame cached = events.automatic && crop == null && data != null && data.hasMasks()
+                    ? TwEventReader.lookup(screen, view.top, data) : null;
+            EventPolicy.Frame frame = cached != null ? cached : events.readNormalized(screen, view.top);
             String label = crop == null ? "" : ocr.readEvent(screen, crop[0], crop[1], crop[2], crop[3]);
             if (crop != null && label.isEmpty()) return INVALID;
-            ScreenClassifier match = ScreenClassifier.classify(r -> marker(screen, r), frame, label);
+            boolean tw = events.automatic && frame.usable();
+            ScreenClassifier match = tw
+                    ? ScreenClassifier.twEvent(r -> r == ScreenClassifier.Region.BANNER
+                            ? TwEventReader.banner(screen, ocr) : marker(screen, r), frame, label)
+                    : ScreenClassifier.classify(r -> marker(screen, r), frame, label);
             String detail = turn != null && (match.page == ScreenClassifier.Page.CAREER
                     || match.page == ScreenClassifier.Page.PREVIEW)
                     ? turn.details(screen) : "";
