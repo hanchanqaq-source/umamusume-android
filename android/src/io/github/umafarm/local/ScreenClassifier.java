@@ -18,7 +18,7 @@ final class ScreenClassifier {
         GACHA(Page.HOME, 623,1238,682,1269, "[轉转]蛋"),
         FORMATION(Page.HOME, 2,1242,125,1266, "[編编][組组][強强]化"),
 
-        TURN(Page.CAREER, 91,92,139,119, "回合"),
+        TURN(Page.CAREER, 49,155,105,181, "回合"),
         ENERGY(Page.CAREER, 166,146,224,176, "[體体]力"),
         REST(Page.CAREER, 72,991,169,1040, "休息"),
         TRAIN(Page.CAREER, 319,990,399,1036, "[訓训][練练]"),

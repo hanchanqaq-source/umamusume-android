@@ -57,9 +57,10 @@ final class ScreenReader {
             EventPolicy.Frame frame = cached != null ? cached : events.readNormalized(screen, view.top);
             String label = crop == null ? "" : ocr.readEvent(screen, crop[0], crop[1], crop[2], crop[3]);
             if (crop != null && label.isEmpty()) return INVALID;
+            // The TW choice overlay retains the turn counter behind its banner.
             boolean tw = events.automatic && frame.usable();
             ScreenClassifier match = tw
-                    ? ScreenClassifier.twEvent(r -> r == ScreenClassifier.Region.BANNER
+                    ? ScreenClassifier.twEvent(r -> r == ScreenClassifier.Region.TURN ? "" : r == ScreenClassifier.Region.BANNER
                             ? TwEventReader.banner(screen, ocr) : marker(screen, r), frame, label)
                     : ScreenClassifier.classify(r -> marker(screen, r), frame, label);
             String detail = turn != null && (match.page == ScreenClassifier.Page.CAREER
@@ -74,6 +75,7 @@ final class ScreenReader {
     // A blank high-confidence result can come from a very wide label with large margins.
     // Keep the whole ink extent, including punctuation. Never choose a substring by its meaning.
     private String marker(Bitmap screen, ScreenClassifier.Region region) throws Exception {
+        if (region == ScreenClassifier.Region.TRAIN && Coach.trainingButton(screen,ocr)) return "訓練";
         String full = ocr.readEvent(screen, region.left, region.top, region.right, region.bottom);
         if (!full.isEmpty()) return full;
         int width = region.right - region.left, height = region.bottom - region.top;

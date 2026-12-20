@@ -1,0 +1,25 @@
+package io.github.umafarm.local;
+
+public final class TrainingHudTest {
+    static void check(boolean pass) {if (!pass) throw new AssertionError();}
+    public static void main(String[] args) {
+        check(ScreenClassifier.Region.TURN.top>=154);
+        check(TrainingHud.turn("11","11")==11 && TrainingHud.turn("3","3")==3);
+        check(TrainingHud.turn("1","11")==-1 && TrainingHud.turn("0","0")==-1);
+        check(TrainingHud.turn("","2")==-1 && TrainingHud.turn("+1","+1")==-1);
+        check(TrainingHud.decision("決定") && TrainingHud.decision("确定"));
+        check(!TrainingHud.decision("定") && !TrainingHud.decision("取消"));
+        int[] row=new int[278];
+        java.util.Arrays.fill(row,0x757575);
+        java.util.Arrays.fill(row,0,139,0x26cc16);
+        java.util.Arrays.fill(row,112,139,0x8d7311);
+        check(TrainingHud.fill(row,false)==139);
+        java.util.Arrays.fill(row,139,153,0xefff83);
+        check(TrainingHud.fill(row,true)==139 && TrainingHud.fill(row,false)==-1);
+        row[173]=0x00eeee;
+        check(TrainingHud.fill(row,true)==-1);
+        java.util.Arrays.fill(row,0);
+        check(TrainingHud.fill(row,true)==-1);
+        System.out.println("Training HUD labels, counts, shadows and recovery OK");
+    }
+}
