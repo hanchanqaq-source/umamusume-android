@@ -11,6 +11,8 @@ import static io.github.umafarm.local.DailyFlow.*;
 /** A bounded foreground session. Only verified navigation and job controls imply an action. */
 final class DailyRoutine {
     final DailyFlow flow;
+    private final MissionRoute missions=new MissionRoute();
+    private boolean leavingMissions;
     final long day;
     final String request,legend;
     final boolean support;
@@ -36,7 +38,25 @@ final class DailyRoutine {
     private final int rewards;
     private final SharedPreferences p;
     int visited;
-    String last="";
+    String last="",waiting="";
+    private int unknown;
+    private String issue="";
+    String pendingPage(Screen screen) {
+        if (screen.title()) {
+            unknown=0;
+            waiting=flow.titleSent ? "已点开始，等待进入游戏" :
+                    flow.canStart(routeJob()) ? "标题页 · 等待开始提示" : "已回标题页，请核对上一步";
+        } else if (!screen.source.isEmpty()) {
+            unknown=0;
+            waiting=screen.source+"页 · 请回主页";
+        } else {
+            ++unknown;
+            if (screen.checked) issue=screen.reason;
+            waiting=!issue.isEmpty() ? issue : unknown<4 || arenaActive() || awaitingHome() ? "等待"+hint() : "页面未识别 · 目标"+hint();
+        }
+        return waiting;
+    }
+    void recognized() {unknown=0;waiting="";issue="";}
 
     static int blocked(SharedPreferences p,DailyChecklist d) {
         return (p.getLong("requestedDay",-1)==d.day ? 1<<CLUB : 0) |
@@ -97,7 +117,7 @@ final class DailyRoutine {
     boolean arenaActive() {return enabled(ARENA) && flow.arena.inProgress();}
 
     String hint() {
-        if (flow.awaitingHome()>=0) return "游戏主页";
+        if (leavingMissions || flow.awaitingHome()>=0) return "游戏主页";
         if (waitingJelly && enabled(ARENA)) return "小果冻确认页";
         if (flow.choosingItem) return "核对社团请求";
         if (flow.race.active() && enabled(RACE)) return flow.race.hint();
@@ -108,6 +128,7 @@ final class DailyRoutine {
                 continue;
             }
             switch(i) {
+                case EVENT:return "限定活动列表";
                 case ARENA:return flow.arena.hint();
                 case CLUB:return "社团要求道具";
                 case LEGEND:return met || p.getLong("legendAttemptDay",-1)==day ? "碎片详情" : "传奇对手页";
@@ -121,7 +142,10 @@ final class DailyRoutine {
 
     static final class Screen {
         Step step;
-        String source="";
+        boolean checked;
+        String source="",reason="";
+        boolean title() {return DailyNavigation.START.equals(source) || DailyNavigation.BLINK.equals(source);}
+        MissionRoute.Page page;
         ShopPolicy.Frame shop;
         DailyShortcut.Frame arena;
         LegendTarget.Frame sample;
@@ -131,11 +155,17 @@ final class DailyRoutine {
     String describe(Bitmap image,Ocr reader,long stamp) throws Exception {
         // No calls to reserve(), observed(), or any gesture path.
         Screen seen=read(image,reader,stamp);
+        if (!seen.reason.isEmpty()) return seen.reason;
+        if (seen.title()) return "游戏标题 · "+(seen.step!=null ? "可点击进入" : "正在播放启动动画");
         if (!seen.source.isEmpty()) return seen.source+"页 · "+(seen.step==null ? "找到主页入口" :
                 "可回主页做"+NAMES[seen.step.job]);
         if (seen.step!=null) {
             Step s=seen.step;
             switch(s.type) {
+                case CLOSE_NOTICE:return "游戏公告 · 已找到关闭按钮";
+                case EVENT_LIMITED:return "任务 · 可查看限定活动";
+                case EVENT_OPEN:case EVENT_EXIT:return "限定活动 · 已识别 "+seen.page.rows.size()+" 组";
+                case EVENT_SCROLL:case EVENT_BACK:return "活动任务 · 已识别 "+seen.page.rows.size()+" 条";
                 case RETURN_HOME:return s.key+" · 可回主页做"+NAMES[s.job];
                 case TRIALS:return "竞赛大厅 · 可进入队伍竞技场";
                 case MATCH:return "竞技场 · 剩 "+s.value+" RP · 可用原队参赛";
@@ -205,12 +235,52 @@ final class DailyRoutine {
     }
 
     Screen read(Bitmap image,Ocr reader,long stamp) throws Exception {
+        Screen result=fast(image,reader,stamp);
+        if (result.step!=null || !result.source.isEmpty() || result.page!=null) return result;
+        // Probe the full screen only on repeated misses. Do not continually run
+        // a detector during animations. A proposed close needs a second fresh scan.
+        if (!flow.checkingNotice() && unknown%6!=2) return result;
+        DailyRecovery page=reader.inspect(image);
+        result.checked=true;
+        result.reason=page.reason();
+        int y=page.closeY(),job=routeJob();
+        if (job>=0 && y>0 && !missions.active() && !leavingMissions) {
+            Step close=page.close(job,light(image,265,y) && light(image,454,y));
+            if (flow.eligible(close,DailyDialog.read(p),allowed())) result.step=close;
+        }
+        return result;
+    }
+    private static boolean light(Bitmap b,int x,int y) {
+        int c=b.getPixel(x,y);
+        return (c>>16&255)>216 && (c>>8&255)>216 && (c&255)>216;
+    }
+
+    private Screen fast(Bitmap image,Ocr reader,long stamp) throws Exception {
         Screen result=new Screen();
         int job=routeJob();
+        result.source=DailyNavigation.title(image.getWidth(),image.getHeight(),image::getPixel,
+                (x,y,r,b)->reader.read(image,x,y,r,b));
+        if (result.title()) {
+            if (DailyNavigation.START.equals(result.source) && job>=0 && flow.canStart(job))
+                result.step=DailyNavigation.start(job);
+            return result;
+        }
+        if (leavingMissions && job>=0) {
+            result.step=fromHome(image,reader,job);
+            return result;
+        }
         // After a tab switch, only the original job's verified lobby entry is admissible.
         if (flow.awaitingHome()>=0) {
             if (job==flow.awaitingHome()) result.step=fromHome(image,reader,job);
             return result;
+        }
+        if (enabled(EVENT) && !flow.arena.inProgress() && !flow.choosingItem && !flow.legendEntered &&
+                flow.legendCourse.isEmpty() && flow.attempted==0 && !waitingJelly && !(flow.race.active() && enabled(RACE))) {
+            result.page=MissionCards.scan(image,reader,p.getBoolean("eventSpecial",false));
+            if (result.page!=null || missions.active()) {
+                result.step=missions.next(result.page);
+                return result;
+            }
         }
         result.source=DailyNavigation.source(image.getWidth(),image.getHeight(),image::getPixel,
                 (x,y,r,b)->reader.readEvent(image,x,y,r,b));
@@ -218,10 +288,14 @@ final class DailyRoutine {
             if (job>=0 && flow.canReturn(job)) result.step=DailyNavigation.home(job,result.source);
             return result;
         }
-        if (job>=0 && (visited & 1<<ARENA)!=0 && flow.canReturn(job)) {
+        if (job>=0 && flow.canReturn(job) && job!=EVENT && job!=REWARD && MissionCards.tab(image,reader)>=0) {
+            result.step=DailyNavigation.home(job,DailyNavigation.TASKS);
+            return result;
+        }
+        if (job>=0 && job!=ARENA && flow.canReturn(job) && DailyNavigation.homeIcon(image::getPixel)) {
             Step lobby=ArenaScreen.read(image,reader,flow.arena,0,null);
             if (lobby!=null && (lobby.type==EMPTY_RP || lobby.type==MATCH)) {
-                result.step=DailyNavigation.home(job,DailyNavigation.TEAM);
+                result.step=DailyNavigation.home(job,(visited & 1<<ARENA)!=0 ? DailyNavigation.TEAM : DailyNavigation.TEAM_LOBBY);
                 return result;
             }
         }
@@ -231,9 +305,19 @@ final class DailyRoutine {
             return result;
         }
         DailyPanels panels=panels(image,reader);
-        if (job>=0 && (visited & 1<<RACE)!=0 && flow.canReturn(job) && panels.canLeaveRace()) {
-            result.step=DailyNavigation.home(job,DailyNavigation.DAILY);
-            return result;
+        if (job>=0 && job!=RACE && flow.canReturn(job) && DailyNavigation.homeIcon(image::getPixel)) {
+            if (panels.canLeaveRace()) {
+                result.step=DailyNavigation.home(job,(visited & 1<<RACE)!=0 ? DailyNavigation.DAILY : DailyNavigation.COURSES);
+                return result;
+            }
+            if (job!=LEGEND) {
+                Step lobby=panels.hub(RACE);
+                if (lobby!=null && (lobby.type==CHALLENGE_RACE || job!=ARENA)) {
+                    result.step=DailyNavigation.home(job,lobby.type==CHALLENGE_RACE ?
+                            DailyNavigation.CHALLENGE_MENU : DailyNavigation.HUB);
+                    return result;
+                }
+            }
         }
         if (enabled(RACE) && flow.race.active() && !flow.race.billed()) {
             result.step=panels.race(flow.race);
@@ -388,6 +472,7 @@ final class DailyRoutine {
     private static long age(long at) {return at==0 ? Long.MAX_VALUE : android.os.SystemClock.elapsedRealtime()-at;}
 
     void interrupted() {
+        recognized();
         pendingLegend=null;
         stadiumFirst=null;
         flow.interrupted();
@@ -414,8 +499,30 @@ final class DailyRoutine {
         return matched;
     }
 
-    boolean reserve(Step step) {
-        if ((step.type==RETURN_HOME || step.type==HOME) &&
+    String missionResult(Context c,Screen screen) {
+        missions.accept(screen.step,screen.page);
+        int n=missions.book.items.size();
+        if (n>0) {
+            String data=missions.book.text();
+            DailyScanDialog.store(DailyScanDialog.TASKS,data,c);
+            p.edit().putString("autoMissions",data).putLong("autoScanDay",day)
+                    .putBoolean("autoScanPartial",!missions.finished).apply();
+        }
+        if (missions.finished) {
+            if (n==0) p.edit().putString("autoMissions","").putLong("autoScanDay",day)
+                    .putBoolean("autoScanPartial",false).apply();
+            complete(EVENT);
+            leavingMissions=routeJob()>=0;
+            return n==0 ? "本次未读到活动进度" : "活动 · 已读 "+n+" 条，回「查看活动」核对";
+        }
+        return screen.step.type==EVENT_LIMITED ? "正在打开限定活动" : "活动 · 已读 "+n+" 条";
+    }
+
+    boolean reserve(Step step,Screen screen) {
+        if (step.type>=EVENT_LIMITED && step.type<=EVENT_EXIT && (!step.same(missions.next(screen.page)) ||
+                !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
+        if (step.type==HOME) leavingMissions=false;
+        if ((step.type==START_TITLE || step.type==CLOSE_NOTICE || step.type==RETURN_HOME || step.type==HOME) &&
                 (step.job!=routeJob() || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==LATER && !flow.arena.accepts(step,DailyDialog.read(p))) return false;
         if (step.type>=CLUB_OPEN && step.type<=FEWER && !flow.eligible(step,DailyDialog.read(p),allowed())) return false;

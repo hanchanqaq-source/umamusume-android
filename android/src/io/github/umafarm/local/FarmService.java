@@ -216,7 +216,7 @@ public final class FarmService extends AccessibilityService {
             String mode = execute ? "执行 "+count+"/"+limit : "只读";
             if (daily!=null && daily.pages!=null) mode="只翻页 "+count+"/4";
             if (daily != null && daily.legend) mode = daily.bind ? "只读取样" : "只读核对";
-            stop.setText(mode + "  ·  停止");
+            stop.setText("停止 · "+mode);
         }
     }
     private void finish(String why) {
@@ -277,7 +277,13 @@ public final class FarmService extends AccessibilityService {
         p.y = getResources().getDisplayMetrics().heightPixels / 4;
         if (race != null || probe != null) p.y = 275;
         // Keep the stop control away from the reader's text and portrait regions.
-        if (routine!=null && !daily.sale()) stop.setMaxWidth(271);
+        if (routine!=null && !daily.sale()) {
+            stop.setMaxWidth(271);
+            stop.setMaxLines(2);
+            stop.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            stop.setGravity(Gravity.CENTER);
+            stop.setPadding(7*dp,7*dp,7*dp,7*dp);
+        }
         if (daily != null) p.y = routine!=null && !daily.sale() ? 270 : daily.sale() ? 110 : daily.roster!=null ? 1000 : !daily.claim.isEmpty() ? 470 :
                 getResources().getDisplayMetrics().heightPixels / 2 +
                 Math.round(getResources().getDisplayMetrics().widthPixels * (daily.legend ? 332 : 450) / 720f);
@@ -334,7 +340,7 @@ public final class FarmService extends AccessibilityService {
                 finish("未确认回到游戏主页，已暂停。请检查弹窗后再启动日常");return;
             }
             if (age>90000) {
-                finish("90 秒未能核对"+routine.hint()+"，已暂停"+(routine.last.isEmpty() ? "" : "。上一步 · "+routine.last));
+                finish((routine.waiting.isEmpty() ? "未能核对"+routine.hint() : routine.waiting)+"，已暂停"+(routine.last.isEmpty() ? "" : "。上一步 · "+routine.last));
                 return;
             }
         } else if (SystemClock.elapsedRealtime() - began > (race == null ? 30000 : 50000)) {
@@ -718,7 +724,7 @@ public final class FarmService extends AccessibilityService {
                 if (op.firstText==null) {op.firstText=text;record("只读 · 正在核对第二帧");again(550);return;}
                 if (!text.equals(op.firstText)) {finish("两次读数不同，请保持静止");return;}
                 DailyScanDialog.store(op.scan,text,this);
-                finish("已取得两次一致读数，请在 2 分钟内回助手点「核对读数」");
+                finish(op.scan==DailyScanDialog.TASKS ? "两帧一致，请在 2 分钟内回「查看活动」的更多设置核对" : "已取得两次一致读数，请在 2 分钟内回助手点「核对读数」");
             });
             return;
         }
@@ -753,7 +759,7 @@ public final class FarmService extends AccessibilityService {
         if (decision==MissionBook.Pages.END || count>=4) {
             int total=op.pages.list.items.size();
             finish(total==0 ? "请打开「任务」的活动或限定页。单页可用系统共享读取。" :
-                    "已读 "+total+" 条候选，回活动任务点「核对读数」");
+                    "已读 "+total+" 条候选，回「查看活动」的更多设置核对");
             return;
         }
         // Drag through the list body only. Never send a tap or enter a reward/transfer control.
@@ -791,8 +797,15 @@ public final class FarmService extends AccessibilityService {
         op.badFrames=0;
         DailyFlow.Step action=screen.step;
         if (flow.hint().isEmpty()) {finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;}
+        if (action!=null) flow.recognized();
         if (!flow.pair(screen,captured,now)) {
-            String status=action==null ? (flow.arenaActive() || flow.awaitingHome() ? "等待" : "请打开")+flow.hint() :
+            String status=action==null ? flow.pendingPage(screen) :
+                    action.type==DailyFlow.CLOSE_NOTICE ? "公告 · 核对关闭" :
+                    action.type==DailyFlow.EVENT_OPEN ? "核对活动入口" :
+                    action.type==DailyFlow.EVENT_SCROLL ? "读取任务进度" :
+                    action.type==DailyFlow.EVENT_LIMITED ? "打开限定任务" :
+                    action.type==DailyFlow.EVENT_BACK || action.type==DailyFlow.EVENT_EXIT ? "读完 · 核对返回" :
+                    action.type==DailyFlow.START_TITLE ? "游戏标题 · 核对开始" :
                     action.type==DailyFlow.WRONG_RACE ? "赛事与目标不符" :
                     action.job==DailyChecklist.RACE && action.type>=DailyFlow.COURSE ? "核对"+flow.flow.race.hint() :
                     action.type==DailyFlow.SKIP ? "核对"+action.key+action.value+"张券" :
@@ -803,8 +816,8 @@ public final class FarmService extends AccessibilityService {
                     action.type==DailyFlow.FAST_FORWARD ? "等待五场总表" :
                     action.type==DailyFlow.HOME ? (action.value==1 ? "主页 · 重试" : "主页 · 进入")+DailyChecklist.NAMES[action.job] :
                     "核对"+DailyChecklist.NAMES[action.job];
-            if (stop!=null) stop.setText(status+" · 停止");
-            again(action==null ? 630 : streaming ? 245 : 410);
+            if (stop!=null) stop.setText("停止 · "+status);
+            again(screen.title() ? 280 : action==null ? 630 : streaming ? 245 : 410);
             return;
         }
         if (!flow.enabled(action.job) || !game()) {finish("设置或页面变化，未继续操作");return;}
@@ -837,14 +850,16 @@ public final class FarmService extends AccessibilityService {
             else again(850);
             return;
         }
-        if (stop==null || !stop.isShown() || !flow.reserve(action) || !valid(token) || !game() ||
+        if (stop==null || !stop.isShown() || !flow.reserve(action,screen) || !valid(token) || !game() ||
                 SystemClock.elapsedRealtime()-captured>1800 || !flow.current(this)) {
             finish("日常暂停，未重复提交。请核对游戏结果");return;
         }
         Path path=new Path();
         path.moveTo(action.x,action.y);
+        boolean scroll=action.type==DailyFlow.EVENT_SCROLL;
+        if (scroll) path.lineTo(305,600);
         GestureDescription tap=new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path,0,80)).build();
+                .addStroke(new GestureDescription.StrokeDescription(path,0,scroll?580:80)).build();
         if (!dispatchGesture(tap,new GestureResultCallback() {
             @Override public void onCompleted(GestureDescription gesture) {
                 if (!valid(token) || daily!=op) return;
@@ -854,7 +869,16 @@ public final class FarmService extends AccessibilityService {
                 flow.delivered(action,began);
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
                         (action.job==DailyChecklist.RACE ? " pt="+flow.support+" value="+action.value : ""));
-                flow.last=action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
+                if (action.type>=DailyFlow.EVENT_LIMITED && action.type<=DailyFlow.EVENT_EXIT) {
+                    flow.last=flow.missionResult(FarmService.this,screen);
+                    record(flow.last);
+                    if (flow.hint().isEmpty()) {finish(flow.last);return;}
+                    if (stop!=null) stop.setText("停止 · "+flow.last);
+                    again(1150);return;
+                }
+                flow.last=action.type==DailyFlow.CLOSE_NOTICE ? "已关闭公告，重新识别页面" :
+                        action.type==DailyFlow.START_TITLE ? "已点开始，等待进入游戏" :
+                        action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
                         action.type==DailyFlow.LATER ? "已关闭特卖提醒，继续结算" :
                         action.type==DailyFlow.SKIP ? action.key+" · 已尝试用 "+action.value+" 张现有券，等待结果" :
                         action.type>=DailyFlow.CLUB_OPEN && action.type<=DailyFlow.CHALLENGE_RACE ? action.key :
@@ -872,6 +896,7 @@ public final class FarmService extends AccessibilityService {
                         action.type==DailyFlow.CLAIM ? RewardPolicy.NAMES[Integer.numberOfTrailingZeros(action.value)]+" · 已点领取，请核对" :
                         DailyChecklist.NAMES[action.job]+" · 已点按，等待回执";
                 record(flow.last);
+                if (action.type==DailyFlow.START_TITLE && stop!=null) stop.setText("进入游戏中 · 停止");
                 if (action.type==DailyFlow.RETURN_HOME && stop!=null) stop.setText("返回主页中 · 停止");
                 again(action.type==DailyFlow.RETURN_HOME ? 2300 : 1200);
             }

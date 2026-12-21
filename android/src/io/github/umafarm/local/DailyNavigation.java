@@ -7,6 +7,8 @@ import static io.github.umafarm.local.DailyFlow.*;
 final class DailyNavigation {
     private static final int X=358, Y=1216;
     private static final String DRAW="转蛋", FORM="编组强化";
+    static final String TASKS="任务列表", TEAM_LOBBY="竞技场大厅";
+    static final String HUB="竞赛大厅", CHALLENGE_MENU="每日挑战", COURSES="赛事列表";
     static final String TEAM="竞技场", DAILY="每日竞赛";
     interface Text { String read(int x,int y,int right,int bottom) throws Exception; }
 
@@ -15,6 +17,20 @@ final class DailyNavigation {
         return Math.abs((c>>16&255)-(rgb>>16&255))<=18 &&
                 Math.abs((c>>8&255)-(rgb>>8&255))<=18 && Math.abs((c&255)-(rgb&255))<=18;
     }
+
+    static final String START="TAP TO START", BLINK="启动动画";
+    // The movie and the logo change with the event. Both corner controls and the
+    // version are fixed. A dim/partial prompt identifies the page but grants no tap.
+    static String title(int w,int h,FrameHealth.Pixels p,Text t) throws Exception {
+        if (w!=720 || h!=1280 || !at(p,54,1221,0x005aad) || !at(p,64,1226,0xffffff) ||
+                !at(p,671,1219,0xb9713b) || !at(p,665,1229,0x9f5d2c) ||
+                !at(p,661,1243,0x7c4218) || !at(p,680,1206,0xffffff)) return "";
+        String version=normalize(t.read(27,9,228,43));
+        if (!version.matches("Ver[.]\\d+[.]\\d+[.]\\d+(-\\d+)?")) return "";
+        return normalize(t.read(199,1101,521,1150)).equals("TAPTOSTART") ? START : BLINK;
+    }
+    static Step start(int job) {return new Step(START_TITLE,job,360,1125,0,START);}
+    static boolean validStart(Step s) {return routable(s.job) && start(s.job).same(s);}
 
     static boolean homeIcon(FrameHealth.Pixels p) {
         return at(p,271,1255,0xf0eff3) && at(p,358,1205,0x6598cb) && at(p,302,1205,0xa0d342) &&
@@ -38,14 +54,20 @@ final class DailyNavigation {
     }
 
     static boolean routable(int job) {
-        return job==ARENA || job==CLUB || job==LEGEND || job==RACE || job==REWARD;
+        return job==ARENA || job==CLUB || job==LEGEND || job==RACE || job==REWARD || job==EVENT;
     }
 
-    static Step home(int job,String from) {return new Step(RETURN_HOME,job,X,Y,0,from);}
+    static Step home(int job,String from) {
+        return TASKS.equals(from) ? new Step(RETURN_HOME,job,79,1081,0,from) : new Step(RETURN_HOME,job,X,Y,0,from);
+    }
 
     static boolean valid(Step s) {
+        if (TASKS.equals(s.key)) return routable(s.job) && s.job!=EVENT && s.job!=REWARD && home(s.job,TASKS).same(s);
         return routable(s.job) && s.type==RETURN_HOME && s.x==X && s.y==Y && s.value==0 &&
-                (DRAW.equals(s.key) || FORM.equals(s.key) || TEAM.equals(s.key) || DAILY.equals(s.key));
+                (DRAW.equals(s.key) || FORM.equals(s.key) || TEAM.equals(s.key) || DAILY.equals(s.key) ||
+                        HUB.equals(s.key) && s.job!=ARENA && s.job!=RACE && s.job!=LEGEND ||
+                        CHALLENGE_MENU.equals(s.key) && s.job!=RACE && s.job!=LEGEND ||
+                        COURSES.equals(s.key) && s.job!=RACE || TEAM_LOBBY.equals(s.key) && s.job!=ARENA);
     }
     private DailyNavigation() {}
 }

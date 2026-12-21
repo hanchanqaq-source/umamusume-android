@@ -201,7 +201,7 @@ def build(work, abi=None):
     targets = (abi,) if abi else ("arm64-v8a", "x86_64")
     libraries = [OCR / "jni" / arch / lib for arch in targets
                  for lib in ("libonnxruntime.so", "libonnxruntime4j_jni.so")]
-    models = [assets / "ocr" / name for name in ("rec.onnx", "keys.txt", "caption.onnx", "caption.txt")]
+    models = [assets / "ocr" / name for name in ("rec.onnx", "keys.txt", "caption.onnx", "caption.txt", "det.onnx")]
     required = [runtime, *libraries, *models]
     if not libraries or not all(p.is_file() for p in required) or not (assets / "licenses").is_dir():
         raise SystemExit(r"Run .venv\Scripts\python.exe android\prepare_ocr.py first.")
@@ -228,7 +228,7 @@ def build(work, abi=None):
     with zipfile.ZipFile(base, "a") as out:
         # Add raw assets with consistent ZIP headers and timestamps. Leave
         # ONNX models and native libraries uncompressed for direct access.
-        # Only explicit models and notices belong in the APK. Leave the unused detector in the cache.
+        # Only explicit models and notices belong in the APK.
         for file in sorted([*models, *(assets / "licenses").glob("*.txt")]):
             if file.is_file():
                 name = file.relative_to(OCR).as_posix()

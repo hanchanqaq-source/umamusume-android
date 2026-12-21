@@ -20,7 +20,7 @@ final class MissionDialog {
         return EventWindows.marks(p.getStringSet("eventMarked",new HashSet<>()),
                 p.getStringSet("eventKept",new HashSet<>()),p.getLong("eventDay",-1)==day);
     }
-    private final LinearLayout rows;
+    private final LinearLayout rows,results;
     private final CheckBox special;
     private final EditText goal,done;
     private final TextView count;
@@ -39,7 +39,10 @@ final class MissionDialog {
             if (next.isEmpty()) next=s;
             left++;
         }
-        String label=book.items.isEmpty() ? "选模板、识别页面或手动添加" :
+        MissionBook recent=new MissionBook();
+        if (p.getLong("autoScanDay",-1)==d.day) recent.merge(p.getString("autoMissions",""),p.getBoolean("eventSpecial",false));
+        String label=!recent.items.isEmpty() ? "今天读到 "+recent.items.size()+" 条 · 查看进度和做法" :
+                book.items.isEmpty() ? "从主页查限定任务 · 只读进度" :
                 left==0 ? "没有待办，请核对奖励" : next+(left>1 ? "等 "+left+" 项" : "");
         return label+(aim>0 ? " · 培育 "+finished+" / "+aim+" 局" : "");
     }
@@ -54,39 +57,118 @@ final class MissionDialog {
         LinearLayout root=new LinearLayout(host);
         root.setOrientation(1);
         root.setPadding(host.dp(15),0,host.dp(15),0);
-        host.label(root,"可选多条。读完点核对，勾选要保留的任务。",14,MUTED,false,4);
-        LinearLayout line=host.row(root,8);
-        line.addView(host.button("自动翻页",WHITE,GREEN,v->scan(true)),host.weighted(0));
-        line.addView(host.button("读当前页",GREEN,PALE,v->scan(false)),host.weighted(6));
-        line.addView(host.button("核对读数",GREEN,PALE,v->review()),host.weighted(6));
         ScrollView scroll=new ScrollView(host);
         LinearLayout panel=new LinearLayout(host);
         panel.setOrientation(1);
         scroll.addView(panel);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,host.dp(440),1f));
-        LinearLayout add=host.row(panel,9);
-        add.addView(host.button("选任务模板",GREEN,PALE,v->templates()),host.weighted(0));
-        add.addView(host.button("手动添加",GREEN,PALE,v->edit("","")),host.weighted(6));
-        List<EventWindows.Window> current=EventWindows.active(System.currentTimeMillis());
-        if (!current.isEmpty()) panel.addView(host.button("台服近期限定 · "+current.size()+" 组可选",GREEN,PALE,v->periods(current)),host.full(7));
-        count=host.label(panel,"",15,INK,true,12);
-        rows=new LinearLayout(host);
-        rows.setOrientation(1);
-        panel.addView(rows,host.full(3));
-        host.label(panel,"每日培育进度 · 多条任务可共用一局",14,GREEN,true,12);
-        LinearLayout numbers=host.row(panel,6);
-        goal=number(numbers,"目标局数 · 0 不限",prefs.getInt("eventGoal",0),0);
-        done=number(numbers,"今天已完成",prefs.getLong("eventDay",-1)==day ? prefs.getInt("eventCount",0) : 0,8);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1f));
+        LinearLayout hero=ScenarioDialog.tile(host,panel,0xffe5f5ee,false);
+        DailyChecklist currentDay=host.jobsEditor.read();
+        host.label(hero,currentDay.pending(EVENT) ? "随日常自动识别" : "单独检查活动",17,GREEN,true,0);
+        host.label(hero,"从游戏主页进「任务」看限定活动，读进度和条件。只查活动不会参赛、领奖或花道具。",14,INK,false,5);
+        android.widget.Button refresh=host.button("只查活动",WHITE,GREEN,v->runScan());
+        hero.addView(refresh,host.full(9));
         special=new CheckBox(host);
         special.setText("显示特殊任务 · 只提醒");
         special.setChecked(prefs.getBoolean("eventSpecial",false));
-        panel.addView(special,host.full(8));
-        host.label(panel,"05:00 重置每日标记与局数。限定任务勾选后跨日保留，可编辑或移出。转移、消耗和购买只提醒。",13,MUTED,false,4);
+        results=new LinearLayout(host);
+        results.setOrientation(1);
+        panel.addView(results,host.full(3));
+        count=host.label(panel,"",15,INK,true,14);
+        rows=new LinearLayout(host);
+        rows.setOrientation(1);
+        panel.addView(rows,host.full(3));
+        LinearLayout add=host.row(panel,7);
+        add.addView(host.button("选常用任务",GREEN,PALE,v->templates()),host.weighted(0));
+        add.addView(host.button("自己写一条",GREEN,PALE,v->edit("","")),host.weighted(6));
+        Button expand=host.button("更多读取方式和计数  ▾",GREEN,0x00000000,null);
+        panel.addView(expand,host.full(3));
+        LinearLayout more=new LinearLayout(host);
+        more.setOrientation(1);
+        panel.addView(more,host.full(1));
+        more.setVisibility(8);
+        expand.setOnClickListener(v->{
+            boolean open=more.getVisibility()!=0;
+            more.setVisibility(open?0:8);
+            expand.setText(open?"收起更多设置  ∧":"更多读取方式和计数  ⌄");
+            if(open) scroll.post(()->scroll.smoothScrollTo(0,expand.getTop()));
+        });
+        host.label(more,"已打开活动页时，可直接读这一屏或连续翻页。",13,MUTED,false,5);
+        LinearLayout line=host.row(more,7);
+        line.addView(host.button("自动翻页",GREEN,PALE,v->scan(true)),host.weighted(0));
+        line.addView(host.button("读当前页",GREEN,PALE,v->scan(false)),host.weighted(6));
+        more.addView(host.button("核对刚才的读数",GREEN,PALE,v->review()),host.full(6));
+        List<EventWindows.Window> current=EventWindows.active(System.currentTimeMillis());
+        if (!current.isEmpty()) more.addView(host.button("台服近期限定 · "+current.size()+" 组可选",GREEN,PALE,v->periods(current)),host.full(7));
+        host.label(more,"每日培育进度 · 多条任务可共用一局",14,GREEN,true,12);
+        LinearLayout numbers=host.row(more,6);
+        goal=number(numbers,"目标局数 · 0 不限",prefs.getInt("eventGoal",0),0);
+        done=number(numbers,"今天已完成",prefs.getLong("eventDay",-1)==day ? prefs.getInt("eventCount",0) : 0,8);
+        more.addView(special,host.full(8));
+        host.label(more,"每天 05:00 重置每日标记与局数。限定任务保留标记。",13,MUTED,false,4);
         special.setOnCheckedChangeListener((v,checked)->draw());
         draw();
         dialog=new AlertDialog.Builder(host).setTitle("活动任务").setView(root)
                 .setNegativeButton("取消",null).setPositiveButton("保存",null).show();
         dialog.getButton(-1).setOnClickListener(v->{if (save()) dialog.dismiss();});
+    }
+
+    private void runScan() {
+        if (!FarmService.connected()) {host.message("请先在首页开启无障碍服务");return;}
+        DailyChecklist d=host.jobsEditor.read();
+        if (!d.pending(EVENT)) {
+            new AlertDialog.Builder(host).setTitle("启用自动识别活动？")
+                    .setMessage("会保存当前设置并开启活动识别。这次只查活动，以后启动日常时也会检查。可在日常页取消勾选。")
+                    .setNegativeButton("取消",null).setPositiveButton("开启并检查",(v,w)->{
+                        if (!save()) return;
+                        DailyChecklist latest=host.jobsEditor.read();
+                        prefs.edit().putInt("jobs",latest.mask|1<<EVENT)
+                                .putInt("jobsDone",latest.done&~(1<<EVENT)).apply();
+                        host.render();
+                        launch();
+                    }).show();
+        } else if (save()) launch();
+    }
+    private void launch() {
+        dialog.dismiss();
+        host.startDailyCapture(DailyFrames.ONE+EVENT);
+    }
+
+    private void results() {
+        results.removeAllViews();
+        MissionBook latest=new MissionBook();
+        if (prefs.getLong("autoScanDay",-1)!=day) {
+            host.label(results,"今天还没检查。勾选「自动识别活动」后，启动日常就会先查一次。",14,MUTED,false,9);
+            return;
+        }
+        latest.merge(prefs.getString("autoMissions",""),special.isChecked());
+        if (latest.items.isEmpty()) {
+            host.label(results,"本次没有读到进度。可以打开活动详情，用下方「读当前页」核对。",14,MUTED,false,9);
+            return;
+        }
+        host.label(results,(prefs.getBoolean("autoScanPartial",false)?"上次中断 · ":"今天识别 · ")+latest.items.size()+" 条",15,INK,true,9);
+        for (String row:latest.rows()) {
+            int split=row.lastIndexOf("  ");
+            String name=split>0?row.substring(0,split):row;
+            String progress=split>0?row.substring(split+2):"";
+            LinearLayout box=ScenarioDialog.tile(host,results,0xfff2f6f4,false);
+            LinearLayout top=host.row(box,0);
+            host.label(top,name,14,INK,true,0).setLayoutParams(host.weighted(0));
+            if (!progress.isEmpty()) {
+                TextView n=host.label(top,progress,13,GREEN,true,0);
+                n.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+                n.setMaxWidth(host.dp(115));
+                n.setPadding(host.dp(7),0,0,0);
+            }
+            host.label(box,MissionBook.advice(row),13,MUTED,false,4);
+        }
+        results.addView(host.button("挑选要跟踪的任务",GREEN,PALE,v->reviewAuto()),host.full(6));
+    }
+
+    private void reviewAuto() {
+        MissionBook recent=new MissionBook();
+        recent.merge(prefs.getString("autoMissions",""),special.isChecked());
+        choose(recent);
     }
 
     private EditText number(LinearLayout parent,String name,int value,int space) {
@@ -120,6 +202,7 @@ final class MissionDialog {
     }
 
     private void draw() {
+        results();
         rows.removeAllViews();
         int visible=0;
         for (String text:book.rows()) {
@@ -144,8 +227,8 @@ final class MissionDialog {
             String tag=kept.contains(key) ? "限定" : "每日";
             host.label(tile,tag+" · "+MissionBook.TYPES[MissionBook.type(text)]+(expired ? " · 已到期" : checked ? " · 已完成" : " · 待完成"),13,GREEN,true,2);
         }
-        count.setText(visible==0 ? "还没有任务 · 先选模板或读屏" : "已选 "+visible+" 项 · 勾选标记完成");
-        if (visible==0) host.label(rows,"例如同时跟踪活动 Pt、竞技场和培育次数。计数由你填写，不会自动开局。",14,MUTED,false,6);
+        count.setText(visible==0 ? "自己跟踪的任务" : "已选 "+visible+" 项 · 勾选标记完成");
+        if (visible==0) host.label(rows,"需要额外提醒时再添加，留空也能自动识别。",14,MUTED,false,6);
     }
 
     private void edit(String old,String initial) {
@@ -208,7 +291,7 @@ final class MissionDialog {
         String[] choices=new String[MissionBook.TYPES.length];
         for (int i=0;i<choices.length;i++) choices[i]=MissionBook.TYPES[i]+
                 (i==9 ? " · 其他任务" : "  ·  "+MissionBook.EXAMPLES[i]);
-        new AlertDialog.Builder(host).setTitle("任务模板 · 选后可改条件")
+        new AlertDialog.Builder(host).setTitle("常用任务 · 选后可修改")
                 .setItems(choices,(d,w)->{
                     if (w==8 && !special.isChecked()) {host.message("需先开启特殊任务提醒");return;}
                     edit("",MissionBook.EXAMPLES[w]);
@@ -220,7 +303,7 @@ final class MissionDialog {
         new AlertDialog.Builder(host).setTitle(pages ? "自动翻页 · 只滑动" : "读当前页 · 系统共享")
                 .setMessage((pages ? "请先打开游戏「任务」中的活动或限定页。两次识别一致才向上滑动，最多 4 次。切换页面或内容重复时停止。不会点任务、领取或消费。" :
                         "手动打开活动任务列表，系统共享只读当前一屏，不会滑动或点按。")+
-                        "\n\n会先保存当前设置。读取结束后 2 分钟内回来点「核对读数」，再选要加入的任务。")
+                        "\n\n会先保存当前设置。读取结束后 2 分钟内回来点「核对刚才的读数」，再选要加入的任务。")
                 .setNegativeButton("取消",null).setPositiveButton("保存并读取",(d,w)->{
                     if (!FarmService.connected()) {host.message("请先在首页开启无障碍服务");return;}
                     if (!save()) return;
@@ -231,11 +314,15 @@ final class MissionDialog {
     private void review() {
         MissionBook recent=new MissionBook();
         recent.merge(DailyScanDialog.current(DailyScanDialog.TASKS,host),special.isChecked());
+        choose(recent);
+    }
+
+    private void choose(MissionBook recent) {
         List<String> options=recent.rows();
         if (options.isEmpty()) {host.message("暂无新读数。可先读当前页，或用模板添加。");return;}
         boolean[] chosen=new boolean[options.size()];
         String[] labels=new String[options.size()];
-        for (int i=0;i<labels.length;i++) labels[i]=MissionBook.title(options.get(i));
+        for (int i=0;i<labels.length;i++) labels[i]=(MissionBook.type(options.get(i))==9 ? "" : MissionBook.TYPES[MissionBook.type(options.get(i))]+" · ")+options.get(i);
         new AlertDialog.Builder(host).setTitle("按限定任务加入 · 可编辑为每日")
                 .setMultiChoiceItems(labels,chosen,(d,i,on)->chosen[i]=on)
                 .setPositiveButton("加入计划",(d,w)->{

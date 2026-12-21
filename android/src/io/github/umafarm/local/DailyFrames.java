@@ -7,7 +7,7 @@ final class DailyFrames {
     static final int ONE=640;
     private static final String PREFIX="daily_only_";
     private static boolean single(int job) {
-        return job>=0 && job<DailyChecklist.NAMES.length && job!=DailyChecklist.TOUR && job!=DailyChecklist.EVENT;
+        return job>=0 && job<DailyChecklist.NAMES.length && job!=DailyChecklist.TOUR;
     }
     static int only(String mode) {
         if (mode==null || mode.length()!=PREFIX.length()+1 || !mode.startsWith(PREFIX)) return -1;

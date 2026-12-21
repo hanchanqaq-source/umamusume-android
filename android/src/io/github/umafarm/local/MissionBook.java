@@ -37,6 +37,7 @@ final class MissionBook {
         String s=key(text);
         if (DailyText.sensitive(text)) return 8;
         if (s.matches(".*(活動|事件)(PT|點數|積分).*")) return 0;
+        if (s.matches(".*(完成培育|完成育成)[0-9]+次.*")) return 1;
         if (s.matches(".*(聲援任務|声援任務|朝日盃FS|希望S|東京大賞典|有馬紀念).*")) return 3;
         if (s.matches(".*(競技場|競技塲|隊伍競技|RP比賽).*")) return 2;
         if (s.matches(".*(全國巡演|巡演|全國興行).*")) return 7;
@@ -46,6 +47,40 @@ final class MissionBook {
         if (s.matches(".*(登入|登錄|簽到|劇情|故事|閱讀|觀看).*")) return 6;
         if (s.matches(".*(培育|育成).*")) return 1;
         return 9;
+    }
+    private static int remaining(String row) {
+        int at=row.lastIndexOf(' ');
+        if (at<0) return -1;
+        String fraction=row.substring(at+1);
+        if (!fraction.matches("[0-9]{1,9}/[1-9][0-9]{0,8}")) return -1;
+        int slash=fraction.indexOf('/');
+        return Math.max(-1,Integer.parseInt(fraction.substring(slash+1))-Integer.parseInt(fraction.substring(0,slash)));
+    }
+    static boolean met(String row) {return remaining(row)==0;}
+    static String advice(String text) {
+        String s=key(text);
+        if (DailyText.sensitive(text)) return "特殊任务只提醒，需自行决定";
+        int left=remaining(text);
+        if (left==0) return "已达标，可在游戏中核对奖励";
+        String times=left>0 && s.contains("次") ? "还差 "+left+" 次 · " : "";
+        if (s.contains("每日競賽")) return times+"在日常勾选每日竞赛，使用现有券";
+        if (s.contains("每日傳奇")) return times+"在日常选择每日传奇的对手";
+        if (s.contains("完成所有") && s.contains("任務")) return "先完成这一组里的其他任务";
+        if (s.contains("完成培育") || s.contains("完成育成"))
+            return times+"按要求完成培育，结算后核对进度";
+        if (s.matches(".*(紀念任務|纪念任務|特別任務|聲援任務|特别任務).*") && left>0)
+            return "本组还差 "+left+" 项 · 逐条核对活动条件";
+        switch(type(text)) {
+            case 0:return (left>0?"还差 "+left+" Pt · ":"")+"按活动规则累计 Pt，核对加成卡";
+            case 1:return times+"按指定条件完成培育，结算后核对进度";
+            case 2:return s.contains("分") ? "用原队打竞技场，按累计分数核对进度" : times+"在日常勾选竞技场，按要求参赛";
+            case 3:return times+"在培育赛程中核对指定比赛和名次要求";
+            case 4:return (left>0?"还差 "+left+" 人 · ":"")+"参加高人气比赛，累计粉丝";
+            case 5:return "在培育计划中核对指定剧本和技能条件";
+            case 6:return "在游戏中完成签到或阅读对应剧情";
+            case 7:return times+"在全国巡演安排队伍，结束后回收奖励";
+            default:return "打开对应活动查看具体条件";
+        }
     }
     static String title(String text) {return TYPES[type(text)]+" · "+text;}
     final LinkedHashMap<String,String> items=new LinkedHashMap<>();

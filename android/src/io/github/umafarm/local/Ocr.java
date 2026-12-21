@@ -49,6 +49,7 @@ public final class Ocr implements AutoCloseable {
 
     private final Context application;
     private Ocr captions;
+    private TextDetector detector;
 
     public Ocr(Context context) throws Exception {this(context,false);}
 
@@ -68,7 +69,19 @@ public final class Ocr implements AutoCloseable {
         scores = new float[labels.length];
         output = floats(MAX_WIDTH / STRIDE * labels.length);
 
-        try (InputStream stream = assets.open(caption ? "ocr/caption.onnx" : "ocr/rec.onnx");
+        session=load(assets,caption ? "ocr/caption.onnx" : "ocr/rec.onnx");
+        inputName = session.getInputNames().iterator().next();
+        outputName = session.getOutputNames().iterator().next();
+    }
+
+    synchronized DailyRecovery inspect(Bitmap frame) throws Exception {
+        if (closed) throw new IllegalStateException("OCR 已关闭");
+        if (detector==null) detector=new TextDetector(application);
+        return detector.inspect(frame,this);
+    }
+
+    static OrtSession load(AssetManager assets,String name) throws Exception {
+        try (InputStream stream = assets.open(name);
              ByteArrayOutputStream model = new ByteArrayOutputStream(stream.available());
              OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
             byte[] block = new byte[64 * 1024];
@@ -76,13 +89,11 @@ public final class Ocr implements AutoCloseable {
             while ((n = stream.read(block)) != -1) model.write(block, 0, n);
             options.setIntraOpNumThreads(2);
             options.addConfigEntry("session.intra_op.allow_spinning", "0");
-            session = env.createSession(model.toByteArray(), options);
+            return OrtEnvironment.getEnvironment().createSession(model.toByteArray(), options);
         }
-        inputName = session.getInputNames().iterator().next();
-        outputName = session.getOutputNames().iterator().next();
     }
 
-    private static FloatBuffer floats(int count) {
+    static FloatBuffer floats(int count) {
         return ByteBuffer.allocateDirect(count * Float.BYTES)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer();
     }
@@ -191,6 +202,7 @@ public final class Ocr implements AutoCloseable {
         line.recycle();
         try {
             session.close();
+            if(detector!=null) detector.close();
         } catch (OrtException e) {
             Log.w("Ocr", "关闭 OCR 会话失败", e);
         }

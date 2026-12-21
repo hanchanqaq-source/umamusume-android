@@ -14,7 +14,7 @@ py -3.12 -m venv .venv
 | --- | --- |
 | `.build/ocr/classes.jar` | 加入 Java 编译类路径，并交给 D8 转换为 DEX。 |
 | `.build/ocr/jni/<abi>/*.so` | 放进 APK 的 `lib/<abi>/`，保留两个库。支持 `arm64-v8a` 与 `x86_64`。准备时检查了 ELF 加载段的 16 KiB 对齐。 |
-| `.build/ocr/assets/ocr/` | 放进 APK 的 `assets/ocr/`。打包 `rec.onnx`、`keys.txt`、`caption.onnx` 和 `caption.txt`。单行识别无需整图检测，`det.onnx` 留在构建缓存。 |
+| `.build/ocr/assets/ocr/` | 放进 APK 的 `assets/ocr/`。打包 `rec.onnx`、`keys.txt`、`caption.onnx`、`caption.txt` 和 `det.onnx`。固定区域直接读字。日常连续未命中时按需加载 PP-OCRv4 检测模型寻找提示文字，限制识别行数，识别原文仅在内存中处理。 |
 | `.build/ocr/assets/licenses/` | 随 APK 原样保留许可、第三方声明和来源说明。 |
 
 默认运行 `python build_android.py` 生成两种架构的通用包。可在构建命令后加 `--abi x86_64` 或 `--abi arm64-v8a` 生成匹配设备的独立 APK。模型、功能和测试签名相同。升级过旧构建环境时，请先更新依赖并重新执行上面的准备命令。

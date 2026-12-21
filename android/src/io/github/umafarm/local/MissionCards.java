@@ -1,7 +1,6 @@
 package io.github.umafarm.local;
 
 import android.graphics.Bitmap;
-import java.util.ArrayList;
 
 /** Taiwanese mission overview and detail pages. A card is only a local suggestion. */
 final class MissionCards {
@@ -59,10 +58,30 @@ final class MissionCards {
         return Math.abs(r-100)<10 && Math.abs(g-100)<10 && Math.abs(b-100)<10 ? 0 : -1;
     }
     static String read(Bitmap b,Ocr o,boolean overview,boolean special) throws Exception {
+        return rows(b,o,overview,special).text();
+    }
+    static MissionRoute.Page scan(Bitmap b,Ocr o,boolean special) throws Exception {
+        int index=tab(b,o);
+        if (index==0) return new MissionRoute.Page(0);
+        if (index==1) return rows(b,o,true,special);
+        return detail(b,o) ? rows(b,o,false,special) : null;
+    }
+
+    // The disclosure arrow is aligned to the card, independent of list scroll.
+    private static int arrow(int[] rgb,int y) {
+        int n=0;
+        for(int v=y-11;v<=y+11;v++) for (int x=660;x<=675;x++) {
+            int c=rgb[v*720+x];
+            if (Math.abs((c>>16&255)-98)<16 && Math.abs((c>>8&255)-93)<16 && Math.abs((c&255)-125)<16) n++;
+        }
+        return n>=125 && n<=190 ? y : 0;
+    }
+
+    private static MissionRoute.Page rows(Bitmap b,Ocr o,boolean overview,boolean special) throws Exception {
         int left=overview?270:162,right=overview?650:534,top=overview?515:470,bottom=overview?1026:982;
         int[] pixels=new int[720*1280];
         b.getPixels(pixels,0,720,0,0,720,1280);
-        ArrayList<String> rows=new ArrayList<>();
+        MissionRoute.Page rows=new MissionRoute.Page(overview?1:3);
         int first=-1;
         for(int v=top;v<bottom;v++) {
             int good=0;
@@ -77,8 +96,8 @@ final class MissionCards {
             String upper=line(b,o,pixels,left-6,right,y-52);
             String lower=line(b,o,pixels,left-6,right,y-24);
             String label=MissionBook.caption(upper,lower,overview);
-            if (label.length()>=4 && (special || !DailyText.sensitive(label))) rows.add(label+"  "+progress);
+            if (label.length()>=4 && (special || !DailyText.sensitive(label))) rows.add(label+"  "+progress,overview ? arrow(pixels,y-18) : 0);
         }
-        return String.join("\n",rows);
+        return rows;
     }
 }

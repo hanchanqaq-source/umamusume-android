@@ -42,7 +42,7 @@ final class DailyChecklist {
 
     int automatic(int blocked) {
         int bits=0;
-        for(int job:ORDER) if(job!=TOUR && job!=EVENT && pending(job)) bits|=1<<job;
+        for(int job:ORDER) if(job!=TOUR && pending(job)) bits|=1<<job;
         return bits & ~blocked;
     }
     static int first(int bits) {

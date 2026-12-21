@@ -16,7 +16,8 @@ final class DailyFlow {
             TRIALS=24, MATCH=25, OPPONENT=26, LINEUP=27, SUPPLY=28, SHORT=29, ALL_RESULTS=30,
             FAST_FORWARD=31, SCOREBOARD=32, BONUS=33, PRESENT=34, RETURN_TEAM=35, LATER=36, RETURN_HOME=37, PROMOTION=38, HIGH_SCORE=39,
             CLUB_OPEN=40,CLUB_CLOSE=41,CLUB_TAB=42,CHALLENGE=43,CHALLENGE_RACE=44,
-            COURSE=45,EXTREME=46,RACE_DETAIL=47,RUNNER=48,FEWER=49,WRONG_RACE=50;
+            COURSE=45,EXTREME=46,RACE_DETAIL=47,RUNNER=48,FEWER=49,WRONG_RACE=50, START_TITLE=51,
+            EVENT_LIMITED=52, EVENT_OPEN=53, EVENT_SCROLL=54, EVENT_BACK=55, EVENT_EXIT=56, CLOSE_NOTICE=57;
     static final class Step {
         final int type,job,x,y,value;
         final String key;
@@ -29,6 +30,12 @@ final class DailyFlow {
         }
     }
 
+    private boolean submittedAny,noticeClosed;
+    boolean titleSent;
+    boolean canStart(int job) {
+        return !submittedAny && completed==0 && canReturn(job) && !race.active();
+    }
+    boolean checkingNotice() {return prior!=null && prior.type==CLOSE_NOTICE;}
     private Step prior;
     private long when;
     int attempted, claimed, emptyPages, picked;
@@ -89,6 +96,9 @@ final class DailyFlow {
         boolean racing=race.active() && (completed & 1<<RACE)==0;
         if (racing && s.job!=RACE) return false;
         if (homeJob>=0 && (s.type!=HOME || s.job!=homeJob)) return false;
+        if (s.type==CLOSE_NOTICE)
+            return !noticeClosed && claimed==0 && picked==0 && !racing && canReturn(s.job) && DailyRecovery.valid(s);
+        if (s.type==START_TITLE) return canStart(s.job) && DailyNavigation.validStart(s);
         if (s.type==RETURN_HOME) return canReturn(s.job) && DailyNavigation.valid(s) &&
                 (!DailyNavigation.TEAM.equals(s.key) || (completed & 1<<ARENA)!=0) &&
                 (!DailyNavigation.DAILY.equals(s.key) || (completed & 1<<RACE)!=0);
@@ -100,6 +110,8 @@ final class DailyFlow {
             if (s.value==0) return (routes & 1<<s.job)==0;
             return s.value==1 && entry!=null && entry.job==s.job && entry.x==s.x && entry.y==s.y && entry.key.equals(s.key);
         }
+        if (s.job==EVENT || s.type>=EVENT_LIMITED)
+            return attempted==0 && !legendEntered && legendCourse.isEmpty() && MissionRoute.valid(s);
         if (s.type==FAST_FORWARD && s.value==1 && (entry==null || entry.type!=FAST_FORWARD ||
                 entry.x!=s.x || entry.y!=s.y || !entry.key.equals(s.key))) return false;
         if (s.job==ARENA) return arena.accepts(s,d);
@@ -132,9 +144,13 @@ final class DailyFlow {
     }
 
     void submitted(Step s) {
+        submittedAny=true;
         entry=null;
+        if (s.type==CLOSE_NOTICE) {noticeClosed=true;return;}
+        if (s.type==START_TITLE) {titleSent=true;return;}
         if (s.type==RETURN_HOME) {homeJob=s.job;return;}
         if (s.type==HOME) {homeJob=-1;routes|=1<<s.job;return;}
+        if (s.job==EVENT) return;
         if (s.job==ARENA) {arena.submit(s);return;}
         if (s.type==CLUB_OPEN) {clubOpens++;return;}
         if (s.type==CLUB_CLOSE) {clubClosed=true;clubOpens=1;return;}
