@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 
-/** Offline PP-OCRv4 recognition for a single horizontal line in a software bitmap. */
+/** Local PP-OCRv4 numeric/general reader and lazy PP-OCRv6 small caption reader for a single horizontal line in a software bitmap. */
 public final class Ocr implements AutoCloseable {
     private static final int HEIGHT = 48;
     private static final int MAX_WIDTH = 1280;
@@ -47,22 +47,28 @@ public final class Ocr implements AutoCloseable {
     private final OcrLineCache cache = new OcrLineCache();
     private boolean closed;
 
-    public Ocr(Context context) throws Exception {
-        AssetManager assets = context.getAssets();
+    private final Context application;
+    private Ocr captions;
+
+    public Ocr(Context context) throws Exception {this(context,false);}
+
+    private Ocr(Context context, boolean caption) throws Exception {
+        application = context.getApplicationContext();
+        AssetManager assets = application.getAssets();
         ArrayList<String> keys = new ArrayList<>();
         keys.add(""); // CTC blank
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                assets.open("ocr/keys.txt"), StandardCharsets.UTF_8))) {
+                assets.open(caption ? "ocr/caption.txt" : "ocr/keys.txt"), StandardCharsets.UTF_8))) {
             String key;
             while ((key = reader.readLine()) != null) keys.add(key);
         }
         keys.add(" ");
         labels = keys.toArray(new String[0]);
-        if (labels.length != 6625) throw new IllegalStateException("OCR 字典不完整");
+        if (labels.length != (caption ? 18710 : 6625)) throw new IllegalStateException("OCR 字典不完整");
         scores = new float[labels.length];
         output = floats(MAX_WIDTH / STRIDE * labels.length);
 
-        try (InputStream stream = assets.open("ocr/rec.onnx");
+        try (InputStream stream = assets.open(caption ? "ocr/caption.onnx" : "ocr/rec.onnx");
              ByteArrayOutputStream model = new ByteArrayOutputStream(stream.available());
              OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
             byte[] block = new byte[64 * 1024];
@@ -84,6 +90,13 @@ public final class Ocr implements AutoCloseable {
     /** Coordinates are relative to a 720 by 1280 portrait frame. Right/bottom are exclusive. */
     public String read(Bitmap screen, int left, int top, int right, int bottom) throws Exception {
         return recognize(screen, left, top, right, bottom, 0.80f);
+    }
+
+    // Keep the task-specific weights and the exact-pixel caches separate. No API or network call.
+    synchronized String readCaption(Bitmap screen,int left,int top,int right,int bottom) throws Exception {
+        if (closed) throw new IllegalStateException("OCR 已关闭");
+        if (captions==null) captions=new Ocr(application,true);
+        return captions.recognize(screen,left,top,right,bottom,0.92f);
     }
 
     /** Event replay needs the whole line to match a configured option or title. */
@@ -167,12 +180,14 @@ public final class Ocr implements AutoCloseable {
 
     synchronized void clearCache() {
         cache.clear();
+        if (captions!=null) captions.clearCache();
     }
 
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
         clearCache();
+        if (captions!=null) {captions.close();captions=null;}
         line.recycle();
         try {
             session.close();

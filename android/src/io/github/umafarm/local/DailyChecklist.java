@@ -40,7 +40,17 @@ final class DailyChecklist {
     boolean canRefill() { return selected(ARENA) && limited && !capped() && empty && refills < budget; }
     boolean pending(int i) { return selected(i) && !complete(i) && (i!=ARENA || !empty || canRefill()); }
 
+    int automatic(int blocked) {
+        int bits=0;
+        for(int job:ORDER) if(job!=TOUR && job!=EVENT && pending(job)) bits|=1<<job;
+        return bits & ~blocked;
+    }
+    static int first(int bits) {
+        for(int job:ORDER) if((bits & (1<<job))!=0) return job;
+        return -1;
+    }
     static int job(String mode) {
+        if (DailyFrames.only(mode)>=0) return DailyFrames.only(mode);
         if ("stadium".equals(mode)) return ARENA;
         if ("race_daily".equals(mode)) return RACE;
         if ("club_send".equals(mode)) return CLUB;

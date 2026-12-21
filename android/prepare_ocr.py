@@ -1,10 +1,12 @@
-"""Stage the Android CPU libraries, PP-OCRv4 models and notices under .build/ocr."""
+"""Stage the Android CPU libraries, PP-OCRv4 and PP-OCRv6 models and notices under .build/ocr."""
 
 import hashlib
 import importlib.metadata
 import importlib.util
 import struct
 import urllib.request
+import tarfile
+import yaml
 import zipfile
 from pathlib import Path
 
@@ -66,6 +68,9 @@ def prepare_runtime():
         "https://github.com/microsoft/onnxruntime\n"
         "Chinese PP-OCRv4 models and dictionary, PaddlePaddle Authors, Apache-2.0.\n"
         "https://github.com/PaddlePaddle/PaddleOCR\n"
+        "PP-OCRv6 small recognition model, PaddlePaddle Authors, Apache-2.0.\n"
+        "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx\n"
+        "Unmodified weights, dictionary extracted from inference.yml.\n"
         "ONNX models from rapidocr-onnxruntime 1.4.4, RapidAI, Apache-2.0.\n"
         "https://github.com/RapidAI/RapidOCR\n"
         "Model weights unchanged. Dictionary extracted from recognition metadata.\n",
@@ -90,6 +95,31 @@ def prepare_runtime():
                 aar.extract(name, OUT)
 
 
+def prepare_captions():
+    # Only read the two pinned regular files, never unpack paths from the archive.
+    name = "PP-OCRv6_small_rec_onnx_infer"
+    archive = OUT / (name + ".tar")
+    expected = "d267ab077a44a0eedb1ea8f8c542d263f211de8e9d7a029bf9fcfff7e5a88fb1"
+    if not archive.exists():
+        url = "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/"
+        with urllib.request.urlopen(url + archive.name, timeout=120) as response:
+            data = response.read(24 * 1024 * 1024)
+        verify(name, data, expected)
+        archive.write_bytes(data)
+    verify(name, archive.read_bytes(), expected)
+    with tarfile.open(archive, "r:") as tar:
+        model = tar.extractfile(name + "/inference.onnx").read()
+        config = yaml.safe_load(tar.extractfile(name + "/inference.yml").read())
+    verify(name, model, "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634")
+    chars = config["PostProcess"]["character_dict"]
+    if len(chars) != 18708 or not all(isinstance(c, str) and c and "\n" not in c and "\r" not in c for c in chars):
+        raise ValueError("Unexpected caption dictionary")
+    assets = OUT / "assets" / "ocr"
+    assets.mkdir(parents=True, exist_ok=True)
+    (assets / "caption.onnx").write_bytes(model)
+    (assets / "caption.txt").write_bytes(("\n".join(chars) + "\n").encode("utf-8"))
+
+
 def prepare_models():
     if importlib.metadata.version("rapidocr-onnxruntime") != "1.4.4":
         raise ValueError("Install the rapidocr-onnxruntime version from requirements.txt")
@@ -109,9 +139,11 @@ def prepare_models():
     if not all(chars) or len(chars) + 2 != session.get_outputs()[0].shape[-1]:
         raise ValueError("Recognition dictionary does not match the model")
     (assets / "keys.txt").write_bytes(("\n".join(chars) + "\n").encode("utf-8"))
-    print(f"PP-OCRv4: {len(chars)} characters. Android OCR assets ready in {OUT}")
+    print(f"PP-OCRv4: {len(chars)} characters")
 
 
 if __name__ == "__main__":
     prepare_runtime()
     prepare_models()
+    prepare_captions()
+    print(f"PP-OCRv6 Small: 18708 characters. Android OCR assets ready in {OUT}")

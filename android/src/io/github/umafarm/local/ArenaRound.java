@@ -10,8 +10,8 @@ final class ArenaRound {
     private int lastRace;
     private boolean results;
 
-    private int stage,items,expected;
-    private boolean switched,skipped,saleDismissed,promotionSeen;
+    private int stage,items,expected,skips;
+    private boolean switched,saleDismissed,promotionSeen,recordSeen;
     static final String[] ITEMS={"幹勁UP甜點","晴天娃娃","雨天娃娃","內側閘位抽籤球","外側閘位抽籤球"};
     static boolean validItems(int mask) {
         return (mask & ~31)==0 && Integer.bitCount(mask)<=2 && (mask&6)!=6 && (mask&24)!=24;
@@ -26,6 +26,7 @@ final class ArenaRound {
     boolean inProgress() {return stage!=0 || joined || lastRace>0;}
     boolean returning() {return stage==RETURN_TEAM;}
     boolean picking() {return stage==LINEUP || stage==SUPPLY;}
+    int skipAttempt() {return skips;}
     int picked() {return items;}
     String hint() {
         switch(stage) {
@@ -43,6 +44,9 @@ final class ArenaRound {
     boolean accepts(Step s,DailyChecklist d) {
         if (!d.pending(ARENA) || s.job!=ARENA) return false;
         switch (s.type) {
+            case HIGH_SCORE:return !recordSeen && (stage==SCOREBOARD || stage==BONUS ||
+                    stage==0 && !joined && lastRace==0 && !results) &&
+                    s.x==360 && s.y==1092 && s.value==0 && "更新高分".equals(s.key);
             case PROMOTION:return (stage==0 || stage==TRIALS) && !promotionSeen && !joined && lastRace==0 &&
                     s.x==360 && s.y==1080 && s.value==0 && "再次晋级奖励".equals(s.key);
             case TRIALS:return !inProgress();
@@ -54,12 +58,16 @@ final class ArenaRound {
                     (s.key.startsWith("entry:") ? picking() && expected==s.value && s.key.equals("entry:"+items) : stage==0 && items==0);
             case SHORT:return !switched && lastRace==0 && (stage==0 || stage==ARENA_JOIN);
             case ALL_RESULTS:return lastRace==0 && (stage==0 || stage==ARENA_JOIN || stage==SHORT);
-            case FAST_FORWARD:return stage==ALL_RESULTS && !skipped;
-            case SCOREBOARD:return stage==ALL_RESULTS || stage==FAST_FORWARD || lastRace==5 && stage==ARENA_RESULT;
-            case LATER:return !saleDismissed && (stage==SCOREBOARD || stage==BONUS || stage==PRESENT);
-            case BONUS:return stage==SCOREBOARD;
-            case PRESENT:return stage==BONUS;
-            case RETURN_TEAM:return stage==SCOREBOARD || stage==BONUS || stage==PRESENT;
+            case FAST_FORWARD:return stage==ALL_RESULTS && skips==0 && s.value==0 ||
+                    stage==FAST_FORWARD && skips==1 && s.value==1 && s.x==658 && s.y==1166 && "跳过逐场动画".equals(s.key);
+            case SCOREBOARD:return stage==0 && !results && lastRace==0 && s.x==360 && s.y==1112 && "五场总表".equals(s.key) || stage==ALL_RESULTS || stage==FAST_FORWARD || lastRace==5 && stage==ARENA_RESULT;
+            case LATER:return !saleDismissed && s.x==199 && s.y==833 && s.value==0 &&
+                    (stage==SCOREBOARD || stage==BONUS || stage==PRESENT ||
+                    stage==0 && !joined && !results && lastRace==0 && "竞技场特卖提醒".equals(s.key));
+            case BONUS:return stage==SCOREBOARD || stage==0 && !results && lastRace==0 && "队伍奖励".equals(s.key);
+            case PRESENT:return stage==BONUS || stage==SCOREBOARD && recordSeen;
+            case RETURN_TEAM:return stage==SCOREBOARD || stage==BONUS || stage==PRESENT ||
+                    stage==0 && !results && lastRace==0 && "返回竞技场".equals(s.key);
             case ARENA_RESULT:return s.value>=1 && s.value<=5 && s.value>lastRace;
             case RESULT:return stage==RETURN_TEAM || lastRace==5 && stage==ARENA_RESULT;
             case ARENA_NEXT:return results && !advanced && !joined && lastRace==0;
@@ -69,12 +77,19 @@ final class ArenaRound {
         }
     }
     void submit(Step s) {
+        if (s.type==HIGH_SCORE) {
+            recordSeen=true;
+            // A new service session can resume at the record panel. No RP is charged here.
+            if (stage==0) stage=SCOREBOARD;
+            return;
+        }
+        if (s.type==EMPTY_RP) {stage=0;return;}
         if (s.type==PROMOTION) {promotionSeen=true;stage=TRIALS;return;}
-        if (s.type==LATER) {saleDismissed=true;return;}
+        if (s.type==LATER) {saleDismissed=true;if(stage==0) stage=SCOREBOARD;return;}
         if (s.type==OPPONENT) expected=s.value;
         if (s.type==SUPPLY) items|=s.value;
         if (s.type==SHORT) switched=true;
-        if (s.type==FAST_FORWARD) skipped=true;
+        if (s.type==FAST_FORWARD) skips++;
         if (s.type==ALL_RESULTS) joined=true;
         if (s.type>=TRIALS && s.type<=LATER || s.type==ARENA_JOIN || s.type==ARENA_RESULT) stage=s.type;
         if (s.type==ARENA_JOIN) {joined=true;results=false;}
@@ -82,8 +97,8 @@ final class ArenaRound {
         if (s.type==ARENA_NEXT) advanced=true;
         if (s.type==ARENA_REFILL) refilled=true;
         if (s.type==RESULT) {
-            stage=items=expected=0;
-            switched=skipped=saleDismissed=false;
+            stage=items=expected=skips=0;
+            switched=saleDismissed=recordSeen=false;
             joined=false;
             refilled=false;
             advanced=false;

@@ -14,6 +14,7 @@ final class DailyCapture {
     String firstText;
     final boolean batch,observe;
     int observations;
+    final DailyWait transition=new DailyWait();
     int badFrames,lateFrames;
 
     boolean sale() {return preview || shop!=null;}

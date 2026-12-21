@@ -39,6 +39,13 @@ final class ArenaScreen {
     }
     static Step read(Bitmap b,Ocr o,ArenaRound round,int mask,int[][] refs) throws Exception {
         if (b.getWidth()!=720 || b.getHeight()!=1280) return null;
+        // The record is an optional overlay on the five-runner payout. TAP alone
+        // also appears outside the arena and must never be used as a generic shortcut.
+        if (at(b,90,312,0xd1fb42) && at(b,90,364,0x2dcc70) && at(b,90,385,0xace905) &&
+                at(b,40,779,0xadeb04) && at(b,79,817,0x42d17f) && at(b,619,787,0xd1fb42) &&
+                at(b,135,563,0xffffff) && at(b,619,603,0xffffff) && at(b,605,936,0x77c90b) &&
+                text(b,o,171,386,417,481).equals("更新高分") && text(b,o,294,1054,447,1129).equals("TAP"))
+            return step(HIGH_SCORE,360,1092,0,"更新高分");
         // A weekly promotion may cover the entire team lobby before its RP is visible.
         // Match the reward banner as well as the single continue button, never a generic dialog.
         if (at(b,192,512,0x77c90b) && at(b,616,513,0x77c90b) && at(b,611,218,0x2dcc70) &&
@@ -93,7 +100,7 @@ final class ArenaScreen {
                 at(b,647,1163,0xa5612f) && at(b,671,1166,0x9d5b2b) && at(b,668,1178,0x7d4319) &&
                 at(b,659,1196,0xfbfbfb) && at(b,660,1135,0xffffff) && at(b,660,1155,0xfefcfa) &&
                 at(b,647,1171,0x8e5022) && at(b,674,1172,0x8b4e21) && at(b,651,1165,0x9f5d2c))
-            return step(FAST_FORWARD,658,1166,0,"跳过逐场动画");
+            return step(FAST_FORWARD,658,1166,round.skipAttempt(),"跳过逐场动画");
         if (at(b,144,172,0x9bd129) && at(b,144,336,0x9bd129) && at(b,144,500,0x9bd129) &&
                 at(b,144,664,0x9bd129) && at(b,144,828,0x9bd129) && next(b,o,1112) &&
                 text(b,o,65,158,86,188).equals("1") && text(b,o,65,814,86,844).equals("5"))
@@ -104,12 +111,16 @@ final class ArenaScreen {
         if (next(b,o,1178) && text(b,o,354,96,494,165).matches("[報报]酬"))
             return step(PRESENT,360,1177,0,"领取胜利奖励");
         // A new shop offer may interrupt the score page. Only the left cancel
-        // button is a candidate, and the routine must also check the shop policy.
+        // button can be used. A cold start additionally requires the blurred
+        // two-button result panel behind it. No shop receipt is implied.
         if (green(b,637,827) && at(b,115,817,0xfbfafc) && at(b,300,526,0xe7141c) &&
                 at(b,299,600,0xffb128) && at(b,350,451,0xfafafa) &&
                 text(b,o,157,814,244,856).equals("取消") && text(b,o,427,814,490,857).equals("前往") &&
-                text(b,o,384,393,459,432).matches("[開开]放"))
-            return step(LATER,199,833,0,"跳过本次特卖提醒");
+                text(b,o,384,393,459,432).matches("[開开]放")) {
+            boolean payout=at(b,30,28,0xdbdae1) && at(b,114,30,0xdcdae2) && at(b,138,1220,0xfcb5cf) &&
+                    at(b,221,1228,0xf9a3c2) && at(b,501,1224,0xb3e085) && at(b,561,1224,0xbbe489);
+            return step(LATER,199,833,0,payout ? "竞技场特卖提醒" : "跳过本次特卖提醒");
+        }
         if (at(b,213,1227,0xfa6198) && green(b,457,1225) && green(b,589,1226) && at(b,598,1172,0xbd4331) &&
                 stadium(b,o) && text(b,o,515,1186,557,1226).matches("[續续]") &&
                 text(b,o,440,564,570,593).equals("所有競賽結果"))

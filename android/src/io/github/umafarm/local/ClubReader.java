@@ -101,10 +101,11 @@ final class ClubReader {
         if (item.equals(full.replace('赛','賽'))) return true;
         String prefix=label(b,reader,area,category).replace('赛','賽');
         if (item.equals(prefix)) return true;
-        // 盃 is absent in the OCR alphabet. Require the full width and the unique venue on both screens.
-        if (!"一哩CS南部盃優勝錦旗".equals(item) || area.width()<235 || area.width()>258) return false;
-        for (int pad : new int[]{3,5}) if (!reader.readEvent(b,area.left-pad,area.top-pad,area.right+pad,area.bottom+pad)
-                .matches("一哩CS南部[盃盂]?優勝錦旗")) return false;
+        // The compact reader can drop a glyph. Require the full name at both margins.
+        for (int pad : new int[]{3,5}) {
+            String text=reader.readCaption(b,area.left-pad,area.top-pad,area.right+pad,area.bottom+pad);
+            if (!item.equals(text.replace('赛','賽'))) return false;
+        }
         return true;
     }
 
@@ -128,10 +129,10 @@ final class ClubReader {
 
     static boolean confirmRequest(Bitmap b,Ocr ocr,String selected) throws Exception {
         if (selected.isEmpty() || !tabAt(b,80,415) || !tabAt(b,420,831) || !tabAt(b,590,832)) return false;
-        if (!ocr.readEvent(b,290,393,429,434).matches("確[認认]?要求") ||
-                !ocr.readEvent(b,213,737,507,772).matches("8小時[內内]無法提出新的要求") ||
+        if (!ArenaRound.clean(ocr.readCaption(b,290,393,429,434)).equals("確認要求") ||
+                !ocr.readCaption(b,213,737,507,772).matches("8小時[內内]無法提出新的要求") ||
                 !"取消".equals(ocr.readEvent(b,164,816,238,856)) ||
-                !"捐贈上限".equals(ocr.readEvent(b,287,610,387,647))) return false;
+                !"捐贈上限".equals(ocr.readCaption(b,287,610,387,647))) return false;
         Line name=ink(b,151,487,530,33);
         return name!=null && name.area.left<=168 && name.area.width()>=90 &&
                 sameLabel(b,ocr,name.area,selected,selected.endsWith(SHOES) ? SHOES : FLAGS);

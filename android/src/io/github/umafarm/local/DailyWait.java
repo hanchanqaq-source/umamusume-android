@@ -1,0 +1,51 @@
+package io.github.umafarm.local;
+
+/** Per-operation allowance for positively identified game transitions. Never authorizes input. */
+final class DailyWait {
+    static final int NET=1, LOAD=2;
+    private static final long CAP=60000;
+    private long start=-1, spent;
+    private int kind;
+    // Screen-space ink probes decide only whether the expensive wait-label OCR is useful.
+    // They can never grant a tap. A visible Connecting label has a dark brown shadow.
+    private static final int[] NET_INK={497,86,516,87,519,85,542,87,553,87,576,86,577,87,606,85,
+            607,86,627,87,646,87,657,86,676,87,684,90,698,89};
+    private static final int[] LOAD_INK={402,1232,405,1237,431,1238,447,1237,459,1237,477,1235,480,1245,495,1238,
+            523,1238,527,1238,549,1235,560,1237,570,1235,591,1242,602,1241,620,1245};
+    private static boolean possible(FrameHealth.Pixels pixels,int[] points) {
+        int matches=0,fading=0;
+        for (int i=0;i<points.length;i+=2) {
+            int value=pixels.getPixel(points[i],points[i+1]);
+            int r=value>>16&255,g=value>>8&255,b=value&255;
+            if (r>=65 && r<=228 && r-g>=13 && g>=b && r-b>=36 && ++matches>=3) return true;
+            // During a fade to white the shadow is faint. Require more aligned probes.
+            if (r>=175 && r-g>=9 && g>=b && r-b>=13 && ++fading>=8) return true;
+        }
+        return false;
+    }
+    static int detect(FrameHealth.Pixels pixels,DailyNavigation.Text read) throws Exception {
+        if (possible(pixels,NET_INK) && identify(read.read(472,46,720,104),"")==NET) return NET;
+        return possible(pixels,LOAD_INK) ? identify("",read.read(390,1207,645,1269)) : 0;
+    }
+    static int identify(String network,String loading) {
+        if (network!=null && network.matches("(?i)Connecting[.]*")) return NET;
+        if (loading!=null && loading.matches("(?i)Now\\s*Loading[.]*")) return LOAD;
+        return 0;
+    }
+    static String label(int type) {return type==NET ? "游戏联网中" : "游戏加载中";}
+    boolean active() {return start>=0;}
+    String label() {return label(kind);}
+    void seen(int value,long now) {
+        if (start<0) start=now;
+        kind=value;
+    }
+    void resume(long now) {
+        if (start>=0) spent=Math.min(CAP,spent+Math.max(0,now-start));
+        start=-1;
+    }
+    long elapsed(long began,long now) {
+        long extra=spent+(start>=0 ? Math.max(0,now-start) : 0);
+        return Math.max(0,now-began-Math.min(CAP,extra));
+    }
+    void reset() {start=-1;spent=0;kind=0;}
+}

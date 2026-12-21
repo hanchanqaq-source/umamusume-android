@@ -43,6 +43,12 @@ public final class DailyNavigationTest {
 
         DailyChecklist d=new DailyChecklist(255,4,0,0,0,0);
         DailyFlow f=new DailyFlow();
+        Step afterRace=DailyNavigation.home(LEGEND,DailyNavigation.DAILY);
+        check(!f.eligible(afterRace,d,15));
+        f.completed(RACE);
+        check(f.eligible(afterRace,d,15));
+        check(!f.eligible(DailyNavigation.home(RACE,DailyNavigation.DAILY),d,15));
+        f=new DailyFlow();
         Step back=DailyNavigation.home(ARENA,"转蛋");
         check(back.x==358 && back.y==1216 && back.type==RETURN_HOME);
         Step again=DailyNavigation.home(ARENA,"转蛋");

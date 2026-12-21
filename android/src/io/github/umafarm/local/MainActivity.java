@@ -1102,8 +1102,9 @@ public final class MainActivity extends Activity {
         } else if ("mission_pages".equals(mode)) {
             update(state,"识别活动任务");
             update(hint,"只在任务页滑动，最多 4 次。回到活动页核对后选择要保存的任务。");
-        } else if ("daily_flow".equals(mode)) {
-            update(state,"日常执行中");
+        } else if (DailyFrames.batch(mode)) {
+            int only=DailyFrames.only(mode);
+            update(state,only<0 ? "日常执行中" : "仅执行"+DailyChecklist.NAMES[only]);
             update(hint,plan.getString("status","")+"。点悬浮条停止。");
         } else if ("shop".equals(mode)) {
             update(state, "限时特卖 · 金币兑换");

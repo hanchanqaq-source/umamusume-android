@@ -58,7 +58,7 @@ final class DailyDialog {
         host.render();
     }
 
-    private android.widget.Button start, inspect;
+    private android.widget.Button start, inspect, one;
     private CheckBox share;
     private android.widget.Button legendCheck;
     private int needsChoice(DailyChecklist d) {
@@ -93,7 +93,7 @@ final class DailyDialog {
 
     void build(LinearLayout page) {
         LinearLayout top=host.featureCard(page);
-        LinearLayout copy=host.featureHeading(top,"每日安排    /    05:00 更新进度",R.drawable.track);
+        LinearLayout copy=host.featureHeading(top,"今日安排    /    05:00 更新进度",R.drawable.track);
         summary=host.label(copy,"",21,WHITE,true,5);
         summary.setAccessibilityHeading(true);
         following=host.label(top,"",14,0xffe2fff3,false,6);
@@ -102,6 +102,9 @@ final class DailyDialog {
         LinearLayout.LayoutParams main=host.weighted(0);
         main.weight=1.35f;
         run.addView(start,main);
+        one=host.button("只做一项",INK,WHITE,v->singleTask());
+        one.setPadding(0,host.dp(6),0,host.dp(6));
+        run.addView(one,host.weighted(6));
         inspect=host.button("只识别",INK,WHITE,v->{
             if (!host.canEditScenario()) return;
             if (p.getBoolean("dailyProjection",true)) host.requestProjection(DailyFrames.OBSERVE);
@@ -109,10 +112,18 @@ final class DailyDialog {
         });
         inspect.setPadding(host.dp(4),host.dp(6),host.dp(4),host.dp(6));
         run.addView(inspect,host.weighted(6));
-        android.widget.Button help=host.button("怎么运行",WHITE,0xff317769,v->guide());
-        help.setPadding(host.dp(4),host.dp(6),host.dp(4),host.dp(6));
-        run.addView(help,host.weighted(6));
-        share=check(top,"系统共享取图 · 推荐",p.getBoolean("dailyProjection",true));
+        LinearLayout settings=host.row(top,3);
+        share=check(settings,"系统连续读屏",p.getBoolean("dailyProjection",true));
+        share.setLayoutParams(host.weighted(0));
+        android.widget.Button info=host.button("？",MINT,0x00000000,v->explainScreen());
+        info.setMinWidth(0);info.setMinHeight(host.dp(42));info.setPadding(0,0,0,0);
+        info.setContentDescription("系统连续读屏有什么用");
+        settings.addView(info,new LinearLayout.LayoutParams(host.dp(44),host.dp(44)));
+        android.widget.Button help=host.button("运行说明",MINT,0x00000000,v->guide());
+        help.setMinHeight(host.dp(40));
+        help.setMinWidth(0);help.setTextSize(13);
+        help.setPadding(host.dp(8),0,host.dp(3),0);
+        settings.addView(help);
         share.setMinHeight(host.dp(38));
         share.setTextColor(WHITE);
         share.setTextSize(14);
@@ -123,7 +134,8 @@ final class DailyDialog {
         });
         report=host.label(top,"",13,0xffffe4a6,false,3);
         String[] actions={"选道具","选角色","竞技场设置","选商品","任务模板","地点与材料","领取范围","选比赛"};
-        for (int i : ORDER) {
+        for (int i : new int[]{ARENA,CLUB,RACE,LEGEND,SHOP,REWARD,EVENT,TOUR}) {
+            if (i==EVENT) host.label(page,"手动安排",15,MUTED,true,19);
             LinearLayout tile=host.card(page,WHITE);
             tile.setPadding(host.dp(13),host.dp(9),host.dp(13),host.dp(9));
             ((LinearLayout.LayoutParams)tile.getLayoutParams()).topMargin=host.dp(9);
@@ -172,20 +184,61 @@ final class DailyDialog {
         }
     }
 
+    private void singleTask() {
+        if (!host.canEditScenario()) return;
+        DailyChecklist day=read();
+        int available=DailyRoutine.mask(host,p,day);
+        if (available==0) {host.message("请先勾选任务并设好目标");return;}
+        ScrollView scroll=new ScrollView(host);
+        LinearLayout list=form(scroll);
+        host.label(list,"按这次选的项目启动，其他勾选和设置都会保留。",14,MUTED,false,6);
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("只做一项").setView(scroll)
+                .setNegativeButton("取消",null).create();
+        for(int i:ORDER) if((available & 1<<i)!=0) {
+            final int id=i;
+            LinearLayout box=host.card(list,0xfff0f7f4);
+            box.setPadding(host.dp(11),host.dp(8),host.dp(11),host.dp(9));
+            LinearLayout top=host.row(box,0);
+            android.widget.TextView label=host.label(top,NAMES[id],16,INK,true,0);
+            label.setLayoutParams(host.weighted(0));
+            android.widget.Button go=host.button("启动",WHITE,GREEN,v->{
+                if (!current(day) || (DailyRoutine.mask(host,p,read()) & 1<<id)==0) {
+                    dialog.dismiss();host.message("任务已更新，请重新选择");return;
+                }
+                dialog.dismiss();host.startDailyCapture(DailyFrames.ONE+id);
+            });
+            go.setContentDescription("只启动"+NAMES[id]);
+            go.setTextSize(14);go.setMinWidth(host.dp(65));go.setMinHeight(host.dp(42));
+            top.addView(go);
+            host.label(box,(id==SHOP && SaleDialog.policy(p)==SaleItems.ALL ? "全部购买 · " : "")+description(id,day),14,id==SHOP?0xff914619:MUTED,false,2);
+        }
+        dialog.show();
+    }
+
+    private void explainScreen() {
+        String mode=share.isChecked() ? "已开启 · 系统连续读屏" : "已关闭 · 无障碍截图";
+        new AlertDialog.Builder(host).setTitle(mode)
+                .setMessage("助手靠画面认出游戏页面、按钮和剩余次数。识别在本机完成，不上传画面。\n\n"+
+                        "开启后，启动时按安卓提示允许共享画面。若能选单个应用，请选游戏。共享整个屏幕时，其他应用和通知也可能出现在画面里。\n\n"+
+                        "关闭后，助手通过无障碍服务逐张截图。遇到黑屏或漏图，建议重新开启。两种方式都需要无障碍服务。\n\n"+
+                        "想试一下，可以点「只识别」。它只报当前页，不点游戏。点悬浮条可停止运行。")
+                .setPositiveButton("知道了",null).show();
+    }
+
     private void guide() {
         DailyChecklist d=read();
         ScrollView scroll=new ScrollView(host);
         LinearLayout list=form(scroll);
-        host.label(list,"「只识别」只看当前页，不点击、不翻页、不消费。启动前开启无障碍。推荐勾选系统共享，每次启动按系统提示授权。从转蛋或编组强化页启动时，会核对底部导航，点「主页面」后再进入已勾选的日常。遇到弹窗请先手动关闭。背景可以动。连续两次核对页面和按钮后才操作。90 秒没有进展会停。点悬浮条随时停止。",14,INK,false,4);
+        host.label(list,"「启动日常」按选项接续，手动安排不会自动运行。「只做一项」只执行本次选择。「只识别」只看当前页，不点击、不翻页、不消费。启动前开启无障碍。推荐开启「系统连续读屏」，启动时按系统提示授权。点开关旁的「？」查看区别。从转蛋或编组强化页启动时，会核对底部导航，点「主页面」后再进入已勾选的日常。竞技场新高分和特卖提醒会单独处理。背景可以动。连续两次核对页面和按钮后才操作。90 秒未核实进度会停，已认出的联网和加载会延长等待。点悬浮条随时停止。",14,INK,false,4);
         String[] help={
-            "打开「要求道具」，让选中的鞋或锦旗完整可见。核对列表和确认框后尝试发送一次。",
+            "从社团打开「要求道具」，关闭上次已结束的请求，按选择切换鞋或锦旗。核对可见行和确认框后每天最多发一次。",
             "打开每日传奇目标对手。第一次核对头像、奖励和参赛按钮后，再次启动可尝试用现有券参赛。持有数请打开该版本碎片详情核对。已够或满星跳过参赛。",
             "从主页进入队伍竞技场，沿用原队，选第三位对手。默认不带道具，每轮核对消耗 1 RP。自动开缩短版，查看五场总表，回到竞技场才计一轮。",
             "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会自动全选和兑换，含屏外商品，可能用完普通金币。",
             "打开任务模板，可从活动或限定页翻页识别，也可手动加入多条任务。领奖在「任务与邮箱」设置。",
             "按三组颜色选地点和材料，点完成保存。需在游戏里手动派遣。",
             "逐页打开已选的任务或礼物盒。识别到「全部領取」后，每页尝试一次。",
-            "在游戏里选好比赛和张数。赛事、持有券、消耗和略过按钮都符合才尝试一次。不会买券。"};
+            "按所选目标进入月光賞或木星盃。仅自动用已通关的 EXTREME 和游戏当前选手。需已开启一并参赛，核对场地、持有、消耗和剩余券，不会买券。"};
         for (int i:ORDER) {
             host.label(list,NAMES[i]+" · "+(!d.selected(i) ? "已关闭" : d.complete(i) ? "今日已完成" :
                     i==EVENT || i==TOUR ? "手动" : i==LEGEND && LegendTargetDialog.approved(host)==null ? "首次核对" : i==SHOP && SaleDialog.policy(p)==0 ? "未授权" : "已开启"),
@@ -238,12 +291,30 @@ final class DailyDialog {
         }
     }
 
+    private String sequence(int bits,int first) {
+        java.util.ArrayList<String> names=new java.util.ArrayList<>();
+        String[] shortName={"社团","传奇","竞技场","特卖","活动","巡演","领奖",p.getBoolean("dailySupport",false)?"支援 Pt":"金币赛"};
+        for(int i:ORDER) if (i!=first && (bits & 1<<i)!=0) names.add(shortName[i]);
+        return String.join(" → ",names);
+    }
+
     void render(DailyChecklist d,boolean idle) {
         share.setEnabled(idle);
         inspect.setEnabled(idle);
         share.setChecked(p.getBoolean("dailyProjection",true));
-        update(summary,d.greeting());
-        update(following,d.following());
+        int available=DailyRoutine.mask(host,p,d);
+        one.setEnabled(idle && available!=0);
+        one.setAlpha(one.isEnabled()?1f:.55f);
+        int first=DailyChecklist.first(available);
+        int verify=d.automatic(0) & DailyRoutine.blocked(p,d);
+        String[] titles={"先发社团请求","先看每日传奇","先打竞技场","先看限时特卖","","","先领任务和礼物",
+                p.getBoolean("dailySupport",false)?"先打木星盃":"先打月光赏"};
+        String rest=sequence(available,first);
+        update(summary,first>=0 ? titles[first] : verify!=0 ? "有记录待核对" :
+                d.pending(TOUR)||d.pending(EVENT) ? "查看手动安排" : d.greeting());
+        update(following,!rest.isEmpty() ? "接着做　"+rest : first>=0 ? description(first,d) :
+                verify!=0 ? sequence(verify,-1)+"已尝试，今天不再提交" : d.mask==0 ? "勾选要做的项目，设置会保留。" :
+                d.next()<0 ? "明天沿用当前设置" : "活动和巡演需单独打开。");
         start.setEnabled(idle && d.next()>=0);
         start.setAlpha(start.isEnabled() ? 1f : .55f);
         String message=p.getLong("dailyReportDay",-1)==d.day ? p.getString("dailyReport","") : "";
@@ -253,10 +324,12 @@ final class DailyDialog {
             update(start,d.pending(TOUR) ? "查看巡演安排" : d.pending(EVENT) ? "查看活动目标" : "核对今日记录");
         } else update(start,idle ? "启动日常" : "任务进行中");
         String tip=missing>=0 ? prompts[missing]+"，点启动可补选。" :
-                share.isChecked() ? "启动时授权共享，再打开对应游戏页。" : "用无障碍截图。黑屏时请改用系统共享。";
-        if (d.pending(SHOP) && SaleDialog.policy(p)==SaleItems.ALL) tip+="\n金币全买含屏外商品，可能花完余额。";
-        if (!message.isEmpty()) tip+="\n上次 · "+message;
-        update(report,tip);
+                share.isChecked() ? "" : "用无障碍截图。黑屏时请开启系统连续读屏。";
+        if (d.pending(SHOP) && SaleDialog.policy(p)==SaleItems.ALL) tip+="\n特卖已选全买，可能用完普通金币。";
+        if (!message.isEmpty() && !message.equals("已手动停止")) tip+="\n上次 · "+message;
+        if (verify!=0 && first>=0) tip+="\n待核对 · "+sequence(verify,-1)+"，不重复提交";
+        update(report,tip.trim());
+        report.setVisibility(tip.trim().isEmpty()?8:0);
         for (int i : ORDER) {
             boolean on=d.selected(i);
             config[i].setEnabled(idle);
@@ -358,7 +431,7 @@ final class DailyDialog {
         ScrollView scroll=new ScrollView(host);
         LinearLayout list=form(scroll);
         host.label(list,"现有队伍  ·  自动开启缩短版",16,GREEN,true,5);
-        host.label(list,"选第三位对手，快进到五场总表。平时只打现有 RP，用完就停。",14,MUTED,false,5);
+        host.label(list,"选第三位对手，快进到五场总表。平时只打现有 RP，用完转下一项。",14,MUTED,false,5);
         CheckBox use=check(list,"使用比赛道具",p.getBoolean("arenaItemsEnabled",false));
         LinearLayout picker=new LinearLayout(host);
         picker.setOrientation(1);
@@ -452,7 +525,7 @@ final class DailyDialog {
         EditText amount=number(limits,"本次最多打几次",Math.max(1,old),0);
         limits.setVisibility(old==0 ? 8 : 0);
         all.setOnCheckedChangeListener((v,on)->limits.setVisibility(on ? 8 : 0));
-        host.label(list,"按现有票数取较小值。请在游戏里选好赛事和张数，核对一致才尝试略过。绝不购票。",14,MUTED,false,6);
+        host.label(list,"只跑已选赛事。使用已通关的 EXTREME 和游戏当前选手。请先开启一并参赛，按现有券和所选次数中较少的数量用券。不会补票或改跑另一场。",14,MUTED,false,6);
         AlertDialog dialog=new AlertDialog.Builder(host).setTitle("每日竞赛").setView(scroll)
                 .setPositiveButton("保存",null).setNegativeButton("取消",null).show();
         dialog.getButton(-1).setOnClickListener(v->{

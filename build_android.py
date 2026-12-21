@@ -188,7 +188,7 @@ def add_materials(out):
         out.writestr(zipfile.ZipInfo("assets/items/" + image.name), png)
 
 
-def build(work):
+def build(work, abi=None):
     manifest = SRC / "AndroidManifest.xml"
     doc = ET.parse(manifest)
     minimum = doc.find("uses-sdk").attrib[ANDROID_NS + "minSdkVersion"]
@@ -197,8 +197,12 @@ def build(work):
         raise SystemExit("No Java sources in android/src.")
     assets = OCR / "assets"
     runtime = OCR / "classes.jar"
-    libraries = sorted((OCR / "jni").glob("*/*.so"))
-    required = [runtime, *(assets / "ocr" / name for name in ("det.onnx", "rec.onnx", "keys.txt"))]
+    # Keep the portable APK by default. On dedicated devices ship only the matching runtime.
+    targets = (abi,) if abi else ("arm64-v8a", "x86_64")
+    libraries = [OCR / "jni" / arch / lib for arch in targets
+                 for lib in ("libonnxruntime.so", "libonnxruntime4j_jni.so")]
+    models = [assets / "ocr" / name for name in ("rec.onnx", "keys.txt", "caption.onnx", "caption.txt")]
+    required = [runtime, *libraries, *models]
     if not libraries or not all(p.is_file() for p in required) or not (assets / "licenses").is_dir():
         raise SystemExit(r"Run .venv\Scripts\python.exe android\prepare_ocr.py first.")
 
@@ -224,7 +228,8 @@ def build(work):
     with zipfile.ZipFile(base, "a") as out:
         # Add raw assets with consistent ZIP headers and timestamps. Leave
         # ONNX models and native libraries uncompressed for direct access.
-        for file in sorted(assets.rglob("*")):
+        # Only explicit models and notices belong in the APK. Leave the unused detector in the cache.
+        for file in sorted([*models, *(assets / "licenses").glob("*.txt")]):
             if file.is_file():
                 name = file.relative_to(OCR).as_posix()
                 method = zipfile.ZIP_DEFLATED if file.suffix == ".txt" else zipfile.ZIP_STORED
@@ -264,7 +269,11 @@ def build(work):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build the UmaFarm Android test APK (Windows x64)")
     parser.add_argument("--setup", action="store_true", help="Install pinned build tools locally and exit")
-    if parser.parse_args().setup:
+    parser.add_argument("--abi", choices=("x86_64", "arm64-v8a"), help="Build for just one CPU architecture")
+    args = parser.parse_args()
+    if args.abi:
+        APK = APK.with_name(f"{APK.stem}-{args.abi}.apk")
+    if args.setup:
         setup()
         check_tools()
         run(JDK / "bin/java.exe", "-version")
@@ -272,4 +281,4 @@ if __name__ == "__main__":
     else:
         check_tools()
         with tempfile.TemporaryDirectory(dir=BUILD) as temp:
-            build(Path(temp))
+            build(Path(temp), args.abi)

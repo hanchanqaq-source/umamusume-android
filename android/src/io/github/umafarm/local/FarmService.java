@@ -39,7 +39,7 @@ public final class FarmService extends AccessibilityService {
     private String projectionMode="";
     private boolean sharedDaily() {
         return streaming && execute && daily!=null &&
-                ("daily_flow".equals(projectionMode) && routine!=null ||
+                (DailyFrames.batch(projectionMode) && routine!=null ||
                  "mission_pages".equals(projectionMode) && daily.pages!=null);
     }
     private boolean trainingStream() {
@@ -149,9 +149,9 @@ public final class FarmService extends AccessibilityService {
         }
         if ("ordinary".equals(mode) != (ordinary != null)) return false;
         boolean shop = "shop".equals(mode);
-        boolean batch="daily_flow".equals(mode);
+        boolean batch=DailyFrames.batch(mode);
         if (shop && !prefs.getBoolean("shopAllCoins",false)) return false;
-        if (batch && !DailyRoutine.runnable(this,prefs,DailyDialog.read(prefs))) return false;
+        if (batch && DailyFrames.scope(mode,DailyRoutine.mask(this,prefs,DailyDialog.read(prefs)))==0) return false;
         if (!DailyDialog.read(prefs).permits(mode)) return false;
         boolean reward=RewardPolicy.index(mode)>=0;
         if (reward && !RewardPolicy.enabled(mode,prefs.getInt("rewardMask",15))) return false;
@@ -172,8 +172,8 @@ public final class FarmService extends AccessibilityService {
         projectionMode=streaming ? mode : "";
         probe = "probe".equals(mode) || "stream".equals(mode) ? new FrameProbe() : null;
         stadiumFirst = null;
-        routine=batch || inspect ? new DailyRoutine(this,prefs) : null;
-        daily = dailyMode ? new DailyCapture(mode, shop ? getSharedPreferences("shop_ledger", MODE_PRIVATE) : null) : null;
+        routine=batch || inspect ? new DailyRoutine(this,prefs,mode) : null;
+        daily = dailyMode ? new DailyCapture(batch ? "daily_flow" : mode, shop ? getSharedPreferences("shop_ledger", MODE_PRIVATE) : null) : null;
         if (daily!=null && daily.scan>=0) DailyScanDialog.store(daily.scan,"",this);
         dailyWindow = -1;
         eventAreas = "";
@@ -193,7 +193,7 @@ public final class FarmService extends AccessibilityService {
         boolean run = paging || batch || reward || single || "run".equals(mode) || stadium != null || shop || race != null;
         execute = !inspect && run;
         count = 0;
-        limit = paging ? 4 : batch ? (DailyDialog.read(prefs).pending(DailyChecklist.ARENA) ? 100 : 18) : race != null ? RaceFlow.LIMIT : shop ? 3 : reward || single || stadium != null ? 1
+        limit = paging ? 4 : batch ? (routine.enabled(DailyChecklist.ARENA) ? 100 : 32) : race != null ? RaceFlow.LIMIT : shop ? 3 : reward || single || stadium != null ? 1
                 : Math.max(1, Math.min(200, prefs.getInt("limit",10)));
         plan = new Coach(prefs.getString("focus","speed"), prefs.getInt("alternate",-1), prefs.getInt("stamina",40),
                 prefs.getInt("risk",5),MainActivity.profile(prefs));
@@ -325,10 +325,15 @@ public final class FarmService extends AccessibilityService {
         if (!valid(token) || (review == null && stadium == null && daily == null && race == null)) return;
         if (!game()) { finish("游戏不在前台，停止核对"); return; }
         if (routine!=null && daily!=null && !daily.sale() && !daily.observe) {
-            if (routine.awaitingHome() && SystemClock.elapsedRealtime()-began>15000) {
+            long now=SystemClock.elapsedRealtime();
+            long age=daily.transition.elapsed(began,now);
+            if (daily.transition.active() && now-began>=120000) {
+                finish(daily.transition.label()+"超时，保留本次进度，未重复点击");return;
+            }
+            if (routine.awaitingHome() && age>15000) {
                 finish("未确认回到游戏主页，已暂停。请检查弹窗后再启动日常");return;
             }
-            if (SystemClock.elapsedRealtime()-began>90000) {
+            if (age>90000) {
                 finish("90 秒未能核对"+routine.hint()+"，已暂停"+(routine.last.isEmpty() ? "" : "。上一步 · "+routine.last));
                 return;
             }
@@ -574,6 +579,31 @@ public final class FarmService extends AccessibilityService {
     private void readDaily(Bitmap b,DailyCapture op,long captured,long stamp,int token) throws Exception {
         int width=b.getWidth(),height=b.getHeight();
         boolean local=(op.batch || op.pages!=null || op.scan==DailyScanDialog.TASKS || op.sale()) && width==720 && height==1280;
+        // A real white loading screen may not pass the content-contrast test.
+        // Recognize only a wait signal here, before any job-specific tap can be considered.
+        if (local && (op.batch || op.pages!=null)) {
+            if (reader==null) reader=new Ocr(getApplicationContext());
+            int transition=DailyWait.detect(b::getPixel,(x,y,r,bot)->reader.read(b,x,y,r,bot));
+            if (transition!=0) {
+                main.post(()->{
+                    if (!valid(token) || daily!=op) return;
+                    if (!game() || streaming && !sharedDaily() && !op.observe) {finish("游戏或共享已离开前台");return;}
+                    if (routine!=null) routine.interrupted();
+                    if (op.pages!=null) op.pages.interrupted();
+                    op.badFrames=op.lateFrames=0;
+                    op.firstText=null;
+                    if (!op.transition.active()) android.util.Log.i("UmaDaily","waiting "+DailyWait.label(transition));
+                    op.transition.seen(transition,captured);
+                    if (op.observe && ++op.observations>=FrameProbe.LIMIT) {
+                        finish("只识别 · "+op.transition.label()+" · 未操作");return;
+                    }
+                    if (stop!=null) stop.setText(op.transition.label()+" · 停止");
+                    again(480);
+                });
+                return;
+            }
+            main.post(()->{if (valid(token) && daily==op) op.transition.resume(captured);});
+        }
         GameViewport.Source rows=(y,row)->b.getPixels(row,0,width,0,y,width,1);
         GameViewport view=local ? GameViewport.daily(width,height,rows) : GameViewport.find(width,height,rows);
         if (view==null || op.sale() && (width!=720 || height!=1280)) {
@@ -763,8 +793,14 @@ public final class FarmService extends AccessibilityService {
         if (flow.hint().isEmpty()) {finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;}
         if (!flow.pair(screen,captured,now)) {
             String status=action==null ? (flow.arenaActive() || flow.awaitingHome() ? "等待" : "请打开")+flow.hint() :
+                    action.type==DailyFlow.WRONG_RACE ? "赛事与目标不符" :
+                    action.job==DailyChecklist.RACE && action.type>=DailyFlow.COURSE ? "核对"+flow.flow.race.hint() :
+                    action.type==DailyFlow.SKIP ? "核对"+action.key+action.value+"张券" :
                     action.type==DailyFlow.RETURN_HOME ? action.key+" · 回主页" :
                     action.type==DailyFlow.PROMOTION ? "核对晋级奖励" :
+                    action.type==DailyFlow.HIGH_SCORE ? "核对新高分" :
+                    action.type==DailyFlow.LATER ? "暂缓特卖，先结算" :
+                    action.type==DailyFlow.FAST_FORWARD ? "等待五场总表" :
                     action.type==DailyFlow.HOME ? (action.value==1 ? "主页 · 重试" : "主页 · 进入")+DailyChecklist.NAMES[action.job] :
                     "核对"+DailyChecklist.NAMES[action.job];
             if (stop!=null) stop.setText(status+" · 停止");
@@ -772,6 +808,9 @@ public final class FarmService extends AccessibilityService {
             return;
         }
         if (!flow.enabled(action.job) || !game()) {finish("设置或页面变化，未继续操作");return;}
+        if (action.type==DailyFlow.WRONG_RACE) {
+            finish("所选目标是"+action.key+"，当前赛事不符，已暂停，未用券");return;
+        }
         if (action.type==DailyFlow.SOLD) {
             if (screen.shop==null || !prefs.getBoolean("shopAllCoins",false)) {finish("未开启金币全买");return;}
             DailyCapture sale=new DailyCapture("shop",getSharedPreferences("shop_ledger",MODE_PRIVATE));
@@ -790,6 +829,8 @@ public final class FarmService extends AccessibilityService {
         }
         if (action.x==0) {
             flow.observed(this,action);
+            op.transition.reset();
+            android.util.Log.i("UmaDaily","observed action="+action.type+" job="+action.job);
             began=now;
             record(flow.last);
             if (flow.hint().isEmpty() || action.type==DailyFlow.LEGEND_SAMPLE) finish(flow.last);
@@ -809,10 +850,16 @@ public final class FarmService extends AccessibilityService {
                 if (!valid(token) || daily!=op) return;
                 count++;
                 began=SystemClock.elapsedRealtime();
+                op.transition.reset();
                 flow.delivered(action,began);
-                android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count);
+                android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
+                        (action.job==DailyChecklist.RACE ? " pt="+flow.support+" value="+action.value : ""));
                 flow.last=action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
-                        action.type>=DailyFlow.TRIALS ? "竞技场 · "+action.key :
+                        action.type==DailyFlow.LATER ? "已关闭特卖提醒，继续结算" :
+                        action.type==DailyFlow.SKIP ? action.key+" · 已尝试用 "+action.value+" 张现有券，等待结果" :
+                        action.type>=DailyFlow.CLUB_OPEN && action.type<=DailyFlow.CHALLENGE_RACE ? action.key :
+                        action.type>=DailyFlow.COURSE && action.type<=DailyFlow.FEWER ? flow.flow.race.hint() :
+                        action.type>=DailyFlow.TRIALS && action.job==DailyChecklist.ARENA ? "竞技场 · "+action.key :
                             action.type==DailyFlow.ARENA_REFILL ? "已尝试使用 1 个小果冻，等待 RP 更新" :
                         action.type==DailyFlow.ARENA_JOIN ? "已尝试用 1 RP 参赛，等待赛况" :
                         action.type==DailyFlow.ARENA_RESULT ? "竞技场 · 第 "+action.value+" 场，等结果" :
@@ -939,7 +986,7 @@ public final class FarmService extends AccessibilityService {
                 if (!routine.hint().isEmpty()) {
                     daily=new DailyCapture("daily_flow",null);
                     began=SystemClock.elapsedRealtime();
-                    count=0;limit=DailyDialog.read(prefs).pending(DailyChecklist.ARENA) ? 100 : 18;
+                    count=0;limit=routine.enabled(DailyChecklist.ARENA) ? 100 : 32;
                     prefs.edit().putString("mode","daily_flow").apply();
                     if (stop!=null) {getSystemService(WindowManager.class).removeView(stop);stop=null;}
                     showStop();record(result);again(1100);return;

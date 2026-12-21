@@ -14,7 +14,9 @@ final class DailyFlow {
             HOME=15, LEGEND_OPEN=16, LEGEND_SAMPLE=17, LEGEND_ENTER=18, LEGEND_VIEW=19, LEGEND_DONE=20,
             ARENA_JOIN=21, ARENA_REFILL=22, ARENA_NEXT=23,
             TRIALS=24, MATCH=25, OPPONENT=26, LINEUP=27, SUPPLY=28, SHORT=29, ALL_RESULTS=30,
-            FAST_FORWARD=31, SCOREBOARD=32, BONUS=33, PRESENT=34, RETURN_TEAM=35, LATER=36, RETURN_HOME=37, PROMOTION=38;
+            FAST_FORWARD=31, SCOREBOARD=32, BONUS=33, PRESENT=34, RETURN_TEAM=35, LATER=36, RETURN_HOME=37, PROMOTION=38, HIGH_SCORE=39,
+            CLUB_OPEN=40,CLUB_CLOSE=41,CLUB_TAB=42,CHALLENGE=43,CHALLENGE_RACE=44,
+            COURSE=45,EXTREME=46,RACE_DETAIL=47,RUNNER=48,FEWER=49,WRONG_RACE=50;
     static final class Step {
         final int type,job,x,y,value;
         final String key;
@@ -32,20 +34,47 @@ final class DailyFlow {
     int attempted, claimed, emptyPages, picked;
     boolean choosingItem,legendEntered,legendViewed;
     final ArenaRound arena=new ArenaRound();
+    final DailyRace race;
+    DailyFlow() {this(false,0);}
+    DailyFlow(boolean support,int requested) {race=new DailyRace(support,requested);}
+    private int opened,challenge,clubOpens;
+    private boolean clubClosed,clubTab;
+    private boolean routeStep(Step s) {
+        if (!DailyPanels.valid(s)) return false;
+        switch (s.type) {
+            case CLUB_OPEN:return clubOpens==(clubClosed ? 1 : 0) && !clubTab;
+            case CLUB_CLOSE:return !clubClosed && !clubTab;
+            case CLUB_TAB:return !clubTab;
+            case CHALLENGE:return (challenge & 1<<s.job)==0 && (opened & 1<<s.job)==0;
+            case CHALLENGE_RACE:return (opened & 1<<s.job)==0;
+            default:return false;
+        }
+    }
     int routes;
     String legendCourse="";
-    // Only the non-consuming lobby shortcut may retry. Never carry a retry through
+    // Only lobby navigation and the animation shortcut may retry. Never carry a retry through
     // another submitted action, or reuse frames from before the navigation settled.
     private Step entry;
     private long entryTime;
     void entryDelivered(Step s,long now) {
-        if (s.type==HOME && s.value==0 && (routes & 1<<s.job)!=0) {
+        if (s.value==0 && (s.type==HOME && (routes & 1<<s.job)!=0 || s.type==FAST_FORWARD && arena.skipAttempt()==1)) {
             entry=s;
             entryTime=now;
         }
     }
     boolean retryReady(int job,long now) {
-        return entry!=null && entry.job==job && now-entryTime>=3000 && now-entryTime<=10000;
+        return entry!=null && entry.type==HOME && entry.job==job && inWindow(now);
+    }
+    private boolean inWindow(long now) {
+        return now-entryTime>=3000 && now-entryTime<=10000;
+    }
+    private int completed;
+    // Release only the resolved job. A submitted action by itself is never a receipt.
+    void completed(int job) {
+        completed|=1<<job;
+        attempted&=~(1<<job);
+        if (job==LEGEND) {legendEntered=legendViewed=false;legendCourse="";}
+        prior=entry=null;
     }
     private int homeJob=-1;
     int awaitingHome() {return homeJob;}
@@ -55,9 +84,14 @@ final class DailyFlow {
     }
     private String chosen="";
     boolean eligible(Step s, DailyChecklist d, int rewardMask) {
-        if (s==null || !d.pending(s.job)) return false;
+        if (s==null || !d.pending(s.job) || (completed & 1<<s.job)!=0) return false;
+        if (arena.inProgress() && s.job!=ARENA) return false;
+        boolean racing=race.active() && (completed & 1<<RACE)==0;
+        if (racing && s.job!=RACE) return false;
         if (homeJob>=0 && (s.type!=HOME || s.job!=homeJob)) return false;
-        if (s.type==RETURN_HOME) return canReturn(s.job) && DailyNavigation.valid(s);
+        if (s.type==RETURN_HOME) return canReturn(s.job) && DailyNavigation.valid(s) &&
+                (!DailyNavigation.TEAM.equals(s.key) || (completed & 1<<ARENA)!=0) &&
+                (!DailyNavigation.DAILY.equals(s.key) || (completed & 1<<RACE)!=0);
         if (choosingItem) return s.type==SEND && s.job==CLUB && !chosen.isEmpty() && chosen.equals(s.key);
         if (s.type==SEND) return false;
         if (s.type==HOME) {
@@ -66,7 +100,12 @@ final class DailyFlow {
             if (s.value==0) return (routes & 1<<s.job)==0;
             return s.value==1 && entry!=null && entry.job==s.job && entry.x==s.x && entry.y==s.y && entry.key.equals(s.key);
         }
+        if (s.type==FAST_FORWARD && s.value==1 && (entry==null || entry.type!=FAST_FORWARD ||
+                entry.x!=s.x || entry.y!=s.y || !entry.key.equals(s.key))) return false;
         if (s.job==ARENA) return arena.accepts(s,d);
+        if (s.type>=CLUB_OPEN && s.type<=CHALLENGE_RACE) return attempted==0 && !racing && routeStep(s);
+        if (s.type==WRONG_RACE) return s.job==RACE && !race.billed() && s.x==0 && s.y==0;
+        if (s.type>=COURSE && s.type<=FEWER || s.type==SKIP && race.active()) return attempted==0 && race.accepts(s);
         if (s.type==LEGEND_OPEN) return s.job==LEGEND && !legendEntered && legendCourse.isEmpty() && !s.key.isEmpty();
         if (s.type==LEGEND_SAMPLE) return s.job==LEGEND && !legendEntered;
         if (s.type==LEGEND_ENTER) return s.job==LEGEND && !legendEntered && !legendCourse.isEmpty() && legendCourse.equals(s.key);
@@ -81,6 +120,7 @@ final class DailyFlow {
 
     boolean pair(Step s,DailyChecklist d,int mask,long captured,long now) {
         if (!eligible(s,d,mask) || now<captured || now-captured>1800 ||
+                s.type==FAST_FORWARD && s.value==1 && (!inWindow(captured) || !inWindow(now)) ||
                 s.type==HOME && s.value==1 && (!retryReady(s.job,captured) || !retryReady(s.job,now))) {prior=null;return false;}
         if (!s.same(prior) || captured<=when || now-when>5200) {prior=s;when=captured;return false;}
         prior=null;
@@ -96,6 +136,13 @@ final class DailyFlow {
         if (s.type==RETURN_HOME) {homeJob=s.job;return;}
         if (s.type==HOME) {homeJob=-1;routes|=1<<s.job;return;}
         if (s.job==ARENA) {arena.submit(s);return;}
+        if (s.type==CLUB_OPEN) {clubOpens++;return;}
+        if (s.type==CLUB_CLOSE) {clubClosed=true;clubOpens=1;return;}
+        if (s.type==CLUB_TAB) {clubTab=true;return;}
+        if (s.type==CHALLENGE) {challenge|=1<<s.job;return;}
+        if (s.type==CHALLENGE_RACE) {opened|=1<<s.job;return;}
+        if (s.type>=COURSE && s.type<=FEWER) {race.submit(s);return;}
+        if (s.type==SKIP && race.active()) race.submit(s);
         if (s.type==LEGEND_OPEN) {legendCourse=s.key;return;}
         if (s.type==LEGEND_ENTER) {legendEntered=true;attempted|=1<<LEGEND;return;}
         if (s.type==LEGEND_VIEW) {legendViewed=true;return;}
