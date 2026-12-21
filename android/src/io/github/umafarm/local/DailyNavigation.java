@@ -7,7 +7,7 @@ import static io.github.umafarm.local.DailyFlow.*;
 final class DailyNavigation {
     private static final int X=358, Y=1216;
     private static final String DRAW="转蛋", FORM="编组强化";
-    static final String TASKS="任务列表", TEAM_LOBBY="竞技场大厅";
+    static final String SOCIETY="社团大厅", TASKS="任务列表", TEAM_LOBBY="竞技场大厅";
     static final String HUB="竞赛大厅", CHALLENGE_MENU="每日挑战", COURSES="赛事列表";
     static final String TEAM="竞技场", DAILY="每日竞赛";
     interface Text { String read(int x,int y,int right,int bottom) throws Exception; }
@@ -65,6 +65,7 @@ final class DailyNavigation {
         if (TASKS.equals(s.key)) return routable(s.job) && s.job!=EVENT && s.job!=REWARD && home(s.job,TASKS).same(s);
         return routable(s.job) && s.type==RETURN_HOME && s.x==X && s.y==Y && s.value==0 &&
                 (DRAW.equals(s.key) || FORM.equals(s.key) || TEAM.equals(s.key) || DAILY.equals(s.key) ||
+                        SOCIETY.equals(s.key) && (s.job==REWARD || s.job==EVENT) ||
                         HUB.equals(s.key) && s.job!=ARENA && s.job!=RACE && s.job!=LEGEND ||
                         CHALLENGE_MENU.equals(s.key) && s.job!=RACE && s.job!=LEGEND ||
                         COURSES.equals(s.key) && s.job!=RACE || TEAM_LOBBY.equals(s.key) && s.job!=ARENA);

@@ -46,6 +46,29 @@ final class DailyPanels {
                 read(605,1072,677,1112).equals("送出") && read(500,1000,570,1034).equals("ALL") &&
                 label(600,38,704,85).equals("社團選單");
     }
+    boolean clubRaceTab() throws Exception {
+        return at(506,1255,0x9b9bae) && at(580,1250,0xefeef1) && clubLobby() &&
+                read(496,1238,554,1264).equals("競賽");
+    }
+    boolean clubHome() throws Exception {
+        return at(271,1246,0x2facf5) && at(422,1251,0x24a4f8) && clubLobby() &&
+                read(313,1238,348,1263).equals("主") && read(368,1238,400,1265).equals("面");
+    }
+    // The caller has already reserved the request. Read the player's yellow card,
+    // never the free-form chat, another member's donate button or a transient banner.
+    Step clubReceipt(String expected) throws Exception {
+        if (expected.isEmpty() || !clubLobby()) return null;
+        for (int y=390;y<=840;y++) {
+            if (!at(155,y,0xfc5c65) || at(155,y-1,0xfc5c65) || !at(310,y,0xfc5c65) ||
+                    !at(257,y+31,0xfc5c65) || !at(537,y+45,0xfff4c7) || !at(240,y+143,0xfff4c7) ||
+                    !at(429,y+111,0x81ce09) || !at(517,y+108,0x8ed104) || !at(498,y+123,0x82ca04)) continue;
+            if (read(26,y+1,129,y+31).equals("要求道具") && label(444,y+91,519,y+130).equals("確認") &&
+                    label(134,y+41,506,y+77).equals(ArenaRound.clean(expected)) &&
+                    label(356,y+2,553,y+32).matches("剩[餘余馀][時时][間间][還还]剩([1-8]小[時时]|[1-5]?[0-9]分[鐘钟])"))
+                return new Step(SENT,CLUB,0,0,0,expected);
+        }
+        return new Step(UNVERIFIED,CLUB,0,0,0,expected);
+    }
     Step club(boolean shoes) throws Exception {
         if (clubLobby()) return new Step(CLUB_OPEN,CLUB,117,1094,0,"打开要求道具");
         if (!at(90,57,0x83cf0a) || !read(285,42,432,87).equals("要求道具")) return null;
@@ -84,6 +107,12 @@ final class DailyPanels {
     boolean canLeaveRace() throws Exception {
         return competitionList() && DailyNavigation.homeIcon(pixels) &&
                 read(313,1238,348,1263).equals("主") && read(368,1238,400,1265).equals("面");
+    }
+    Step raceReceipt(DailyRace race) throws Exception {
+        if (!race.billed() || !canLeaveRace()) return null;
+        int n=DailyRace.held(read(597,8,698,42),read(613,8,683,40));
+        int expected=race.available()-tickets(race.limit,race.available());
+        return new Step(n>=0 && n==expected ? RACED : UNVERIFIED,RACE,0,0,n,race.target);
     }
     Step race(DailyRace race) throws Exception {
         if (race.billed()) return null;

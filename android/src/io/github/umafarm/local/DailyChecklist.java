@@ -79,6 +79,26 @@ final class DailyChecklist {
             limited ? " · "+(budget==0 ? "不补 RP" : "补充上限 "+budget+" RP") : "");
     }
 
+    static String sequence(int bits,int first,boolean pt,String separator) {
+        java.util.ArrayList<String> names=new java.util.ArrayList<>();
+        String[] shortName={"社团","传奇","竞技场","特卖","活动","巡演","领奖",pt?"支援 Pt":"金币赛"};
+        for(int i:ORDER) if (i!=first && (bits & 1<<i)!=0) names.add(shortName[i]);
+        return String.join(separator,names);
+    }
+
+    // Per-run status is separate from the user's persistent selection and today's ledger.
+    static String runReport(int scope,int checked,int started,int review,int skipped,boolean pt) {
+        String[] labels={"已核对","已跳过","待核对","未完成","未开始"};
+        int[] groups={checked & ~(review|skipped),skipped & ~review,review,started,scope};
+        java.util.ArrayList<String> lines=new java.util.ArrayList<>();
+        for(int i=0;i<groups.length;i++) {
+            int jobs=groups[i] & scope;
+            if (jobs!=0) lines.add(labels[i]+" · "+sequence(jobs,-1,pt,"、"));
+            scope&=~jobs;
+        }
+        return String.join("\n",lines);
+    }
+
     String summary() {
         return "已开启 "+Integer.bitCount(mask)+" 项";
     }

@@ -17,7 +17,8 @@ final class DailyFlow {
             FAST_FORWARD=31, SCOREBOARD=32, BONUS=33, PRESENT=34, RETURN_TEAM=35, LATER=36, RETURN_HOME=37, PROMOTION=38, HIGH_SCORE=39,
             CLUB_OPEN=40,CLUB_CLOSE=41,CLUB_TAB=42,CHALLENGE=43,CHALLENGE_RACE=44,
             COURSE=45,EXTREME=46,RACE_DETAIL=47,RUNNER=48,FEWER=49,WRONG_RACE=50, START_TITLE=51,
-            EVENT_LIMITED=52, EVENT_OPEN=53, EVENT_SCROLL=54, EVENT_BACK=55, EVENT_EXIT=56, CLOSE_NOTICE=57;
+            EVENT_LIMITED=52, EVENT_OPEN=53, EVENT_SCROLL=54, EVENT_BACK=55, EVENT_EXIT=56, CLOSE_NOTICE=57,
+            UNVERIFIED=58;
     static final class Step {
         final int type,job,x,y,value;
         final String key;
@@ -44,7 +45,20 @@ final class DailyFlow {
     final ArenaRound arena=new ArenaRound();
     final DailyRace race;
     DailyFlow() {this(false,0);}
-    DailyFlow(boolean support,int requested) {race=new DailyRace(support,requested);}
+    private final String priorClub;
+    private long receiptSince=-1;
+    DailyFlow(boolean support,int requested) {this(support,requested,"");}
+    DailyFlow(boolean support,int requested,String priorClub) {
+        race=new DailyRace(support,requested);
+        this.priorClub=priorClub;
+    }
+    boolean waitingFor(int job) {return (attempted & 1<<job)!=0;}
+    boolean recheckClub() {return !priorClub.isEmpty() && beforeFirstJob() && !submittedAny;}
+    private boolean pendingReceipt(Step s) {
+        if (s.x!=0 || s.y!=0 || !waitingFor(s.job)) return false;
+        return s.job==CLUB && !chosen.isEmpty() && chosen.equals(s.key) ||
+                s.job==RACE && race.billed() && race.target.equals(s.key);
+    }
     private int opened,challenge,clubOpens;
     private boolean clubClosed,clubTab;
     private boolean routeStep(Step s) {
@@ -65,6 +79,7 @@ final class DailyFlow {
     private Step entry;
     private long entryTime;
     void entryDelivered(Step s,long now) {
+        if (s.type==SEND || s.type==SKIP) receiptSince=now;
         if (s.value==0 && (s.type==HOME && (routes & 1<<s.job)!=0 || s.type==FAST_FORWARD && arena.skipAttempt()==1)) {
             entry=s;
             entryTime=now;
@@ -81,6 +96,8 @@ final class DailyFlow {
     void completed(int job) {
         completed|=1<<job;
         attempted&=~(1<<job);
+        if (job==CLUB || job==RACE) receiptSince=-1;
+        if (job==CLUB) chosen="";
         if (job==LEGEND) {legendEntered=legendViewed=false;legendCourse="";}
         prior=entry=null;
     }
@@ -97,6 +114,11 @@ final class DailyFlow {
         boolean racing=race.active() && (completed & 1<<RACE)==0;
         if (racing && s.job!=RACE) return false;
         if (homeJob>=0 && (s.type!=HOME || s.job!=homeJob)) return false;
+        if (s.type==SENT) return s.job==CLUB && s.x==0 && s.y==0 && s.value==0 &&
+                (pendingReceipt(s) || recheckClub() && priorClub.equals(s.key));
+        if (s.job==CLUB && !priorClub.isEmpty()) return false;
+        if (s.type==UNVERIFIED) return pendingReceipt(s) && receiptSince>=0;
+        if (s.type==RACED) return s.job==RACE && s.x==0 && s.y==0 && waitingFor(RACE);
         if (s.type==CLOSE_NOTICE)
             return !noticeClosed && claimed==0 && picked==0 && !racing && canReturn(s.job) && DailyRecovery.valid(s);
         if (s.type==START_TITLE) return canStart(s.job) && DailyNavigation.validStart(s);
@@ -127,12 +149,13 @@ final class DailyFlow {
         if (s.type==PICK) return s.job==SHOP && s.value>0 && Integer.bitCount(s.value)==1 && (picked & s.value)==0;
         if (s.type==RECEIVED) return (rewardMask & ~emptyPages & s.value)!=0;
         if (s.type==CLAIM) return (rewardMask & ~claimed & s.value)!=0;
-        if (s.type==SENT || s.type==RACED) return (attempted & (1<<s.job))!=0;
         return (attempted & (1<<s.job))==0;
     }
 
     boolean pair(Step s,DailyChecklist d,int mask,long captured,long now) {
         if (!eligible(s,d,mask) || now<captured || now-captured>1800 ||
+                // Two new readings of the unobscured lobby after the grace period.
+                s.type==UNVERIFIED && captured-receiptSince<12000 ||
                 s.type==FAST_FORWARD && s.value==1 && (!inWindow(captured) || !inWindow(now)) ||
                 s.type==HOME && s.value==1 && (!retryReady(s.job,captured) || !retryReady(s.job,now))) {prior=null;return false;}
         if (!s.same(prior) || captured<=when || now-when>(s.type==HIGH_SCORE ? ArenaRecord.PAIR_MS : 5200)) {prior=s;when=captured;return false;}
@@ -173,7 +196,7 @@ final class DailyFlow {
         if (s.type==LEGEND_VIEW) {legendViewed=true;return;}
         if (s.type==PICK) {picked|=s.value;return;}
         if (s.type==ITEM) {choosingItem=true;chosen=s.key;return;}
-        if (s.type==SEND) {choosingItem=false;chosen="";}
+        if (s.type==SEND) choosingItem=false;
         if (s.type==CLAIM) claimed|=s.value;
         else attempted|=1<<s.job;
     }

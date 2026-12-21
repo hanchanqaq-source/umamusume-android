@@ -38,6 +38,14 @@ final class DailyRoutine {
     private final int rewards;
     private final SharedPreferences p;
     int visited;
+    private int started,review,skipped;
+    private boolean arenaSettled;
+    String report(String result) {
+        int pending=review | flow.attempted;
+        if (flow.picked!=0) pending|=1<<SHOP;
+        String lines=DailyChecklist.runReport(original | visited,visited,started,pending,skipped,support);
+        return lines.isEmpty() ? result : result+"\n"+lines;
+    }
     String last="",waiting="";
     volatile boolean stopLeft;
     private int unknown;
@@ -97,7 +105,11 @@ final class DailyRoutine {
         approvedButton=LegendTargetDialog.button(c);
         support=p.getBoolean("dailySupport",false);
         requested=p.getInt("dailyTickets",0);
-        flow=new DailyFlow(support,requested);
+        // A previous attempt remains excluded from the executable mask. A restart
+        // in the club may still reconcile its card without enabling another send.
+        boolean previous="daily_flow".equals(mode) && d.pending(CLUB) && p.getLong("requestedDay",-1)==day &&
+                request.equals(p.getString("requestedItem",request));
+        flow=new DailyFlow(support,requested,previous ? request : "");
         rewards=p.getInt("rewardMask",15)&15;
     }
 
@@ -117,6 +129,10 @@ final class DailyRoutine {
     boolean enabled(int job) {
         return (original & (1<<job))!=0 && DailyDialog.read(p).pending(job) && (visited & (1<<job))==0;
     }
+    boolean enabled(Step s) {
+        return enabled(s.job) || s.type==SENT && s.job==CLUB && s.x==0 && s.y==0 && flow.recheckClub() &&
+                p.getLong("requestedDay",-1)==day && request.equals(s.key) && DailyDialog.read(p).pending(CLUB);
+    }
     boolean current(Context c) {
         long now=System.currentTimeMillis();
         return items(p)==loadout && approvedButton.equals(LegendTargetDialog.button(c)) && saleMode==SaleDialog.policy(p) && day==DailyChecklist.day(now) && Math.floorMod(now+10800000L,86400000L)<86370000L &&
@@ -125,13 +141,19 @@ final class DailyRoutine {
     }
 
     boolean awaitingHome() {return flow.awaitingHome()>=0;}
-    void delivered(Step s,long now) {flow.entryDelivered(s,now);}
+    void delivered(Step s,long now) {
+        if (s.type!=START_TITLE && s.type!=CLOSE_NOTICE) started|=1<<s.job;
+        flow.entryDelivered(s,now);
+    }
     boolean arenaActive() {return enabled(ARENA) && flow.arena.inProgress();}
 
     String hint() {
         if (leavingMissions || flow.awaitingHome()>=0) return "游戏主页";
         if (waitingJelly && enabled(ARENA)) return "小果冻确认页";
         if (flow.choosingItem) return "核对社团请求";
+        if (flow.waitingFor(CLUB)) return "社团请求回执";
+        if (flow.waitingFor(RACE)) return "每日竞赛结果";
+        if (flow.waitingFor(LEGEND)) return "每日传奇结果";
         if (flow.race.active() && enabled(RACE)) return flow.race.hint();
         boolean verifying=false;
         for (int i:ORDER) if (enabled(i)) {
@@ -184,6 +206,7 @@ final class DailyRoutine {
                 case ARENA_JOIN:return "竞技场 · 参赛需 1 RP";
                 case HIGH_SCORE:return "新高分记录 · 可继续结算";
                 case LATER:return "竞技场特卖提醒 · 可关闭并继续结算";
+                case SENT:return "社团 · 已核对自己的道具请求";
                 case CLUB_OPEN:return "社团大厅 · 可打开要求道具";
                 case CLUB_CLOSE:return "上次道具请求已结束 · 可关闭提示";
                 case CLUB_TAB:return "要求道具 · 可切到"+s.key;
@@ -232,11 +255,9 @@ final class DailyRoutine {
     private Step fromHome(Bitmap image,Ocr reader,int job) throws Exception {
         boolean mail=job==REWARD && (allowed() & ~flow.claimed)==4;
         int[] at=DailyHome.locate(image,reader,job,mail);
-        // After a verified request the club still has the same bottom race tab.
-        if (at==null && (job==RACE || job==LEGEND) && (visited & 1<<CLUB)!=0 && !awaitingHome() &&
-                DailyHome.raceTab(image,job)!=null && panels(image,reader).clubLobby() &&
-                DailyFlow.normalize(reader.readEvent(image,496,1238,554,1264)).equals("競賽"))
-            at=DailyHome.raceTab(image,job);
+        // Also valid on restart after today's request has already been reserved.
+        if (at==null && !enabled(CLUB) && !awaitingHome() && DailyHome.raceTab(image,job)!=null &&
+                panels(image,reader).clubRaceTab()) at=DailyHome.raceTab(image,job);
         int retry=(flow.routes & 1<<job)==0 ? 0 : 1;
         return at==null ? null : new Step(HOME,job,at[0],at[1],retry,NAMES[job]);
     }
@@ -275,6 +296,27 @@ final class DailyRoutine {
         if (result.title()) {
             if (DailyNavigation.START.equals(result.source) && job>=0 && flow.canStart(job))
                 result.step=DailyNavigation.start(job);
+            return result;
+        }
+        DailyPanels panels=panels(image,reader);
+        if (flow.waitingFor(CLUB) || flow.recheckClub()) {
+            Step receipt=panels.clubReceipt(request);
+            if (flow.waitingFor(CLUB) || receipt!=null && receipt.type==SENT) {
+                result.step=receipt;
+                return result;
+            }
+        }
+        if (flow.waitingFor(RACE)) {
+            result.step=panels.raceReceipt(flow.race);
+            if (result.step==null) {
+                for (String line:DailyTextReader.lines(image,reader,"",true)) {
+                    String v=DailyFlow.normalize(line);
+                    if (v.matches("每日競賽(已完成|完成|結果)[。!！]?")) {
+                        result.step=new Step(RACED,RACE,0,0,0,v);
+                        break;
+                    }
+                }
+            }
             return result;
         }
         if (leavingMissions && job>=0) {
@@ -316,7 +358,10 @@ final class DailyRoutine {
                 result.step=new Step(SEND,CLUB,517,832,0,request);
             return result;
         }
-        DailyPanels panels=panels(image,reader);
+        if ((job==EVENT || job==REWARD) && !enabled(CLUB) && flow.canReturn(job) && panels.clubHome()) {
+            result.step=DailyNavigation.home(job,DailyNavigation.SOCIETY);
+            return result;
+        }
         if (job>=0 && job!=RACE && flow.canReturn(job) && DailyNavigation.homeIcon(image::getPixel)) {
             if (panels.canLeaveRace()) {
                 result.step=DailyNavigation.home(job,(visited & 1<<RACE)!=0 ? DailyNavigation.DAILY : DailyNavigation.COURSES);
@@ -468,10 +513,6 @@ final class DailyRoutine {
             String v=DailyFlow.normalize(line);
             if (enabled(LEGEND) && flow.legendEntered && v.matches("每日傳奇競賽(已完成|結果)[。!！]?"))
                 result.step=new Step(LEGEND_DONE,LEGEND,0,0,0,v);
-            if (enabled(CLUB) && v.matches("已(向成員)?提出(道具)?要求[。!！]?"))
-                result.step=new Step(SENT,CLUB,0,0,0,v);
-            if (enabled(RACE) && v.matches("每日競賽(已完成|完成|結果)[。!！]?"))
-                result.step=new Step(RACED,RACE,0,0,0,v);
             if (enabled(ARENA) && v.matches("(隊伍)?競技場(比賽|競賽)?結果"))
                 result.step=new Step(RESULT,ARENA,0,0,0,v);
             if (enabled(ARENA) && !waitingJelly && v.matches("RP(不足|已用完)[。!！]?"))
@@ -573,7 +614,12 @@ final class DailyRoutine {
         }
         if (step.type==LEGEND_VIEW && age(enteredAt)>=45000) return false;
         String key=step.type==LEGEND_ENTER ? "legendAttemptDay" : step.type==SEND ? "requestedDay" : step.type==SKIP ? "ticketsDay" : null;
-        if (key!=null && (p.getLong(key,-1)>=day || !p.edit().putLong(key,day).commit())) return false;
+        if (key!=null) {
+            if (p.getLong(key,-1)>=day) return false;
+            SharedPreferences.Editor reservation=p.edit().putLong(key,day);
+            if (step.type==SEND) reservation.putString("requestedItem",request);
+            if (!reservation.commit()) return false;
+        }
         if (step.type==PICK && (saleMode<=0 || step.x!=611 || step.y<500 || step.y>900 || (saleMode & step.value)==0)) return false;
         if (step.type==ARENA_REFILL || step.type==ARENA_JOIN || step.type==ARENA_RESULT) waitingJelly=false;
         flow.submitted(step);
@@ -582,6 +628,17 @@ final class DailyRoutine {
     }
 
     void observed(Context context,Step step) {
+        started|=1<<step.job;
+        if (step.type==LEGEND_SAMPLE) review|=1<<LEGEND;
+        if (step.type==NO_TICKETS || step.type==SHARDS) skipped|=1<<step.job;
+        if (step.type==UNVERIFIED) {
+            // Release only this session's route. Keep the day reservation and
+            // never persist a jobsDone bit for an action without a receipt.
+            review|=1<<step.job;
+            complete(step.job);
+            last=NAMES[step.job]+" · 未读到回执，暂时跳过";
+            return;
+        }
         DailyChecklist d=DailyDialog.read(p);
         SharedPreferences.Editor e=p.edit();
         if (step.type==RECEIVED) {
@@ -603,6 +660,7 @@ final class DailyRoutine {
             return;
         } else if (step.type==RESULT || step.type==EMPTY_RP) {
             if (step.type==RESULT) {
+                arenaSettled=true;
                 flow.arena.submit(step);
                 stadium=new DailyShortcut();
                 stadiumFirst=null;
@@ -614,7 +672,10 @@ final class DailyRoutine {
                 boolean refill=d.limited && d.refills<d.budget && p.getBoolean("arenaUseSmall",false);
                 waitingJelly=refill;
                 last=refill ? "RP 用完，请打开小果冻确认页" : "RP 用完，等自然恢复";
-                if (!refill) complete(ARENA);
+                if (!refill) {
+                    if (!arenaSettled) skipped|=1<<ARENA;
+                    complete(ARENA);
+                }
             }
             e.putLong("jobsDay",day).putInt("jobsDone",d.done).putInt("arenaRefills",d.refills).putBoolean("arenaEmpty",false).apply();
             return;

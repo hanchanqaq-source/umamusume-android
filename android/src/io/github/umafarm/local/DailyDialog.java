@@ -238,7 +238,7 @@ final class DailyDialog {
         host.label(list,"如果画面停住",15,GREEN,true,13);
         host.label(list,"登录最多等 90 秒，账号和条款由你确认。登录时暂停取图，回到游戏后沿用原共享。首项开始前遇到断帧会尝试重新连接一次。看不清时悬浮条会尝试换边，重新核对两张新图。联网和加载会延长等待，未确认结果不会重复消费。",14,MUTED,false,3);
         String[] help={
-            "从社团打开「要求道具」，关闭上次已结束的请求，按选择切换鞋或锦旗。核对可见行和确认框后每天最多发一次。",
+            "核对鞋或锦旗后每天最多发一次。自动读取自己的请求卡，未读清时保留待核对记录，能确认大厅就继续后续项目。",
             "打开每日传奇目标对手。第一次核对头像、奖励和参赛按钮后，再次启动可尝试用现有券参赛。持有数请打开该版本碎片详情核对。已够或满星跳过参赛。",
             "从主页进入队伍竞技场，沿用原队，选第三位对手。默认不带道具，每轮核对消耗 1 RP。自动开缩短版，查看五场总表，回到竞技场才计一轮。",
             "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会自动全选和兑换，含屏外商品，可能用完普通金币。",
@@ -299,10 +299,7 @@ final class DailyDialog {
     }
 
     private String sequence(int bits,int first) {
-        java.util.ArrayList<String> names=new java.util.ArrayList<>();
-        String[] shortName={"社团","传奇","竞技场","特卖","活动","巡演","领奖",p.getBoolean("dailySupport",false)?"支援 Pt":"金币赛"};
-        for(int i:ORDER) if (i!=first && (bits & 1<<i)!=0) names.add(shortName[i]);
-        return String.join(" → ",names);
+        return DailyChecklist.sequence(bits,first,p.getBoolean("dailySupport",false)," → ");
     }
 
     void render(DailyChecklist d,boolean idle) {
@@ -334,7 +331,7 @@ final class DailyDialog {
                 share.isChecked() ? "" : "用无障碍截图。黑屏时请开启系统连续读屏。";
         if (d.pending(SHOP) && SaleDialog.policy(p)==SaleItems.ALL) tip+="\n特卖已选全买，可能用完普通金币。";
         if (!message.isEmpty() && !message.equals("已手动停止")) tip+="\n上次 · "+message;
-        if (verify!=0 && first>=0) tip+="\n待核对 · "+sequence(verify,-1)+"，不重复提交";
+        if (verify!=0 && first>=0 && !message.contains("\n待核对 · ")) tip+="\n待核对 · "+sequence(verify,-1)+"，不重复提交";
         update(report,tip.trim());
         report.setVisibility(tip.trim().isEmpty()?8:0);
         for (int i : ORDER) {

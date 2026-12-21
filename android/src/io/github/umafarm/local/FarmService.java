@@ -333,7 +333,10 @@ public final class FarmService extends AccessibilityService {
         if (daily!=null || stadium!=null) {
             if (daily!=null && daily.roster!=null) prefs.edit().putString("rosterReport",why).apply();
             else if (daily!=null && daily.scan==DailyScanDialog.ALARM) prefs.edit().putString("alarmReport",why).apply();
-            else prefs.edit().putString("dailyReport",why).putLong("dailyReportDay",DailyChecklist.day(System.currentTimeMillis())).apply();
+            else {
+                String message=routine==null || daily.observe ? why : routine.report(why);
+                prefs.edit().putString("dailyReport",message).putLong("dailyReportDay",DailyChecklist.day(System.currentTimeMillis())).apply();
+            }
         }
         if (routine!=null || daily!=null && daily.pages!=null) {
             android.util.Log.i("UmaDaily","stop mode="+(routine==null ? "missions" : "daily")+
@@ -486,6 +489,7 @@ public final class FarmService extends AccessibilityService {
                 finish("未确认回到游戏主页，已暂停。请检查弹窗后再启动日常");return;
             }
             if (age>90000) {
+                android.util.Log.i("UmaDaily","timeout pending="+routine.flow.attempted+" visited="+routine.visited);
                 finish((routine.waiting.isEmpty() ? "未能核对"+routine.hint() : routine.waiting)+"，已暂停"+(routine.last.isEmpty() ? "" : "。上一步 · "+routine.last));
                 return;
             }
@@ -981,6 +985,8 @@ public final class FarmService extends AccessibilityService {
         if (action!=null) flow.recognized();
         if (!flow.pair(screen,captured,now)) {
             String status=action==null ? flow.pendingPage(screen) :
+                    action.type==DailyFlow.UNVERIFIED ? DailyChecklist.NAMES[action.job]+" · 等待回执，不重试" :
+                    action.type==DailyFlow.SENT ? "社团 · 核对自己的请求" :
                     action.type==DailyFlow.CLOSE_NOTICE ? "公告 · 核对关闭" :
                     action.type==DailyFlow.EVENT_OPEN ? "核对活动入口" :
                     action.type==DailyFlow.EVENT_SCROLL ? "读取任务进度" :
@@ -1003,7 +1009,7 @@ public final class FarmService extends AccessibilityService {
             return;
         }
         if (!foreground("游戏已离开前台，未继续操作")) return;
-        if (!flow.enabled(action.job)) {finish("设置变化，未继续操作");return;}
+        if (!flow.enabled(action)) {finish("设置变化，未继续操作");return;}
         if (action.type==DailyFlow.WRONG_RACE) {
             finish("所选目标是"+action.key+"，当前赛事不符，已暂停，未用券");return;
         }
@@ -1027,7 +1033,8 @@ public final class FarmService extends AccessibilityService {
             flow.observed(this,action);
             dailyDock.progress();
             op.transition.reset();
-            android.util.Log.i("UmaDaily","observed action="+action.type+" job="+action.job);
+            android.util.Log.i("UmaDaily",(action.type==DailyFlow.UNVERIFIED ? "deferred" : "observed")+
+                    " action="+action.type+" job="+action.job);
             began=now;
             record(flow.last);
             if (flow.hint().isEmpty() || action.type==DailyFlow.LEGEND_SAMPLE) finish(flow.last);
