@@ -8,6 +8,33 @@ public final class DailyFramesTest {
     private static void check(boolean ok) {if (!ok) throw new AssertionError("daily frames");}
     private static boolean visible(GameViewport.Source s) {return GameViewport.daily(720,1280,s)!=null;}
     public static void main(String[] args) {
+        DailyFrames.StreamWatch watch=new DailyFrames.StreamWatch();
+        check(!watch.missing(5));
+        check(!watch.missing(4004));
+        watch.reset();
+        check(!watch.missing(6800));
+        check(watch.missing(10800));
+        watch.reset();
+        check(!watch.missing(25000));
+        check(watch.intervalRetry());
+        check(watch.intervalRetry());
+        check(!watch.intervalRetry());
+        watch.reset();
+        check(watch.intervalRetry());
+        check(DailyFrames.overlapsStop(true,15,262,90,289));
+        check(DailyFrames.overlapsStop(false,453,354,654,379));
+        check(!DailyFrames.overlapsStop(true,453,354,654,379));
+        check(!DailyFrames.overlapsStop(false,15,262,90,289));
+        for (boolean left:new boolean[]{false,true}) {
+            check(!DailyFrames.overlapsStop(left,305,260,401,349));
+            check(!DailyFrames.overlapsStop(left,5,1200,710,1250));
+            check(!DailyFrames.overlapsStop(left,0,0,720,240));
+            check(DailyFrames.overlapsStop(left,0,270,720,370));
+            check(!visible((y,row)->{
+                Arrays.fill(row,0xff000000);
+                if (y>=270 && y<=370) Arrays.fill(row,left?0:449,left?271:720,0xfffefefe);
+            }));
+        }
         for (int c:new int[]{0,0xff000000,0xff080808,0xffffffff,0xffcdcdcd}) check(!visible((y,row)->Arrays.fill(row,c)));
         check(!visible((y,row)->{
             Arrays.fill(row,0xff000000);

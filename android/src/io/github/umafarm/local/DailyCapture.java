@@ -15,6 +15,7 @@ final class DailyCapture {
     final boolean batch,observe;
     int observations;
     final DailyWait transition=new DailyWait();
+    final DailyFrames.StreamWatch watch=new DailyFrames.StreamWatch();
     int badFrames,lateFrames;
 
     boolean sale() {return preview || shop!=null;}
@@ -135,6 +136,15 @@ final class DailyCapture {
     boolean fresh(long captured, long now) {
         return currentDay() && captured >= 0 && now >= captured &&
                 now - captured <= (shop == null ? ScreenReview.MAX_AGE : 1800);
+    }
+
+    // ImageReader and accessibility screenshot timestamps use different clocks.
+    // Keep the common elapsedRealtime watermark and dimensions across the handoff.
+    void switchToScreenshots() {
+        if (!batch || observe || sale() || waiting) throw new IllegalStateException();
+        lastStamp=-1;
+        watch.reset();
+        lateFrames=0;
     }
 
     // Keep monotonicity across every pair, including the frames after a gesture.

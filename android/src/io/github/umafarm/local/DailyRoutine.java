@@ -39,6 +39,7 @@ final class DailyRoutine {
     private final SharedPreferences p;
     int visited;
     String last="",waiting="";
+    volatile boolean stopLeft;
     private int unknown;
     private String issue="";
     String pendingPage(Screen screen) {
@@ -240,7 +241,7 @@ final class DailyRoutine {
         // Probe the full screen only on repeated misses. Do not continually run
         // a detector during animations. A proposed close needs a second fresh scan.
         if (!flow.checkingNotice() && unknown%6!=2) return result;
-        DailyRecovery page=reader.inspect(image);
+        DailyRecovery page=reader.inspect(image,stopLeft);
         result.checked=true;
         result.reason=page.reason();
         int y=page.closeY(),job=routeJob();

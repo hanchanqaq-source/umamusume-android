@@ -74,10 +74,10 @@ public final class Ocr implements AutoCloseable {
         outputName = session.getOutputNames().iterator().next();
     }
 
-    synchronized DailyRecovery inspect(Bitmap frame) throws Exception {
+    synchronized DailyRecovery inspect(Bitmap frame,boolean stopLeft) throws Exception {
         if (closed) throw new IllegalStateException("OCR 已关闭");
         if (detector==null) detector=new TextDetector(application);
-        return detector.inspect(frame,this);
+        return detector.inspect(frame,this,stopLeft);
     }
 
     static OrtSession load(AssetManager assets,String name) throws Exception {

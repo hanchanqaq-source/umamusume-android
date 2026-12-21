@@ -45,7 +45,7 @@ final class GameViewport {
             source.getRow(y,row);
             int hits=0;
             for (int x=32;x<695;x+=28) {
-                if (y>=250 && y<=428 && x>=415) continue; // own stop control
+                if (y>=250 && y<=428 && (x>=415 || x<=305)) continue; // own stop control
                 int c=row[x];
                 if ((c>>>24)!=255) return false;
                 int value=(2*((c>>>16)&255)+5*((c>>>8)&255)+(c&255))/8;

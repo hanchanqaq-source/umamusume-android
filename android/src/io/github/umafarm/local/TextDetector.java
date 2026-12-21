@@ -21,7 +21,7 @@ final class TextDetector implements AutoCloseable {
     private final FloatBuffer in=Ocr.floats(3*N),out=Ocr.floats(N);
     TextDetector(Context c) throws Exception {session=Ocr.load(c.getAssets(),"ocr/det.onnx");}
 
-    DailyRecovery inspect(Bitmap frame,Ocr reader) throws Exception {
+    DailyRecovery inspect(Bitmap frame,Ocr reader,boolean stopLeft) throws Exception {
         Bitmap small=Bitmap.createScaledBitmap(frame,W,H,true);
         small.getPixels(data,0,W,0,0,W,H);
         if(small!=frame) small.recycle();
@@ -35,7 +35,7 @@ final class TextDetector implements AutoCloseable {
             out.get(map);
         }
         DailyRecovery found=new DailyRecovery();
-        ArrayList<Rect> lines=regions();
+        ArrayList<Rect> lines=regions(stopLeft);
         // Prefer centered dialog titles and buttons. Ignore the stop-overlay area.
         lines.sort((a,b)->Integer.compare(priority(a),priority(b)));
         for(int i=0;i<Math.min(lines.size(),14);i++) {
@@ -50,7 +50,7 @@ final class TextDetector implements AutoCloseable {
     }
 
     // Android UI text is horizontal. Convert contiguous output pixels into line crops.
-    private ArrayList<Rect> regions() {
+    private ArrayList<Rect> regions(boolean stopLeft) {
         ArrayList<Rect> result=new ArrayList<>();
         for(int start=0;start<N;start++) {
             if (!(map[start]>.30f)) continue;
@@ -69,7 +69,7 @@ final class TextDetector implements AutoCloseable {
             if (h<5 || h>46 || w<11 || w*10<11*h || w>20*h || count<40) continue;
             Rect line=new Rect(Math.max(0,(l-p)*720/W),Math.max(0,(t-p)*1280/H),
                     Math.min(720,(r+1+p)*720/W),Math.min(1280,(b+1+p)*1280/H));
-            if (line.right>=446 && line.bottom>269 && line.top<370) continue;
+            if (DailyFrames.overlapsStop(stopLeft,line.left,line.top,line.right,line.bottom)) continue;
             result.add(line);
         }
         return result;

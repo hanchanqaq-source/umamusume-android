@@ -140,7 +140,7 @@ public final class FarmService extends AccessibilityService {
         if (mayWaitForLogin() && e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                 GAME.equals(String.valueOf(e.getPackageName()))) {
             String name=String.valueOf(e.getClassName());
-            if (login==null && DailyLogin.signIn(name)) holdForLogin();
+            if (login==null && DailyLogin.signIn(name)) pauseBeforeJob(false);
             if (login!=null) login.window(name,e.getWindowId());
         }
         if (login==null && inGame && (review!=null || stadium!=null || daily!=null || race!=null || probe!=null))
@@ -155,7 +155,7 @@ public final class FarmService extends AccessibilityService {
         if (inGame && mayWaitForLogin()) {
             try {
                 if (owner(getRootInActiveWindow())!=DailyLogin.OTHER) {
-                    holdForLogin();
+                    pauseBeforeJob(false);
                     return false;
                 }
             } catch (RuntimeException unavailable) { /* stop on service failure */ }
@@ -164,7 +164,7 @@ public final class FarmService extends AccessibilityService {
         return false;
     }
 
-    private void holdForLogin() {
+    private void pauseBeforeJob(boolean stalled) {
         int token=++generation; // Invalidate OCR results, screenshot callbacks and the old monitor.
         login=new DailyLogin();
         login.begin(dailyWindow,SystemClock.elapsedRealtime());
@@ -172,29 +172,67 @@ public final class FarmService extends AccessibilityService {
         daily.transition.reset();
         daily.firstText=null;
         daily.badFrames=daily.lateFrames=0;
-        record("等待游戏登录 · 账号和条款请自行核对，回游戏后继续");
-        if (stop!=null) stop.setText("停止 · 等待游戏登录");
-        android.util.Log.i("UmaDaily","login hold");
+        daily.watch.reset();
+        if (stalled) {
+            if (!switchDailySource("共享未取得新画面")) return;
+        } else {
+            record("等待游戏登录 · 账号和条款请自行核对，回游戏后继续");
+            if (stop!=null) stop.setText("停止 · 等待游戏登录");
+            android.util.Log.i("UmaDaily","login hold");
+        }
         main.postDelayed(()->pollLogin(token),300);
+    }
+
+    private boolean recoverStalledStream() {
+        if (login!=null || !mayWaitForLogin() || !sharedDaily() || !game()) return false;
+        pauseBeforeJob(true);
+        return true;
+    }
+
+    private boolean switchDailySource(String reason) {
+        if (!inGame || login==null || !mayWaitForLogin() || !routine.current(this) ||
+                !sharedDaily() || !ProjectionProbe.dailyDisplayOpen()) {
+            finish("共享或日常设置已变化，未继续操作");
+            return false;
+        }
+        // A deliberate local release only. User-initiated projection stops
+        // still end the session via projectionClosed().
+        streaming=false;
+        projectionMode="";
+        ProjectionProbe.closeProbe();
+        daily.switchToScreenshots();
+        routine.interrupted();
+        worker.execute(()->{if (reader!=null) reader.clearCache();});
+        record(reason+"，本次改用无障碍截图，重新核对游戏窗口");
+        if (stop!=null) stop.setText("停止 · 已切换取图");
+        android.util.Log.i("UmaDaily","switched to accessibility · "+reason);
+        return true;
     }
 
     private void pollLogin(int token) {
         if (!valid(token) || login==null) return;
         long now=SystemClock.elapsedRealtime();
-        int decision=DailyLogin.STOP,id=-1;
+        int decision=DailyLogin.STOP,id=-1,status=BLOCKED;
         try {
             AccessibilityNodeInfo root=getRootInActiveWindow();
             int owner=owner(root);
             if (owner==DailyLogin.GAME_WINDOW) id=root.getWindowId();
-            boolean clear=login.mayRead(id) && activeGameWindow(root);
-            decision=login.poll(now,owner,id,clear);
+            if (login.mayRead(id)) status=windowStatus(root);
+            decision=login.poll(now,owner,id,status==CLEAR,status==OVERLAPPED && sharedDaily());
         } catch (RuntimeException unavailable) { /* never resume on an unverified surface */ }
+        if (decision==DailyLogin.SWITCH_SOURCE) {
+            if (switchDailySource("登录窗口重叠")) main.postDelayed(()->pollLogin(token),400);
+            return;
+        }
         if (decision==DailyLogin.WAIT) {
             main.postDelayed(()->pollLogin(token),300);
             return;
         }
         if (decision!=DailyLogin.RESUME || !mayWaitForLogin() || !routine.current(this)) {
-            android.util.Log.i("UmaDaily","login stop reason="+decision);
+            android.util.Log.i("UmaDaily","login stop reason="+decision+" window="+status);
+            if (decision==DailyLogin.TIMEOUT && status==OVERLAPPED) {
+                finish("游戏窗口仍有重叠，请关闭遮挡后再启动");return;
+            }
             finish(decision==DailyLogin.TIMEOUT ? "登录等待超时，请回游戏主页再启动" : "登录期间游戏离开前台或设置变化，已停止");
             return;
         }
@@ -341,6 +379,29 @@ public final class FarmService extends AccessibilityService {
         record(why);
         android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
     }
+    private long stopMovedAt;
+    private boolean triedOtherSide;
+    private void moveDailyStop(boolean remember) {
+        if (!running || routine==null || daily==null || !daily.batch || daily.observe ||
+                stop==null || !stop.isShown()) return;
+        boolean left=!routine.stopLeft;
+        try {
+            WindowManager.LayoutParams p=(WindowManager.LayoutParams)stop.getLayoutParams();
+            p.gravity=(left ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
+            getSystemService(WindowManager.class).updateViewLayout(stop,p);
+        } catch (RuntimeException lost) {
+            finish("无法移动停止按钮，已暂停");
+            return;
+        }
+        routine.stopLeft=left;
+        if (remember) prefs.edit().putBoolean("dailyStopLeft",left).apply();
+        triedOtherSide=true;
+        stopMovedAt=SystemClock.elapsedRealtime();
+        routine.interrupted();
+        if (streaming) ProjectionProbe.discardBeforeResume();
+        if (login==null) stop.setText(remember ? "停止 · 长按换边" : "停止 · 换边重读");
+        android.util.Log.i("UmaDaily",remember ? "dock manual" : "dock clear and reread");
+    }
     private void showStop() {
         stop = new TextView(this);
         stop.setTextColor(Color.WHITE);
@@ -361,13 +422,21 @@ public final class FarmService extends AccessibilityService {
         if (race != null || probe != null) p.y = 275;
         // Keep the stop control away from the reader's text and portrait regions.
         if (routine!=null && !daily.sale()) {
-            stop.setMaxWidth(271);
-            stop.setMaxLines(2);
+            stopMovedAt=-1;
+            triedOtherSide=false;
+            if (execute && daily.batch && !daily.observe) {
+                routine.stopLeft=prefs.getBoolean("dailyStopLeft",false);
+                stop.setOnLongClickListener(v->{moveDailyStop(true);return true;});
+                stop.setContentDescription("轻点停止日常，长按左右换边");
+            }
+            p.gravity=(routine.stopLeft ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
+            stop.setMaxWidth(DailyFrames.STOP_W);
+            stop.setMaxHeight(DailyFrames.STOP_H);
             stop.setEllipsize(android.text.TextUtils.TruncateAt.END);
             stop.setGravity(Gravity.CENTER);
             stop.setPadding(7*dp,7*dp,7*dp,7*dp);
         }
-        if (daily != null) p.y = routine!=null && !daily.sale() ? 270 : daily.sale() ? 110 : daily.roster!=null ? 1000 : !daily.claim.isEmpty() ? 470 :
+        if (daily != null) p.y = routine!=null && !daily.sale() ? DailyFrames.STOP_Y : daily.sale() ? 110 : daily.roster!=null ? 1000 : !daily.claim.isEmpty() ? 470 :
                 getResources().getDisplayMetrics().heightPixels / 2 +
                 Math.round(getResources().getDisplayMetrics().widthPixels * (daily.legend ? 332 : 450) / 720f);
         getSystemService(WindowManager.class).addView(stop,p);
@@ -378,33 +447,43 @@ public final class FarmService extends AccessibilityService {
         catch (RuntimeException inaccessible) { return false; }
     }
     private boolean activeGameWindow(AccessibilityNodeInfo root) {
-        if (owner(root)!=DailyLogin.GAME_WINDOW) return false;
+        return windowStatus(root)==CLEAR;
+    }
+    private static final int BLOCKED=0, CLEAR=1, OVERLAPPED=2;
+    private int windowStatus(AccessibilityNodeInfo root) {
+        if (owner(root)!=DailyLogin.GAME_WINDOW) return BLOCKED;
         List<AccessibilityWindowInfo> windows = getWindows();
         for (AccessibilityWindowInfo w : windows) {
             if (w.isActive() && w.isFocused() && w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION
                     && w.getId()==root.getWindowId() && w.getDisplayId()==Display.DEFAULT_DISPLAY)
-                return (stadium == null && daily == null && race == null && probe == null) || clearDailyWindow(w, windows);
+                return (stadium == null && daily == null && race == null && probe == null) ? CLEAR : dailyWindowStatus(w,windows);
         }
-        return false;
+        return BLOCKED;
     }
-    private boolean clearDailyWindow(AccessibilityWindowInfo app, List<AccessibilityWindowInfo> windows) {
-        if (login!=null ? !login.mayRead(app.getId()) : dailyWindow!=-1 && dailyWindow!=app.getId()) return false;
+    private int dailyWindowStatus(AccessibilityWindowInfo app, List<AccessibilityWindowInfo> windows) {
+        if (login!=null ? !login.mayRead(app.getId()) : dailyWindow!=-1 && dailyWindow!=app.getId()) return BLOCKED;
         Rect display = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         Rect area = new Rect();
         app.getBoundsInScreen(area);
-        if (!area.equals(display)) return false;
+        if (!area.equals(display)) return BLOCKED;
         if ((stadium != null || race != null || daily != null && (routine!=null || daily.pages!=null || daily.shop != null || !daily.claim.isEmpty()))
-                && !area.equals(new Rect(0, 0, 720, 1280))) return false;
+                && !area.equals(new Rect(0, 0, 720, 1280))) return BLOCKED;
         int own = stop == null ? -1 : stop.createAccessibilityNodeInfo().getWindowId();
+        boolean twin=false;
         for (AccessibilityWindowInfo other : windows) {
             if (other.getDisplayId() != Display.DEFAULT_DISPLAY || other.getLayer() <= app.getLayer()) continue;
             if (own >= 0 && other.getId() == own &&
                     other.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             other.getBoundsInScreen(area);
-            if (Rect.intersects(area, display)) return false;
+            if (!Rect.intersects(area,display)) continue;
+            if (login==null || twin || !DailyLogin.sameSurface(app.getTitle(),other.getTitle(),
+                    other.getType()==AccessibilityWindowInfo.TYPE_APPLICATION,area.equals(display),
+                    other.isFocused(),other.isActive())) return BLOCKED;
+            twin=true;
         }
+        if (twin) return OVERLAPPED;
         if (login==null) dailyWindow=app.getId();
-        return true;
+        return CLEAR;
     }
     private boolean valid(int token) { return running && token == generation; }
     private void monitorReview(int token) {
@@ -498,7 +577,12 @@ public final class FarmService extends AccessibilityService {
                     finish("共享只支持读屏"); return;
                 }
                 Bitmap frame = ProjectionProbe.latest();
-                if (frame == null) { again(90); return; }
+                if (frame==null) {
+                    if (operation!=null && operation.batch && operation.watch.missing(frameTime) && recoverStalledStream()) return;
+                    again(90);
+                    return;
+                }
+                if (operation!=null) operation.watch.reset();
                 final long timestamp = ProjectionProbe.stamp();
                 final long sampled=ProjectionProbe.captureStart(frameTime);
                 worker.execute(() -> {
@@ -518,12 +602,21 @@ public final class FarmService extends AccessibilityService {
             }
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 public void onFailure(int code) {
-                    if (valid(token) && foreground("游戏画面已移出前台")) finish("系统未允许截图 · "+code);
+                    if (!valid(token) || !foreground("游戏画面已移出前台")) return;
+                    if (code==ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT && operation!=null && daily==operation &&
+                            operation.batch && routine!=null && operation.watch.intervalRetry()) {
+                        routine.interrupted();
+                        operation.firstText=null;
+                        again(650);
+                        return;
+                    }
+                    finish("系统未允许截图 · "+code);
                 }
                 public void onSuccess(ScreenshotResult result) {
                     try (HardwareBuffer buffer = result.getHardwareBuffer()) {
                         if (!valid(token)) return;
                         if (!foreground("已离开游戏")) return;
+                        if (operation!=null) operation.watch.reset();
                         Bitmap hw = Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
                         if (hw == null) { finish("屏幕缓冲区不可读"); return; }
                         Bitmap b = hw.copy(Bitmap.Config.ARGB_8888,false);
@@ -711,7 +804,10 @@ public final class FarmService extends AccessibilityService {
                         android.util.Log.i("UmaDaily","Frame unavailable: "+reason);
                         record(reason);
                     }
-                    if (misses>=DailyFrames.ATTEMPTS) {finish(reason);return;}
+                    if (misses>=DailyFrames.ATTEMPTS) {
+                        if (!recoverStalledStream()) finish(reason);
+                        return;
+                    }
                     if (stop!=null) stop.setText((streaming ? "共享" : "截图")+"未读到 "+misses+"/"+DailyFrames.ATTEMPTS+" · 停止");
                     again(550);
                     return;
@@ -871,6 +967,10 @@ public final class FarmService extends AccessibilityService {
             finish("前台或日常设置有变化，已暂停");return;
         }
         if (count>=limit) {finish("本次操作已到上限，请核对进度");return;}
+        if (stopMovedAt>=0 && captured<=stopMovedAt+280) {
+            flow.interrupted();
+            again(400);return;
+        }
         if (!op.accept(captured,now,stamp,720,1280)) {
             flow.interrupted();
             if (++op.lateFrames>=5) {finish("连续读到旧帧或识别超时，请切换取图方式");return;}
@@ -880,6 +980,17 @@ public final class FarmService extends AccessibilityService {
         op.badFrames=0;
         DailyFlow.Step action=screen.step;
         if (flow.hint().isEmpty()) {finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;}
+        // A failed whole-screen read may simply be the dock covering a label.
+        // Move our own view at most once on an unknown page. A verified target
+        // under the dock also requires a new pair before any reservation.
+        boolean obscured=action!=null && action.x>0 &&
+                DailyFrames.overlapsStop(flow.stopLeft,action.x,action.y,action.x,action.y);
+        if (obscured || !triedOtherSide && action==null && screen.checked && screen.reason.isEmpty()) {
+            if (stop==null || !stop.isShown()) {finish("停止按钮不可见，已暂停");return;}
+            moveDailyStop(false);
+            if (valid(token)) again(480);
+            return;
+        }
         if (action!=null) flow.recognized();
         if (!flow.pair(screen,captured,now)) {
             String status=action==null ? flow.pendingPage(screen) :

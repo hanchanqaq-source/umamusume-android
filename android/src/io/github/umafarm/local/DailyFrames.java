@@ -3,6 +3,30 @@ package io.github.umafarm.local;
 /** Quality gate for fixed-size daily screens. It never authorizes a gesture. */
 final class DailyFrames {
     static final int ATTEMPTS=12;
+    static final int STOP_Y=270, STOP_W=271, STOP_H=104;
+    // Fixed 720 x 1280 game surface. Keep OCR source regions and taps outside
+    // the chosen dock, including text padding and a small edge margin.
+    static boolean overlapsStop(boolean left,int x0,int y0,int x1,int y1) {
+        return y1>=STOP_Y-4 && y0<=STOP_Y+STOP_H+4 &&
+                (left ? x0<=STOP_W+4 : x1>=720-STOP_W-4);
+    }
+    // Count time spent waiting specifically for buffers. OCR, login and gesture
+    // durations must not be charged to the next image request.
+    static final class StreamWatch {
+        private long firstMiss=-1;
+        private int intervalRetries;
+        boolean missing(long now) {
+            if (firstMiss<0) firstMiss=now;
+            return now-firstMiss>=4000;
+        }
+        boolean intervalRetry() {
+            if (intervalRetries>=2) return false;
+            intervalRetries++;
+            return true;
+        }
+        void reset() {firstMiss=-1;intervalRetries=0;}
+    }
+
     static final int FLOW=613, PAGES=614, BEFORE_TRAIN=615, OBSERVE=616, TRAIN=617, ADVICE=618;
     static final int ONE=640;
     private static final String PREFIX="daily_only_";

@@ -57,6 +57,44 @@ public final class DailyLoginTest {
         wait.window("com.buma.appiconchanger.UmamusumeActivityAlias3",3);
         check(wait.mayRead(3));
         check(!wait.mayRead(-1));
+        // A full-screen secondary application surface survived the login
+        // lifecycle until projection ended. Never resume while it still exists.
+        wait.begin(12,0);
+        check(wait.poll(100,GAME_WINDOW,12,false,true)==WAIT);
+        check(wait.poll(1100,GAME_WINDOW,12,false,true)==WAIT);
+        check(wait.poll(2200,GAME_WINDOW,12,false,true)==SWITCH_SOURCE);
+        check(wait.poll(4300,GAME_WINDOW,12,false,true)==WAIT);
+        check(wait.poll(4900,GAME_WINDOW,12,true,false)==WAIT);
+        check(wait.poll(6250,GAME_WINDOW,12,true,false)==RESUME);
+        wait.begin(12,0);
+        check(wait.poll(100,GAME_WINDOW,14,false,true)==WAIT);
+        check(wait.poll(5000,GAME_WINDOW,14,false,true)==WAIT);
+        check(wait.poll(5300,GAME_WINDOW,12,false,false)==WAIT);
+        check(wait.poll(9500,GAME_WINDOW,12,false,false)==WAIT);
+        check(wait.poll(10100,OTHER,12,false,true)==STOP);
+        wait.begin(12,0);
+        wait.poll(200,GAME_WINDOW,12,false,true);
+        wait.poll(500,GAME_WINDOW,12,false,false);
+        check(wait.poll(2300,GAME_WINDOW,12,false,true)==WAIT);
+        check(wait.poll(90010,GAME_WINDOW,12,false,true)==TIMEOUT);
+        wait.begin(12,0);
+        wait.poll(100,GAME_WINDOW,12,false,true);
+        wait.window("com.gs.android.menu.WelcomeActivity",17);
+        check(wait.poll(2000,GAME_WINDOW,17,false,true)==WAIT);
+        check(wait.poll(3000,GAME_WINDOW,12,false,true)==WAIT);
+        check(wait.poll(4800,GAME_WINDOW,12,false,true)==SWITCH_SOURCE);
+        check(wait.poll(5000,GAME_WINDOW,12,true,false)==WAIT);
+        check(wait.poll(6250,GAME_WINDOW,12,false,true)==WAIT);
+        check(wait.poll(8100,GAME_WINDOW,12,true,false)==WAIT);
+        check(wait.poll(9320,GAME_WINDOW,12,true,false)==RESUME);
+        check(!sameSurface(" "," ",true,true,false,false));
+        check(sameSurface("game","game",true,true,false,false));
+        check(!sameSurface("game","game",true,true,true,false));
+        check(!sameSurface("game","game",true,true,false,true));
+        check(!sameSurface("game","game",true,false,false,false));
+        check(!sameSurface("game","other",true,true,false,false));
+        check(!sameSurface(null,null,true,true,false,false));
+        check(!sameSurface("game","game",false,true,false,false));
         System.out.println("Login window replay and foreign focus guards OK");
     }
 }

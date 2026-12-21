@@ -124,6 +124,10 @@ public final class ProjectionProbe extends Service {
         return active!=null && active.dailyRun ? active.requestedAt : fallback;
     }
     static long stamp() { return active == null ? -1 : active.previous; }
+    static boolean dailyDisplayOpen() {
+        ProjectionProbe p=active;
+        return p!=null && p.dailyRun && !p.closed && p.projection!=null && p.display!=null && p.images!=null;
+    }
     static void closeProbe() { if (active != null) active.release(); }
     private void release() {
         if (closed) return;
