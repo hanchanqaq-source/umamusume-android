@@ -239,13 +239,13 @@ final class DailyDialog {
         host.label(list,"登录最多等 90 秒，账号和条款由你确认。登录时暂停取图，回到游戏后沿用原共享。首项开始前遇到断帧会尝试重新连接一次。看不清时悬浮条会尝试换边，重新核对两张新图。联网和加载会延长等待，未确认结果不会重复消费。",14,MUTED,false,3);
         String[] help={
             "核对鞋或锦旗后每天最多发一次。自动读取自己的请求卡，未读清时保留待核对记录，能确认大厅就继续后续项目。",
-            "打开每日传奇目标对手。第一次核对头像、奖励和参赛按钮后，再次启动可尝试用现有券参赛。持有数请打开该版本碎片详情核对。已够或满星跳过参赛。",
+            "按可见角色名和升星提示找对手。首次请在 2 分钟内回助手核对版本。已授权的版本会核对头像、碎片和赛道，按每日竞赛的选手设置出赛，只用 1 张传奇券，不带道具。",
             "从主页进入队伍竞技场，沿用原队，选第三位对手。默认不带道具，每轮核对消耗 1 RP。自动开缩短版，查看五场总表，回到竞技场才计一轮。",
-            "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会自动全选和兑换，含屏外商品，可能用完普通金币。",
+            "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会查找主页「限定」标志，进入限时特卖后自动全选和兑换，含屏外商品，可能用完普通金币。",
             "勾选后从主页进入任务，查看限定活动和进度，最多打开 5 组、滑动 4 次。识别结果在「查看活动」。不会直接挑战、开局或领取。",
             "按三组颜色选地点和材料，点完成保存。需在游戏里手动派遣。",
-            "逐页打开已选的任务或礼物盒。识别到「全部領取」后，每页尝试一次。",
-            "按所选目标进入月光賞或木星盃。仅自动用已通关的 EXTREME 和游戏当前选手。需已开启一并参赛，核对场地、持有、消耗和剩余券，不会买券。"};
+            "自动检查每日和限定任务，再去礼物盒。周年等活动在限定页时请勾选「限定」。只有单独活动页才用「活动」。每页最多领一次，礼物盒请关闭筛选。",
+            "按所选目标进入月光賞或木星盃。只跑已通关的 EXTREME，默认按评价降序核对适性。需已开启一并参赛，核对场地、持有、消耗和剩余券，不会买券。"};
         for (int i:ORDER) {
             host.label(list,NAMES[i]+" · "+(!d.selected(i) ? "已关闭" : d.complete(i) ? "今日已完成" :
                     i==TOUR ? "手动" : i==LEGEND && LegendTargetDialog.approved(host)==null ? "首次核对" : i==SHOP && SaleDialog.policy(p)==0 ? "未授权" : "已开启"),
@@ -576,18 +576,20 @@ final class DailyDialog {
         points.setOnClickListener(v->{support[0]=true;show.run();});
         show.run();
         int old=p.getInt("dailyTickets",0);
+        CheckBox high=check(list,"优先高评分选手",p.getBoolean("dailyHighScore",true));
+        host.label(list,"每日竞赛和每日传奇共用。切到评价降序，从高分开始查看，最多换选 5 次。草地和本场距离都达到 A 或 S 才出赛。取消后沿用当前选手。",13,MUTED,false,3);
         CheckBox all=check(list,"用完现有每日竞赛券",old==0);
         LinearLayout limits=host.row(list,0);
         EditText amount=number(limits,"本次最多打几次",Math.max(1,old),0);
         limits.setVisibility(old==0 ? 8 : 0);
         all.setOnCheckedChangeListener((v,on)->limits.setVisibility(on ? 8 : 0));
-        host.label(list,"只跑已选赛事。使用已通关的 EXTREME 和游戏当前选手。请先开启一并参赛，按现有券和所选次数中较少的数量用券。不会补票或改跑另一场。",14,MUTED,false,6);
+        host.label(list,"只跑已选赛事。使用已通关的 EXTREME。请先开启一并参赛，按现有券和所选次数中较少的数量用券。不会补票或改跑另一场。",14,MUTED,false,6);
         AlertDialog dialog=new AlertDialog.Builder(host).setTitle("每日竞赛").setView(scroll)
                 .setPositiveButton("保存",null).setNegativeButton("取消",null).show();
         dialog.getButton(-1).setOnClickListener(v->{
             int n=all.isChecked() ? 0 : number(amount,1);
             if (n<0 || !host.canEditScenario()) return;
-            p.edit().putBoolean("dailySupport",support[0]).putInt("dailyTickets",n).apply();
+            p.edit().putBoolean("dailySupport",support[0]).putBoolean("dailyHighScore",high.isChecked()).putInt("dailyTickets",n).apply();
             dialog.dismiss();
             host.render();
         });

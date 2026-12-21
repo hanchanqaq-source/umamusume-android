@@ -98,12 +98,20 @@ public final class ArenaRoundTest {
         DailyChecklist d=new DailyChecklist(255,1,0,0,0,0);
         Step open=new Step(LEGEND_OPEN,LEGEND,145,688,0,"A");
         Step enter=new Step(LEGEND_ENTER,LEGEND,519,1182,1,"A");
-        Step view=new Step(LEGEND_VIEW,LEGEND,251,1175,0,"HARD");
+        DailyLegend run=new DailyLegend("測試","A","測試賽",false);
+        Step view=run.step(LEGEND_VIEW);
         check(!f.eligible(enter,d,15) && !f.eligible(view,d,15));
         check(f.eligible(open,d,15));f.submitted(open);
         check(!f.eligible(open,d,15) && !f.eligible(new Step(LEGEND_ENTER,LEGEND,519,1182,1,"B"),d,15));
-        check(f.eligible(enter,d,15));f.submitted(enter);
-        check(!f.eligible(enter,d,15) && f.eligible(view,d,15));f.submitted(view);
+        check(f.eligible(enter,d,15));f.legendRun=run;f.submitted(enter);
+        // Enter now opens the roster. No result or ticket is valid before the lineup.
+        check(!f.eligible(enter,d,15) && !f.eligible(view,d,15));
+        Step runner=run.asLegend(run.race.step(RUNNER,1));
+        check(f.eligible(runner,d,15));f.submitted(runner);
+        Step lineup=run.step(LEGEND_LINEUP),ticket=run.step(LEGEND_TICKET);
+        check(!f.eligible(ticket,d,15) && f.eligible(lineup,d,15));f.submitted(lineup);
+        check(f.eligible(ticket,d,15) && !f.eligible(view,d,15));f.submitted(ticket);
+        check(!f.eligible(ticket,d,15) && f.eligible(view,d,15));f.submitted(view);
         check(!f.eligible(view,d,15));
         check(ShardCount.met(-1,5,0) && ShardCount.met(300,4,0) && !ShardCount.met(139,4,0));
         System.out.println("Arena limits, single jelly confirmation, verified race sequence and legend guards OK");

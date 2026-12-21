@@ -191,10 +191,45 @@ public final class FarmService extends AccessibilityService {
         main.postDelayed(()->pollLogin(token),300);
     }
 
+    private boolean canReadAgain() {
+        return running && execute && login==null && daily!=null && daily.batch && !daily.observe &&
+                !daily.sale() && routine!=null && (!streaming || sharedDaily()) && game() && routine.current(this);
+    }
+
+    // Called only between reads. Never rebuild the flow or reset the job deadline,
+    // timestamp watermark, transaction reservations or the last confirmed action.
+    private void rereadDaily(String status,int delay) {
+        routine.interrupted();
+        daily.firstText=null;
+        worker.execute(()->{if (reader!=null) reader.clearCache();});
+        record(status);
+        if (stop!=null) stop.setText("停止 · "+status);
+        again(delay);
+    }
+
     private boolean recoverStalledStream() {
-        if (login!=null || !mayWaitForLogin() || !sharedDaily() || !game()) return false;
-        pauseBeforeJob(true);
+        if (!sharedDaily() || !canReadAgain()) return false;
+        if (mayWaitForLogin()) {
+            pauseBeforeJob(true);
+            return true;
+        }
+        if (!routine.recovery.reconnect()) return false;
+        if (!ProjectionProbe.pauseDaily() || !ProjectionProbe.resumeDaily()) {
+            finish("无法恢复共享取图，进度已保留");return true;
+        }
+        daily.badFrames=daily.lateFrames=0;
+        daily.watch.reset();
+        android.util.Log.i("UmaDaily","shared stream reattached during job");
+        rereadDaily("重新连接读屏",600);
         return true;
+    }
+
+    private void failedRead(int token,DailyCapture operation,Throwable error,String reason) {
+        if (!valid(token) || daily!=operation) return;
+        int delay=canReadAgain() ? routine.recovery.retry(error) : 0;
+        if (delay==0) {finish(reason+" · "+error.getClass().getSimpleName());return;}
+        android.util.Log.i("UmaDaily","retry read "+error.getClass().getSimpleName()+" delay="+delay);
+        rereadDaily("读屏中断，重新核对",delay);
     }
 
     private void pollLogin(int token) {
@@ -426,7 +461,8 @@ public final class FarmService extends AccessibilityService {
             stop.setGravity(Gravity.CENTER);
             stop.setPadding(7*dp,7*dp,7*dp,7*dp);
         }
-        if (daily != null) p.y = routine!=null && !daily.sale() ? DailyFrames.STOP_Y : daily.sale() ? 110 : daily.roster!=null ? 1000 : !daily.claim.isEmpty() ? 470 :
+        // Keep the sale balance and opening count (0..131) clear on the list and receipt.
+        if (daily != null) p.y = routine!=null && !daily.sale() ? DailyFrames.STOP_Y : daily.sale() ? 194 : daily.roster!=null ? 1000 : !daily.claim.isEmpty() ? 470 :
                 getResources().getDisplayMetrics().heightPixels / 2 +
                 Math.round(getResources().getDisplayMetrics().widthPixels * (daily.legend ? 332 : 450) / 720f);
         getSystemService(WindowManager.class).addView(stop,p);
@@ -484,9 +520,6 @@ public final class FarmService extends AccessibilityService {
             long age=daily.transition.elapsed(began,now);
             if (daily.transition.active() && now-began>=120000) {
                 finish(daily.transition.label()+"超时，保留本次进度，未重复点击");return;
-            }
-            if (routine.awaitingHome() && age>15000) {
-                finish("未确认回到游戏主页，已暂停。请检查弹窗后再启动日常");return;
             }
             if (age>90000) {
                 android.util.Log.i("UmaDaily","timeout pending="+routine.flow.attempted+" visited="+routine.visited);
@@ -567,7 +600,13 @@ public final class FarmService extends AccessibilityService {
                 if (!train && (execute && !sharedDaily() || operation==null && (measurement==null || check==null))) {
                     finish("共享只支持读屏"); return;
                 }
-                Bitmap frame = ProjectionProbe.latest();
+                final Bitmap frame;
+                try {
+                    frame = ProjectionProbe.latest();
+                } catch (IllegalStateException staleBuffer) {
+                    if (!recoverStalledStream()) finish("系统共享画面不可用，已保留进度");
+                    return;
+                }
                 if (frame==null) {
                     if (operation!=null && operation.batch && operation.watch.missing(frameTime) && recoverStalledStream()) return;
                     again(90);
@@ -586,7 +625,7 @@ public final class FarmService extends AccessibilityService {
                         else measure(frame,token,measurement,check,regions,frameTime,timestamp);
                     }
                     catch (Exception | LinkageError e) {
-                        main.post(() -> { if (valid(token)) finish("共享画面读取中断 · "+e.getClass().getSimpleName()); });
+                        main.post(() -> failedRead(token,operation,e,"共享画面读取中断"));
                     } finally { frame.recycle(); }
                 });
                 return;
@@ -609,10 +648,10 @@ public final class FarmService extends AccessibilityService {
                         if (!foreground("已离开游戏")) return;
                         if (operation!=null) operation.watch.reset();
                         Bitmap hw = Bitmap.wrapHardwareBuffer(buffer,result.getColorSpace());
-                        if (hw == null) { finish("屏幕缓冲区不可读"); return; }
+                        if (hw == null) { failedRead(token,operation,new IllegalStateException(),"屏幕缓冲区不可读"); return; }
                         Bitmap b = hw.copy(Bitmap.Config.ARGB_8888,false);
                         hw.recycle();
-                        if (b == null) { finish("画面复制失败，已停止"); return; }
+                        if (b == null) { failedRead(token,operation,new IllegalStateException(),"画面复制失败"); return; }
                         final long stamp = result.getTimestamp();
                         worker.execute(() -> {
                             try {
@@ -693,7 +732,7 @@ public final class FarmService extends AccessibilityService {
                                     if (valid(token)) decide(step, width, height, frameTime, stamp, token);
                                 });
                             } catch (Exception | LinkageError e) {
-                                main.post(() -> { if (valid(token)) finish("本地识别中断 · "+e.getClass().getSimpleName()); });
+                                main.post(() -> failedRead(token,operation,e,"本地识别中断"));
                             } finally { b.recycle(); }
                         });
                     } catch (RuntimeException e) { finish("无法读取屏幕，请检查权限"); }
@@ -964,12 +1003,23 @@ public final class FarmService extends AccessibilityService {
         }
         if (!op.accept(captured,now,stamp,720,1280)) {
             flow.interrupted();
-            if (++op.lateFrames>=5) {finish("连续读到旧帧或识别超时，请切换取图方式");return;}
+            if (++op.lateFrames>=5) {
+                if (!recoverStalledStream()) finish("连续读到旧帧或识别超时，请切换取图方式");
+                return;
+            }
             again(450);return;
         }
         op.lateFrames=0;
         op.badFrames=0;
+        flow.recovery.accepted();
         DailyFlow.Step action=screen.step;
+        if (action==null && flow.awaitingHome() && flow.recovery.recheckHome(began,op.transition.elapsed(began,now))) {
+            flow.recheckHome();
+            worker.execute(()->{if (reader!=null) reader.clearCache();});
+            if (stop!=null) stop.setText("停止 · "+flow.waiting);
+            android.util.Log.i("UmaDaily","rechecking home and dialogs");
+            again(400);return;
+        }
         if (flow.hint().isEmpty()) {finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;}
         // A failed whole-screen read may simply be the dock covering a label.
         // Move our own view at most once per unrecognized step. A verified target
@@ -985,8 +1035,16 @@ public final class FarmService extends AccessibilityService {
         if (action!=null) flow.recognized();
         if (!flow.pair(screen,captured,now)) {
             String status=action==null ? flow.pendingPage(screen) :
+                    action.type==DailyFlow.REWARD_CLOSE ? "核对领取回执" :
+                    action.type==DailyFlow.SORT_OPEN ? "打开选手排序" :
+                    action.type==DailyFlow.SORT_SCORE ? "选择评价" :
+                    action.type==DailyFlow.SORT_OK ? "核对评价排序" :
+                    action.type==DailyFlow.SORT_DESC ? "切到降序" :
+                    action.type==DailyFlow.RACE_CLOSE ? "核对参赛结果和关闭按钮" :
+                    action.type==DailyFlow.PICK_RUNNER ? "核对选手 · "+action.value+" 分" :
                     action.type==DailyFlow.UNVERIFIED ? DailyChecklist.NAMES[action.job]+" · 等待回执，不重试" :
                     action.type==DailyFlow.SENT ? "社团 · 核对自己的请求" :
+                    action.type==DailyFlow.UNREAD_CANCEL ? "未读邮件 · 核对取消" :
                     action.type==DailyFlow.CLOSE_NOTICE ? "公告 · 核对关闭" :
                     action.type==DailyFlow.EVENT_OPEN ? "核对活动入口" :
                     action.type==DailyFlow.EVENT_SCROLL ? "读取任务进度" :
@@ -1047,8 +1105,9 @@ public final class FarmService extends AccessibilityService {
         }
         Path path=new Path();
         path.moveTo(action.x,action.y);
-        boolean scroll=action.type==DailyFlow.EVENT_SCROLL;
-        if (scroll) path.lineTo(305,600);
+        boolean scroll=action.type==DailyFlow.EVENT_SCROLL || action.type==DailyFlow.SHOP_SCROLL;
+        if (action.type==DailyFlow.SHOP_SCROLL) path.lineTo(535,572);
+        else if (scroll) path.lineTo(305,600);
         GestureDescription tap=new GestureDescription.Builder()
                 .addStroke(new GestureDescription.StrokeDescription(path,0,scroll?580:80)).build();
         if (!dispatchGesture(tap,new GestureResultCallback() {
@@ -1061,6 +1120,15 @@ public final class FarmService extends AccessibilityService {
                 dailyDock.progress();
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
                         (action.job==DailyChecklist.RACE ? " pt="+flow.support+" value="+action.value : ""));
+                if (action.type==DailyFlow.RACE_CLOSE || action.type==DailyFlow.LEGEND_SAMPLE || action.type==DailyFlow.SHOP_RETURN ||
+                        action.type==DailyFlow.MAIL_EMPTY || action.type==DailyFlow.REWARD_CLOSE && action.value>0 && action.value!=4) {
+                    flow.observed(FarmService.this,action);
+                    android.util.Log.i("UmaDaily","observed action="+action.type+" job="+action.job);
+                    record(flow.last);
+                    if (flow.hint().isEmpty()) finish(flow.last);
+                    else again(1150);
+                    return;
+                }
                 if (action.type>=DailyFlow.EVENT_LIMITED && action.type<=DailyFlow.EVENT_EXIT) {
                     flow.last=flow.missionResult(FarmService.this,screen);
                     record(flow.last);
@@ -1069,20 +1137,25 @@ public final class FarmService extends AccessibilityService {
                     again(1150);return;
                 }
                 flow.last=action.type==DailyFlow.HIGH_SCORE ? "已确认新高分，继续核对结算" :
+                        action.type==DailyFlow.UNREAD_CANCEL ? "已取消邮件提醒，继续日常" :
                         action.type==DailyFlow.CLOSE_NOTICE ? "已关闭公告，重新识别页面" :
                         action.type==DailyFlow.START_TITLE ? "已点开始，等待进入游戏" :
                         action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
                         action.type==DailyFlow.LATER ? "已关闭特卖提醒，继续结算" :
+                        action.type==DailyFlow.PICK_RUNNER ? "已选 "+action.value+" 分，核对草地和距离适性" :
                         action.type==DailyFlow.SKIP ? action.key+" · 已尝试用 "+action.value+" 张现有券，等待结果" :
                         action.type>=DailyFlow.CLUB_OPEN && action.type<=DailyFlow.CHALLENGE_RACE ? action.key :
-                        action.type>=DailyFlow.COURSE && action.type<=DailyFlow.FEWER ? flow.flow.race.hint() :
+                        action.job==DailyChecklist.RACE && action.type>=DailyFlow.COURSE && action.type<=DailyFlow.FEWER ? flow.flow.race.hint() :
                         action.type>=DailyFlow.TRIALS && action.job==DailyChecklist.ARENA ? "竞技场 · "+action.key :
                             action.type==DailyFlow.ARENA_REFILL ? "已尝试使用 1 个小果冻，等待 RP 更新" :
                         action.type==DailyFlow.ARENA_JOIN ? "已尝试用 1 RP 参赛，等待赛况" :
                         action.type==DailyFlow.ARENA_RESULT ? "竞技场 · 第 "+action.value+" 场，等结果" :
                         action.type==DailyFlow.HOME ? "已点主页入口，请核对"+DailyChecklist.NAMES[action.job]+"页面" :
                         action.type==DailyFlow.LEGEND_OPEN ? "传奇 · 核对对手和主要报酬" :
-                        action.type==DailyFlow.LEGEND_ENTER ? "已尝试传奇参赛，不重复用券" :
+                        action.type==DailyFlow.LEGEND_GRID ? "传奇 · 核对版本和赛场" :
+                        action.type==DailyFlow.LEGEND_ENTER ? "传奇 · 核对参赛选手" :
+                        action.type==DailyFlow.LEGEND_TICKET ? "传奇 · 已提交 1 张券，等待赛果" :
+                        action.type==DailyFlow.RUNNER && action.job==DailyChecklist.LEGEND ? "传奇 · 已选参赛选手" :
                         action.type==DailyFlow.LEGEND_VIEW ? "已尝试查看传奇结果" :
                         action.type==DailyFlow.PICK ? "特卖 · 已尝试勾选 "+action.key+"，请手动结账" :
                         action.type==DailyFlow.ITEM ? "社团 · 核对道具确认页" :
@@ -1199,9 +1272,9 @@ public final class FarmService extends AccessibilityService {
             if (!daily.receipt()) {finish("限时特卖 · 回执记录失败，请手动检查");return;}
             String result="特卖 · 已核对兑换，消耗 "+sale.cost+" 金币";
             if (routine!=null && routine.current(this)) {
-                routine.visited|=1<<DailyChecklist.SHOP;
+                routine.flow.saleVerified=true;
                 routine.last=result;
-                if (!routine.hint().isEmpty()) {
+                if (routine.routeSaleExit()) {
                     daily=new DailyCapture("daily_flow",null);
                     began=SystemClock.elapsedRealtime();
                     count=0;limit=routine.enabled(DailyChecklist.ARENA) ? 100 : 32;

@@ -18,6 +18,23 @@ public final class DailyFramesTest {
         check(dock.shouldSearch(true,true));
         dock.moved();
         check(!dock.shouldSearch(true,true));
+        DailyFrames.Recovery recovery=new DailyFrames.Recovery();
+        check(recovery.retry(new SecurityException())==0 && recovery.retry(new LinkageError())==0);
+        check(recovery.retry(new InterruptedException())==0);
+        check(recovery.retry(new IllegalStateException())==400);
+        check(recovery.retry(new java.io.IOException())==800);
+        check(recovery.retry(new Exception())==1200 && recovery.retry(new Exception())==0);
+        recovery.accepted();
+        check(recovery.reconnect());
+        check(recovery.retry(new Exception())==400);
+        recovery.accepted();
+        check(recovery.retry(new Exception())==400 && recovery.retry(new Exception())==800);
+        recovery.accepted();
+        check(recovery.retry(new Exception())==0);
+        check(recovery.reconnect() && !recovery.reconnect());
+        check(!recovery.recheckHome(115,15000));
+        check(recovery.recheckHome(115,15001) && !recovery.recheckHome(115,21501));
+        check(recovery.recheckHome(10115,15500));
         DailyFrames.StreamWatch watch=new DailyFrames.StreamWatch();
         check(watch.reconnect(false)); // login
         check(watch.reconnect(true));  // frozen stream

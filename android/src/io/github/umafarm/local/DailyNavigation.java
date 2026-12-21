@@ -9,6 +9,7 @@ final class DailyNavigation {
     private static final String DRAW="转蛋", FORM="编组强化";
     static final String SOCIETY="社团大厅", TASKS="任务列表", TEAM_LOBBY="竞技场大厅";
     static final String HUB="竞赛大厅", CHALLENGE_MENU="每日挑战", COURSES="赛事列表";
+    static final String LEGEND_CARD="传奇对手";
     static final String TEAM="竞技场", DAILY="每日竞赛";
     interface Text { String read(int x,int y,int right,int bottom) throws Exception; }
 
@@ -54,7 +55,7 @@ final class DailyNavigation {
     }
 
     static boolean routable(int job) {
-        return job==ARENA || job==CLUB || job==LEGEND || job==RACE || job==REWARD || job==EVENT;
+        return job==ARENA || job==CLUB || job==LEGEND || job==RACE || job==REWARD || job==EVENT || job==SHOP;
     }
 
     static Step home(int job,String from) {
@@ -65,7 +66,8 @@ final class DailyNavigation {
         if (TASKS.equals(s.key)) return routable(s.job) && s.job!=EVENT && s.job!=REWARD && home(s.job,TASKS).same(s);
         return routable(s.job) && s.type==RETURN_HOME && s.x==X && s.y==Y && s.value==0 &&
                 (DRAW.equals(s.key) || FORM.equals(s.key) || TEAM.equals(s.key) || DAILY.equals(s.key) ||
-                        SOCIETY.equals(s.key) && (s.job==REWARD || s.job==EVENT) ||
+                        LEGEND_CARD.equals(s.key) && (s.job==SHOP || s.job==REWARD) ||
+                        SOCIETY.equals(s.key) && (s.job==REWARD || s.job==EVENT || s.job==SHOP) ||
                         HUB.equals(s.key) && s.job!=ARENA && s.job!=RACE && s.job!=LEGEND ||
                         CHALLENGE_MENU.equals(s.key) && s.job!=RACE && s.job!=LEGEND ||
                         COURSES.equals(s.key) && s.job!=RACE || TEAM_LOBBY.equals(s.key) && s.job!=ARENA);

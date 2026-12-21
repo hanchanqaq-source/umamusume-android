@@ -1035,6 +1035,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        // The first refresh after returning from the game must have a live settings handle.
+        if (plan==null) plan=getSharedPreferences("plan",MODE_PRIVATE);
         readHall();
         if (!hallWarning.isEmpty()) message(hallWarning);
         refresh.run();

@@ -19,6 +19,30 @@ final class DailyFrames {
         void progress() {tried=false;}
     }
 
+    // One budget for the current run, including the part after a shop receipt.
+    // Retry reads only. A successful read never replenishes the total budget.
+    static final class Recovery {
+        private int consecutive,errors,reconnects;
+        private long checkedHome=-1;
+        int retry(Throwable error) {
+            if (!(error instanceof Exception) || error instanceof SecurityException ||
+                    error instanceof InterruptedException || errors>=6 || consecutive>=3) return 0;
+            errors++;
+            return 400 * ++consecutive;
+        }
+        void accepted() {consecutive=0;}
+        boolean reconnect() {
+            if (reconnects>=2) return false;
+            reconnects++;
+            return true;
+        }
+        boolean recheckHome(long began,long age) {
+            if (age<=15000 || checkedHome==began) return false;
+            checkedHome=began;
+            return true;
+        }
+    }
+
     // Count time spent waiting specifically for buffers. OCR, login and gesture
     // durations must not be charged to the next image request.
     static final class StreamWatch {

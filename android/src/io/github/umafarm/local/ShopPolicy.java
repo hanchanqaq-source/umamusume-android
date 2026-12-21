@@ -9,6 +9,12 @@ final class ShopPolicy {
     static final String COINS = "金币";
     static final int STOCK_SIZE = 3 * 6 * 6 * 3;
 
+    // The shopkeeper may advertise a different shop during an anniversary.
+    static boolean saleHeader(String title,String daily,String remaining) {
+        return "商店".equals(title) && "本日開放次數".equals(daily) &&
+                remaining!=null && remaining.matches("還剩[0-3]次");
+    }
+
     // The measured UI groups every three digits. A missing comma can mean a lost digit.
     static long amount(String text) {
         if (text == null || !text.matches("0|[1-9][0-9]{0,2}(,[0-9]{3}){0,3}")) return -1;

@@ -9,6 +9,20 @@ final class DailyRace {
     final int limit;
     final String target;
     private int stage,available,next;
+    boolean preferHigh=true;
+    int candidate,tries;
+    private int sort;
+    boolean sorting() {return sort==SORT_OPEN || sort==SORT_SCORE;}
+    Step order(String by,String direction) {
+        if (!choosing() || !preferHigh || candidate>0 || !direction.matches("升序|降序")) return null;
+        if (by.equals("評價")) {
+            if (!direction.equals("升序") || sort!=0 && sort!=SORT_OK) return null;
+            return step(SORT_DESC,available);
+        }
+        if (sort!=0 || !by.matches("登錄日期|技能數|場地資質|距離資質|腳質資質|備忘錄|我的最愛圖示")) return null;
+        return step(SORT_OPEN,available);
+    }
+    boolean choosing() {return stage==RACE_DETAIL;}
     DailyRace(boolean pt,int limit) {
         this.pt=pt;this.limit=limit;
         target=pt ? "木星盃" : "月光賞";
@@ -21,7 +35,7 @@ final class DailyRace {
         switch(stage) {
             case COURSE:return goal+"难度";
             case EXTREME:return goal+"详情";
-            case RACE_DETAIL:return goal+"原选手";
+            case RACE_DETAIL:return goal+(preferHigh ? "评分和适性" : "原选手");
             case RUNNER:case FEWER:return goal+"用券数";
             case SKIP:return goal+"比赛结果";
             default:return goal;
@@ -41,6 +55,10 @@ final class DailyRace {
             case COURSE:x=384;y=pt?832:692;break;
             case EXTREME:x=161;y=697;break;
             case RACE_DETAIL:x=512;y=1182;break;
+            case SORT_OPEN:x=501;y=994;break;
+            case SORT_SCORE:x=70;y=272;break;
+            case SORT_OK:x=519;y=1180;break;
+            case SORT_DESC:x=641;y=994;break;
             case RUNNER:x=360;y=1081;break;
             case FEWER:x=196;y=646;break;
             case SKIP:x=514;y=826;break;
@@ -49,6 +67,20 @@ final class DailyRace {
         return new Step(type,RACE,x,y,value,target);
     }
     boolean accepts(Step s) {
+        if (s.type>=SORT_OPEN && s.type<=SORT_DESC) {
+            if (!preferHigh || !choosing() || candidate>0 || !s.same(step(s.type,available))) return false;
+            switch(s.type) {
+                case SORT_OPEN:return sort==0;
+                case SORT_SCORE:return sort==SORT_OPEN;
+                case SORT_OK:return sort==SORT_SCORE;
+                case SORT_DESC:return sort==0 || sort==SORT_OK;
+                default:return false;
+            }
+        }
+        if (sorting()) return false;
+        if (s.type==PICK_RUNNER) return preferHigh && choosing() && s.job==RACE && s.key.equals(target) &&
+                tries<5 && s.value>=1000 && s.value<=99999 && (candidate==0 || s.value<candidate) &&
+                s.x>=87 && s.x<=631 && (s.x-87)%136==0 && s.y>=650 && s.y<=895;
         if (s.job!=RACE || s.value<1 || s.value>6 || !s.same(step(s.type,s.value))) return false;
         switch(s.type) {
             case COURSE:return stage==0;
@@ -70,6 +102,8 @@ final class DailyRace {
         return accepts(result) ? result : null;
     }
     void submit(Step s) {
+        if (s.type>=SORT_OPEN && s.type<=SORT_DESC) {sort=s.type;return;}
+        if (s.type==PICK_RUNNER) {candidate=s.value;tries++;return;}
         if (s.type==COURSE || s.type==EXTREME) available=next=s.value;
         if (s.type==FEWER) next--;
         stage=s.type;

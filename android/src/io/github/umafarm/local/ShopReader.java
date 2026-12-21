@@ -20,11 +20,17 @@ final class ShopReader {
         return sale(screen, ocr);
     }
 
+    private static boolean limited(Bitmap s,Ocr o) throws Exception {
+        if (o.readEvent(s,318,331,548,365).matches("目前正在限[時时]特[賣卖]中。")) return true;
+        return ShopPolicy.saleHeader(o.readCaption(s,12,11,77,48),o.readCaption(s,508,57,683,99),
+                o.readCaption(s,525,92,648,131));
+    }
+
     // Item selection has no route to the Decide or Exchange buttons.
     static int[] pick(Bitmap s,Ocr ocr,int mask,int[][] reference) throws Exception {
         if (s==null || mask<=0 || mask>SaleItems.VALID || reference==null ||
                 s.getWidth()!=720 || s.getHeight()!=1280 || !coin(s,387,1002,false) ||
-                !ocr.readEvent(s,318,331,548,365).matches("目前正在限[時时]特[賣卖]中。") ||
+                !limited(s,ocr) ||
                 !ocr.readEvent(s,591,930,662,971).matches("全[選选]") ||
                 !ocr.readEvent(s,563,1051,665,1102).equals("重置") ||
                 !ocr.readEvent(s,73,994,125,1021).matches("金[幣币]") ||
@@ -74,7 +80,7 @@ final class ShopReader {
             if (!patch(s, 535,520+dy,576,580+dy, selected ? Tint.GREY : Tint.WHITE) ||
                     !tick(s, 532+dy, selected) || !coin(s, 226,570+dy, selected)) return null;
         }
-        if (!ocr.readEvent(s, 318,331,548,365).matches("目前正在限[時时]特[賣卖]中。") ||
+        if (!limited(s,ocr) ||
                 !ocr.readEvent(s, 591,930,662,971).matches("全[選选]") ||
                 !ocr.readEvent(s, 563,1051,665,1102).equals("重置") ||
                 !ocr.readEvent(s, 20,987,75,1016).equals("消耗") ||

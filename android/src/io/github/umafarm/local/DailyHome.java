@@ -25,6 +25,13 @@ final class DailyHome {
         if (!tone(b,28,1255,227,223,227) || !tone(b,592,1255,227,223,230) ||
                 !(o.readEvent(b,2,1242,125,1266).matches("[編编][組组][強强]化") ||
                   o.readEvent(b,623,1238,682,1269).matches("[轉转]蛋"))) return null;
+        if (job==SHOP) {
+            if (!tone(b,230,1080,119,57,27) || !tone(b,240,1095,230,230,230) || !tone(b,230,1099,255,255,255)) return null;
+            if ("限定".equals(o.readCaption(b,214,1031,278,1067)) &&
+                    "限定".equals(o.readCaption(b,214,1034,272,1062))) return new int[]{242,1095};
+            // No confirmed badge. Defer only for this session, as another sale can open later.
+            return new int[]{0,0};
+        }
         if (job==CLUB && tone(b,42,1086,121,62,30) && tone(b,66,1072,249,159,16)) return new int[]{65,1090};
         if (job!=REWARD && job!=EVENT) return raceTab(b,job);
         if (mail && tone(b,647,909,223,101,126) && tone(b,628,916,254,254,254)) return new int[]{651,917};

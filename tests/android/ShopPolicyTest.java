@@ -38,6 +38,12 @@ public final class ShopPolicyTest {
     }
 
     public static void main(String[] args) {
+        check(ShopPolicy.saleHeader("商店","本日開放次數","還剩0次"));
+        check(ShopPolicy.saleHeader("商店","本日開放次數","還剩2次"));
+        check(!ShopPolicy.saleHeader("商店","紀念商店","還剩0次"));
+        check(!ShopPolicy.saleHeader("商店","本日開放次數","還剩41天"));
+        check(!ShopPolicy.saleHeader("商店","本日開放次數",""));
+        check(!ShopPolicy.saleHeader("轉蛋","本日開放次數","還剩1次"));
         check(ShopPolicy.amount("0") == 0);
         check(ShopPolicy.amount("999") == 999);
         check(ShopPolicy.amount("1,234,567") == 1234567);

@@ -10,7 +10,7 @@ final class DailyPanels {
     DailyPanels(FrameHealth.Pixels pixels,DailyNavigation.Text text,DailyNavigation.Text caption) {
         this.pixels=pixels;this.text=text;this.caption=caption;
     }
-    private String label(int x,int y,int r,int b) throws Exception {
+    String label(int x,int y,int r,int b) throws Exception {
         return ArenaRound.clean(caption.read(x,y,r,b)).replace('内','內').replace('决','決');
     }
     private String venue(int x,int y,int r,int b,boolean runner) throws Exception {
@@ -21,10 +21,10 @@ final class DailyPanels {
         }
         return name.equals("木星盃") || name.equals("月光賞") ? name.substring(0,2) : "";
     }
-    private String read(int x,int y,int r,int b) throws Exception {
+    String read(int x,int y,int r,int b) throws Exception {
         return ArenaRound.clean(text.read(x,y,r,b));
     }
-    private boolean at(int x,int y,int rgb) {
+    boolean at(int x,int y,int rgb) {
         int c=pixels.getPixel(x,y);
         for (int n=0;n<=16;n+=8) if (Math.abs((c>>n&255)-(rgb>>n&255))>18) return false;
         return true;
@@ -82,7 +82,20 @@ final class DailyPanels {
             return new Step(CLUB_TAB,CLUB,shoes?195:524,135,0,shoes?"运动鞋":"优胜锦旗");
         return null;
     }
+    static boolean finished(int job,String left,String again,String status) {
+        return left.equals(again) && (job==RACE && left.matches("0/[36]") || job==LEGEND && left.equals("0/1"))
+                && status.equals("本日分結束!");
+    }
     Step hub(int job) throws Exception {
+        Step step=menu(job);
+        if (step==null || step.type!=CHALLENGE_RACE) return step;
+        if (job==LEGEND && finished(job,read(569,826,633,860),read(573,831,628,859),label(443,947,576,975)))
+            return new Step(NO_TICKETS,job,0,0,0,"传奇券已用完");
+        if (job==RACE && finished(job,read(273,829,334,860),read(273,831,334,860),label(142,946,279,977)))
+            return new Step(NO_TICKETS,job,0,0,0,"每日竞赛券已用完");
+        return step;
+    }
+    Step menu(int job) throws Exception {
         if (job!=RACE && job!=LEGEND || !at(474,1255,0x3cc608)) return null;
         if (at(152,180,0x61c406) && at(98,917,0xffffff) && at(278,1078,0xfbfbff) &&
                 label(119,1065,321,1096).equals("每日挑戰內容") &&
@@ -108,13 +121,143 @@ final class DailyPanels {
         return competitionList() && DailyNavigation.homeIcon(pixels) &&
                 read(313,1238,348,1263).equals("主") && read(368,1238,400,1265).equals("面");
     }
+    static Step closeResult() {return new Step(RACE_CLOSE,RACE,360,1180,0,"參賽結果");}
+    Step resultDialog() throws Exception {
+        if (at(194,54,0x86d10a) && at(496,66,0x7ccb0a) && at(238,1185,0xf0eff4) && at(471,1173,0xfdfdfe) &&
+                at(136,538,0xff911c) && at(633,542,0xff911c) && at(366,512,0xf2f2f2) &&
+                label(280,41,443,87).equals("參賽結果") && label(310,525,406,559).matches("合[計计][報报]酬") &&
+                label(298,1158,429,1202).matches("[關关][閉闭]")) return closeResult();
+        return null;
+    }
     Step raceReceipt(DailyRace race) throws Exception {
         if (!race.billed() || !canLeaveRace()) return null;
         int n=DailyRace.held(read(597,8,698,42),read(613,8,683,40));
         int expected=race.available()-tickets(race.limit,race.available());
         return new Step(n>=0 && n==expected ? RACED : UNVERIFIED,RACE,0,0,n,race.target);
     }
+    static Step cancelUnread(int job) {
+        return new Step(UNREAD_CANCEL,job,202,834,0,"取消用户中心邮件提醒");
+    }
+    Step unread(int job) throws Exception {
+        if (!at(96,405,0x84d00a) || !at(553,411,0x7fcd0a) || !at(100,824,0xf8f7fa) ||
+                !at(283,840,0xf2f1f4) || !at(425,828,0x8dd408) || !at(605,820,0x76c203) ||
+                !at(265,512,0xe8151d) || !at(322,604,0xffb228)) return null;
+        return label(289,386,432,441).equals("確認") &&
+                label(191,681,527,716).equals("您有一封新郵件或未讀郵件") &&
+                label(229,715,507,753).equals("請前往用戶中心確認") &&
+                label(138,810,266,859).equals("取消") && read(138,810,266,859).equals("取消")
+                ? cancelUnread(job) : null;
+    }
+
+    static Step storeStep(int type) {
+        switch(type) {
+            case SHOP_LIST:return new Step(type,SHOP,242,1095,0,"商店入口");
+            case SHOP_SCROLL:return new Step(type,SHOP,531,975,0,"查找限时特卖");
+            case SHOP_OPEN:return new Step(type,SHOP,202,963,0,"限时特卖");
+            case SHOP_CLOSE:return new Step(type,SHOP,360,1182,0,"兑换完毕");
+            case SHOP_RETURN:return new Step(type,SHOP,353,1235,0,"特卖回主页");
+            case NO_SALE:return new Step(type,SHOP,0,0,0,"未见限定标志");
+            default:return null;
+        }
+    }
+    Step store(DailyFlow f) throws Exception {
+        if (f.saleVerified && f.shopStep!=SHOP_CLOSE) {
+            return popup() && at(238,1185,0xf0eff4) && at(471,1173,0xfdfdfe) &&
+                    label(274,40,451,89).matches("[兑兌]換完畢") && label(303,1156,411,1200).equals("關閉") &&
+                    label(253,1024,477,1064).matches("已[兑兌]換選擇的道具") ? storeStep(SHOP_CLOSE) : null;
+        }
+        if (!at(150,28,0x615c7d) || !label(12,11,77,48).equals("商店") || !read(44,1059,116,1101).equals("返回")) return null;
+        if (f.saleVerified && f.shopStep==SHOP_CLOSE && DailyNavigation.homeIcon(pixels) &&
+                label(265,583,347,620).matches("已[兑兌]換") && label(265,743,347,780).matches("已[兑兌]換"))
+            return storeStep(SHOP_RETURN);
+        if (f.shopStep==SHOP_LIST && at(703,489,0x7c798d) && at(704,958,0xd3d1d9) &&
+                label(141,531,293,572).matches("好友Pt[兑兌]換") && label(481,673,651,712).matches("四葉草[兑兌]換") &&
+                label(140,817,298,866).matches("女神像[兑兌]換")) return storeStep(SHOP_SCROLL);
+        if ((f.shopStep==SHOP_SCROLL || f.shopStep==SHOP_LIST) && at(320,949,0xffc956) && at(295,1005,0xfebd45) &&
+                label(145,935,270,980).equals("限時特賣") && label(148,938,259,973).equals("限時特賣"))
+            return storeStep(SHOP_OPEN);
+        return null;
+    }
+
+    static Step rewardNav(int type,int bit) {
+        switch(type) {
+            case TASK_TAB:return bit==1 || bit==2 ? new Step(type,REWARD,bit==1?102:611,485,bit,"任务分类") : null;
+            case REWARD_CLOSE:return bit==0 || bit==1 || bit==2 || bit==4 || bit==8 ?
+                    new Step(type,REWARD,360,1182,bit,"领取完毕") : null;
+            case MAIL_EMPTY:return bit==4 ? new Step(type,REWARD,203,1182,4,"关闭空礼物盒") : null;
+            case MAIL_HOME:return bit==4 ? new Step(type,REWARD,79,1081,4,"返回主页") : null;
+            case MAIL_OPEN:return bit==4 ? new Step(type,REWARD,651,917,4,"打开礼物盒") : null;
+            case NO_EVENT_TAB:return bit==8 ? new Step(type,REWARD,0,0,8,"未见单独活动页") : null;
+            default:return null;
+        }
+    }
+    private boolean popup() {
+        return at(194,54,0x86d10a) && at(496,66,0x7ccb0a);
+    }
+    Step rewardReceipt(int bit) throws Exception {
+        if (!popup() || !at(238,1185,0xf0eff4) || !at(471,1173,0xfdfdfe)) return null;
+        String receipt=label(268,1090,452,1130);
+        boolean matches=bit!=4 && receipt.equals("已領取以上報酬") ||
+                (bit==0 || bit==4) && receipt.equals("已領取選擇的禮物");
+        return matches && label(274,40,451,89).equals("領取完畢") && label(303,1156,411,1200).equals("關閉") &&
+                label(159,178,239,208).equals("領取數") ?
+                rewardNav(REWARD_CLOSE,bit) : null;
+    }
+    Step task(int index,int remaining) throws Exception {
+        if (index!=0 && index!=1 || !label(72,468,134,501).equals("每日") ||
+                !label(584,470,649,501).equals("限定")) return null;
+        if ((remaining & 1<<index)!=0) {
+            if (!label(280,1060,436,1102).equals("一併領取")) return null;
+            if (at(240,1093,0x487b07) && at(480,1083,0x5f8503) && at(266,1055,0x678b04) && at(395,1102,0x417808))
+                return new Step(RECEIVED,REWARD,0,0,1<<index,RewardPolicy.MODES[index]);
+            return null;
+        }
+        if ((remaining & 3)!=0) return rewardNav(TASK_TAB,1<<(1-index));
+        if ((remaining & 8)!=0 && label(237,468,307,500).equals("主要") && label(402,464,479,507).equals("稱號"))
+            return rewardNav(NO_EVENT_TAB,8);
+        return remaining==4 ? rewardNav(MAIL_HOME,4) : null;
+    }
+    Step gifts() throws Exception {
+        if (!popup() || !at(70,141,0x76c80b) || !at(264,138,0x7ecd0a) || !at(379,133,0xf7f6fa) ||
+                !at(117,1182,0xf2f1f5) || !label(277,38,440,90).equals("禮物盒") ||
+                !label(474,112,601,154).equals("領取紀錄") || !label(141,1158,263,1200).equals("關閉") ||
+                !label(203,1103,519,1140).equals("一次最多能領取100個禮物。") ||
+                !label(445,1158,582,1203).equals("一併領取")) return null;
+        if (!label(397,1007,592,1054).equals("篩選:OFF")) return null;
+        if (at(588,1178,0x447401) && at(395,1185,0x518006) && at(628,1166,0x578103) &&
+                label(250,597,471,645).equals("沒有可領取的禮物") && label(230,591,510,652).equals("沒有可領取的禮物"))
+            return rewardNav(MAIL_EMPTY,4);
+        if (at(588,1178,0x6cbb02) && at(395,1185,0x80cd0a) && at(628,1166,0x89ce04))
+            return new Step(CLAIM,REWARD,516,1182,4,RewardPolicy.MODES[2]);
+        return null;
+    }
+
+    private static boolean radio(int color) {
+        int g=color>>8&255;
+        return g>165 && g>(color>>16&255)+18 && (color&255)<80;
+    }
+    Step sortDialog(DailyRace race) throws Exception {
+        if (!race.sorting() || !at(289,138,0x80cd09) || !at(436,1189,0x7aca0a) ||
+                !at(118,1184,0xf1eff4) || !at(196,59,0x82cf0a) ||
+                !label(275,40,453,88).equals("顯示設定") || !label(134,112,245,155).equals("排序") ||
+                !label(94,253,173,295).equals("評價") || !label(139,1156,270,1201).equals("取消") ||
+                !label(470,1160,555,1195).equals("OK")) return null;
+        boolean active=radio(pixels.getPixel(65,266)) && radio(pixels.getPixel(60,274)) && radio(pixels.getPixel(79,278));
+        if (!active && !(at(65,266,0xdcdce0) && at(60,274,0xd9d9dd) && at(79,278,0xd7d7db))) return null;
+        Step s=race.step(active ? SORT_OK : SORT_SCORE,race.available());
+        return race.accepts(s) ? s : null;
+    }
+    boolean runnerControls() throws Exception {
+        return at(181,40,0x615c7d) && at(474,1255,0x3cc608) && at(244,1080,0x84cf09) && at(426,1080,0x6aba02) &&
+                read(409,153,481,193).equals("資質") && read(46,1063,114,1097).equals("返回") &&
+                label(321,1057,400,1105).equals("決定");
+    }
+    Step chooseRunner(DailyRace race) throws Exception {
+        if (!race.choosing()) return null;
+        return race.preferHigh ? DailyRunner.read(race,pixels,caption) : race.step(RUNNER,race.available());
+    }
     Step race(DailyRace race) throws Exception {
+        if (race.sorting()) return sortDialog(race);
         if (race.billed()) return null;
         if (competitionList()) {
             int n=DailyRace.held(read(597,8,698,42),read(613,8,683,40));
@@ -143,12 +286,10 @@ final class DailyPanels {
                     label(462,1158,576,1206).equals("參賽!"))
                 return race.step(RACE_DETAIL,race.available());
         }
-        if (at(181,40,0x615c7d) && at(474,1255,0x3cc608) && at(244,1080,0x84cf09) && at(426,1080,0x6aba02) &&
-                read(409,153,481,193).equals("資質") && read(46,1063,114,1097).equals("返回") &&
-                label(321,1057,400,1105).equals("決定")) {
+        if (runnerControls()) {
             String prefix=venue(97,61,327,104,true);
             if (!race.matches(prefix,read(26,101,386,149))) return conflict(race,prefix);
-            return race.step(RUNNER,race.available());
+            return chooseRunner(race);
         }
         if (batchDialog()) {
             String cost=read(476,837,553,865);
