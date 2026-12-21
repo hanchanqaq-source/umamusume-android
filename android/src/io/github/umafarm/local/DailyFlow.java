@@ -30,7 +30,8 @@ final class DailyFlow {
         }
     }
 
-    private boolean submittedAny,noticeClosed;
+    private boolean submittedAny,noticeClosed,taskStarted;
+    boolean beforeFirstJob() {return !taskStarted && completed==0;}
     boolean titleSent;
     boolean canStart(int job) {
         return !submittedAny && completed==0 && canReturn(job) && !race.active();
@@ -145,6 +146,7 @@ final class DailyFlow {
 
     void submitted(Step s) {
         submittedAny=true;
+        if (s.type!=START_TITLE && s.type!=CLOSE_NOTICE) taskStarted=true;
         entry=null;
         if (s.type==CLOSE_NOTICE) {noticeClosed=true;return;}
         if (s.type==START_TITLE) {titleSent=true;return;}

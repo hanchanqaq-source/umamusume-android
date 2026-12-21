@@ -115,6 +115,11 @@ public final class ProjectionProbe extends Service {
         }
     }
 
+    // Force latest() to discard any buffers produced by a login activity.
+    static void discardBeforeResume() {
+        ProjectionProbe p=active;
+        if(p!=null && p.dailyRun) p.drained=false;
+    }
     static long captureStart(long fallback) {
         return active!=null && active.dailyRun ? active.requestedAt : fallback;
     }

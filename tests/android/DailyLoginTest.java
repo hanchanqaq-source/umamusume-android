@@ -1,0 +1,62 @@
+package io.github.umafarm.local;
+
+import static io.github.umafarm.local.DailyChecklist.*;
+import static io.github.umafarm.local.DailyFlow.*;
+import static io.github.umafarm.local.DailyLogin.*;
+
+public final class DailyLoginTest {
+    static void check(boolean b) {if(!b) throw new AssertionError("login handoff");}
+    public static void main(String[] args) {
+        DailyLogin wait=new DailyLogin();
+        DailyFlow flow=new DailyFlow();
+        check(flow.beforeFirstJob());
+        Step start=DailyNavigation.start(ARENA);
+        flow.submitted(start);
+        check(flow.beforeFirstJob());
+        // Relative times from a cold boot. The original window appears briefly
+        // between the contract and cached account activities.
+        wait.begin(12,0);
+        check(wait.window("com.gs.android.menu.contracts.PreLoginContractsActivity",13));
+        check(!wait.mayRead(13));
+        check(wait.poll(0,GAME_WINDOW,13,true)==WAIT);
+        check(wait.poll(2858,GAME_WINDOW,12,true)==WAIT);
+        check(wait.window("com.gs.android.accountloginlib.activity.CacheLoginActivity",14));
+        check(wait.poll(3338,GAME_WINDOW,14,true)==WAIT);
+        check(wait.window("com.gs.android.menu.WelcomeActivity",15));
+        check(wait.poll(4590,GAME_WINDOW,15,true)==WAIT);
+        check(wait.poll(7613,GAME_WINDOW,12,true)==WAIT);
+        check(wait.poll(8550,GAME_WINDOW,12,true)==WAIT);
+        check(wait.poll(8813,GAME_WINDOW,12,true)==RESUME);
+        check(!flow.eligible(start,new DailyChecklist(255,4,0,0,0,0),15));
+        flow.submitted(new Step(HOME,ARENA,525,1220,0,"竞技场"));
+        check(!flow.beforeFirstJob());
+        flow=new DailyFlow();
+        flow.submitted(new Step(CLAIM,REWARD,360,1081,1,"task"));
+        check(!flow.beforeFirstJob());
+        flow=new DailyFlow();flow.completed(ARENA);check(!flow.beforeFirstJob());
+
+        wait.begin(1,0);
+        check(wait.poll(30,OTHER,1,true)==STOP);
+        wait.begin(1,0);
+        check(wait.poll(300,MISSING,-1,false)==WAIT && wait.poll(3000,MISSING,-1,false)==STOP);
+        wait.begin(1,10);
+        check(wait.poll(20,GAME_WINDOW,2,true)==WAIT);
+        check(!wait.mayRead(2));
+        check(!wait.window("android.app.Dialog",2) && !wait.mayRead(2));
+        wait.window("jp.co.cygames.umamusume_activity.UmamusumeActivity",2);
+        check(wait.mayRead(2));
+        check(wait.poll(900,GAME_WINDOW,2,true)==WAIT);
+        check(wait.poll(2400,GAME_WINDOW,2,false)==WAIT);
+        check(wait.poll(2600,GAME_WINDOW,2,true)==WAIT);
+        check(wait.poll(3900,GAME_WINDOW,2,true)==RESUME);
+        wait.begin(2,0);
+        wait.window("com.gs.android.menu.WelcomeActivity",2);
+        check(!wait.mayRead(2));
+        check(wait.poll(90000,GAME_WINDOW,2,true)==TIMEOUT);
+        wait.begin(2,0);
+        wait.window("com.buma.appiconchanger.UmamusumeActivityAlias3",3);
+        check(wait.mayRead(3));
+        check(!wait.mayRead(-1));
+        System.out.println("Login window replay and foreign focus guards OK");
+    }
+}
