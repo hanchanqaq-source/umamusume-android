@@ -98,6 +98,14 @@ final class DailyRoutine {
         rewards=p.getInt("rewardMask",15)&15;
     }
 
+    String selectedJobs() {
+        StringBuilder names=new StringBuilder();
+        for (int i:ORDER) if ((original & 1<<i)!=0) {
+            if (names.length()>0) names.append("、");
+            names.append(NAMES[i]);
+        }
+        return names.toString();
+    }
     int allowed() {return rewards & p.getInt("rewardMask",15);}
     private void complete(int job) {
         visited|=1<<job;

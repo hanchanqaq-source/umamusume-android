@@ -14,7 +14,15 @@ final class DailyFrames {
     // durations must not be charged to the next image request.
     static final class StreamWatch {
         private long firstMiss=-1;
-        private int intervalRetries;
+        private int intervalRetries,loginPauses;
+        private boolean repaired;
+        // Per-run limits survive fresh frames and a reset of the request timer.
+        boolean reconnect(boolean stalled) {
+            if (!stalled) return ++loginPauses<=3;
+            if (repaired) return false;
+            repaired=true;
+            return true;
+        }
         boolean missing(long now) {
             if (firstMiss<0) firstMiss=now;
             return now-firstMiss>=4000;

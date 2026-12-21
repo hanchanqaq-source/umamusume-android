@@ -173,8 +173,16 @@ public final class FarmService extends AccessibilityService {
         daily.firstText=null;
         daily.badFrames=daily.lateFrames=0;
         daily.watch.reset();
+        if (inGame && streaming) {
+            if (!sharedDaily() || !daily.watch.reconnect(stalled) || !ProjectionProbe.pauseDaily()) {
+                finish("共享取图未恢复，请在游戏主页重新启动日常");return;
+            }
+            worker.execute(()->{if (reader!=null) reader.clearCache();});
+            android.util.Log.i("UmaDaily",stalled ? "shared paused · no frames" : "shared paused · login");
+        }
         if (stalled) {
-            if (!switchDailySource("共享未取得新画面")) return;
+            record("共享画面未更新，正在重新连接");
+            if (stop!=null) stop.setText("停止 · 重连读屏");
         } else {
             record("等待游戏登录 · 账号和条款请自行核对，回游戏后继续");
             if (stop!=null) stop.setText("停止 · 等待游戏登录");
@@ -189,26 +197,6 @@ public final class FarmService extends AccessibilityService {
         return true;
     }
 
-    private boolean switchDailySource(String reason) {
-        if (!inGame || login==null || !mayWaitForLogin() || !routine.current(this) ||
-                !sharedDaily() || !ProjectionProbe.dailyDisplayOpen()) {
-            finish("共享或日常设置已变化，未继续操作");
-            return false;
-        }
-        // A deliberate local release only. User-initiated projection stops
-        // still end the session via projectionClosed().
-        streaming=false;
-        projectionMode="";
-        ProjectionProbe.closeProbe();
-        daily.switchToScreenshots();
-        routine.interrupted();
-        worker.execute(()->{if (reader!=null) reader.clearCache();});
-        record(reason+"，本次改用无障碍截图，重新核对游戏窗口");
-        if (stop!=null) stop.setText("停止 · 已切换取图");
-        android.util.Log.i("UmaDaily","switched to accessibility · "+reason);
-        return true;
-    }
-
     private void pollLogin(int token) {
         if (!valid(token) || login==null) return;
         long now=SystemClock.elapsedRealtime();
@@ -220,29 +208,27 @@ public final class FarmService extends AccessibilityService {
             if (login.mayRead(id)) status=windowStatus(root);
             decision=login.poll(now,owner,id,status==CLEAR,status==OVERLAPPED && sharedDaily());
         } catch (RuntimeException unavailable) { /* never resume on an unverified surface */ }
-        if (decision==DailyLogin.SWITCH_SOURCE) {
-            if (switchDailySource("登录窗口重叠")) main.postDelayed(()->pollLogin(token),400);
-            return;
-        }
         if (decision==DailyLogin.WAIT) {
             main.postDelayed(()->pollLogin(token),300);
             return;
         }
         if (decision!=DailyLogin.RESUME || !mayWaitForLogin() || !routine.current(this)) {
             android.util.Log.i("UmaDaily","login stop reason="+decision+" window="+status);
-            if (decision==DailyLogin.TIMEOUT && status==OVERLAPPED) {
-                finish("游戏窗口仍有重叠，请关闭遮挡后再启动");return;
+            if (decision==DailyLogin.OVERLAP_TIMEOUT || decision==DailyLogin.TIMEOUT && status==OVERLAPPED) {
+                finish("登录窗口仍重叠。请保留游戏，在主页重新启动日常");return;
             }
             finish(decision==DailyLogin.TIMEOUT ? "登录等待超时，请回游戏主页再启动" : "登录期间游戏离开前台或设置变化，已停止");
             return;
         }
+        if (inGame && streaming && (!sharedDaily() || !ProjectionProbe.resumeDaily())) {
+            finish("系统共享未恢复，请在游戏主页重新启动日常");return;
+        }
         dailyWindow=id;
         login=null;
         routine.interrupted();
-        if (streaming) ProjectionProbe.discardBeforeResume();
         began=now;
         record("已回到游戏，重新核对当前页面");
-        android.util.Log.i("UmaDaily","login resume");
+        android.util.Log.i("UmaDaily","login resume source="+(streaming ? "shared" : "accessibility"));
         if (inGame) monitorReview(token);
         if (valid(token)) again(350);
     }
@@ -293,6 +279,7 @@ public final class FarmService extends AccessibilityService {
         stadiumFirst = null;
         routine=batch || inspect ? new DailyRoutine(this,prefs,mode) : null;
         daily = dailyMode ? new DailyCapture(batch ? "daily_flow" : mode, shop ? getSharedPreferences("shop_ledger", MODE_PRIVATE) : null) : null;
+        if (batch) android.util.Log.i("UmaDaily","start jobs="+routine.selectedJobs()+" source="+(streaming ? "shared" : "accessibility"));
         if (daily!=null && daily.scan>=0) DailyScanDialog.store(daily.scan,"",this);
         dailyWindow = -1;
         login=null;

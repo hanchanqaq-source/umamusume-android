@@ -28,7 +28,7 @@ public final class ProjectionProbe extends Service {
     private long previous = -1;
     private boolean closed;
     private int delivered;
-    private boolean dailyRun,drained;
+    private boolean dailyRun,drained,paused;
     private long requestedAt;
     private static final String CHANNEL = "read_only_probe";
 
@@ -71,7 +71,7 @@ public final class ProjectionProbe extends Service {
     // Called on main only, after the service verified full-screen game focus.
     static boolean open() {
         ProjectionProbe p = active;
-        if (p == null || p.closed || p.projection == null) return false;
+        if (p == null || p.closed || p.projection == null || p.display!=null) return false;
         Rect area = p.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         int w=area.width(), h=area.height();
         if (w<=0 || h<=0 || (long)w*h>5000000) return false;
@@ -86,7 +86,7 @@ public final class ProjectionProbe extends Service {
     /** Copy only the newest available buffer, never reuse a prior bitmap. */
     static Bitmap latest() {
         ProjectionProbe p = active;
-        if (p == null || p.closed || p.images == null || !p.dailyRun && p.delivered>=FrameProbe.LIMIT)
+        if (p == null || p.closed || p.paused || p.images == null || !p.dailyRun && p.delivered>=FrameProbe.LIMIT)
             throw new IllegalStateException();
         // Discard queued buffers after OCR or a gesture. Only a newly produced
         // frame may count toward the next pair. Never reuse the previous page.
@@ -124,9 +124,39 @@ public final class ProjectionProbe extends Service {
         return active!=null && active.dailyRun ? active.requestedAt : fallback;
     }
     static long stamp() { return active == null ? -1 : active.previous; }
-    static boolean dailyDisplayOpen() {
+    // Pause the output before login activities can accumulate frames. Keep the
+    // same live consent and VirtualDisplay. Never reopen a stopped projection.
+    static boolean pauseDaily() {
         ProjectionProbe p=active;
-        return p!=null && p.dailyRun && !p.closed && p.projection!=null && p.display!=null && p.images!=null;
+        if (p==null || !p.dailyRun || p.closed || p.paused || p.projection==null ||
+                p.display==null || p.images==null) return false;
+        try {
+            p.display.setSurface(null);
+            p.paused=true;
+            p.drained=false;
+            return true;
+        } catch (RuntimeException unavailable) {return false;}
+    }
+
+    static boolean resumeDaily() {
+        ProjectionProbe p=active;
+        if (p==null || !p.dailyRun || p.closed || !p.paused || p.projection==null ||
+                p.display==null || p.images==null) return false;
+        ImageReader old=p.images, next=null;
+        try {
+            next=ImageReader.newInstance(old.getWidth(),old.getHeight(),PixelFormat.RGBA_8888,3);
+            p.display.setSurface(next.getSurface());
+            p.images=next;
+            p.paused=false;
+            p.drained=false;
+            // Preserve the timestamp watermark. latest() also discards the first
+            // queued buffer so login images cannot become new action candidates.
+            return true;
+        } catch (RuntimeException unavailable) {return false;}
+        finally {
+            ImageReader unused=p.images==old ? next : old;
+            if (unused!=null) try {unused.close();} catch (RuntimeException ignored) {}
+        }
     }
     static void closeProbe() { if (active != null) active.release(); }
     private void release() {

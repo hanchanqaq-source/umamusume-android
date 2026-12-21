@@ -9,6 +9,13 @@ public final class DailyFramesTest {
     private static boolean visible(GameViewport.Source s) {return GameViewport.daily(720,1280,s)!=null;}
     public static void main(String[] args) {
         DailyFrames.StreamWatch watch=new DailyFrames.StreamWatch();
+        check(watch.reconnect(false)); // login
+        check(watch.reconnect(true));  // frozen stream
+        watch.reset();
+        check(!watch.reconnect(true));
+        check(watch.reconnect(false)); // separate burst of login activities
+        check(watch.reconnect(false));
+        check(!watch.reconnect(false));
         check(!watch.missing(5));
         check(!watch.missing(4004));
         watch.reset();

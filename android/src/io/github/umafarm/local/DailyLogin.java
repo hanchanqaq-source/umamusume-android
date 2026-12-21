@@ -3,8 +3,7 @@ package io.github.umafarm.local;
 /** A pause before the first job. No screenshots, taps or login decisions here. */
 final class DailyLogin {
     static final int MISSING=0, GAME_WINDOW=1, OTHER=2;
-    static final int WAIT=0, RESUME=1, STOP=2, TIMEOUT=3, SWITCH_SOURCE=4;
-    private boolean switched;
+    static final int WAIT=0, RESUME=1, STOP=2, TIMEOUT=3, OVERLAP_TIMEOUT=4;
     private long overlapSince;
     private int overlapped=-1;
     private int original,main=-1,login=-1,candidate=-1;
@@ -13,7 +12,6 @@ final class DailyLogin {
         original=id;
         began=now;
         main=login=candidate=overlapped=-1;
-        switched=false;
         missingSince=-1;
     }
     static boolean signIn(String name) {
@@ -38,8 +36,7 @@ final class DailyLogin {
     boolean mayRead(int id) {
         return id>=0 && id!=login && (id==original || id==main);
     }
-    // A possible duplicate surface is a reason to release our own projection,
-    // never a reason to look through an obstruction or authorize a gesture.
+    // Diagnose a persistent duplicate separately. It never authorizes input.
     static boolean sameSurface(CharSequence title,CharSequence other,boolean application,
                                boolean full,boolean focused,boolean active) {
         return application && full && !focused && !active && title!=null && other!=null &&
@@ -60,12 +57,9 @@ final class DailyLogin {
         missingSince=-1;
         if (owner!=GAME_WINDOW || !clear || duplicate || !mayRead(id)) {
             candidate=-1;
-            if (owner==GAME_WINDOW && mayRead(id) && duplicate && !clear && !switched) {
+            if (owner==GAME_WINDOW && mayRead(id) && duplicate && !clear) {
                 if (overlapped!=id) {overlapped=id;overlapSince=now;}
-                if (now-overlapSince>=1800) {
-                    switched=true;
-                    return SWITCH_SOURCE;
-                }
+                if (now-overlapSince>=8000) return OVERLAP_TIMEOUT;
             }
             return WAIT;
         }

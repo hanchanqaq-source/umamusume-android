@@ -62,7 +62,7 @@ public final class DailyLoginTest {
         wait.begin(12,0);
         check(wait.poll(100,GAME_WINDOW,12,false,true)==WAIT);
         check(wait.poll(1100,GAME_WINDOW,12,false,true)==WAIT);
-        check(wait.poll(2200,GAME_WINDOW,12,false,true)==SWITCH_SOURCE);
+        check(wait.poll(2200,GAME_WINDOW,12,false,true)==WAIT);
         check(wait.poll(4300,GAME_WINDOW,12,false,true)==WAIT);
         check(wait.poll(4900,GAME_WINDOW,12,true,false)==WAIT);
         check(wait.poll(6250,GAME_WINDOW,12,true,false)==RESUME);
@@ -82,11 +82,27 @@ public final class DailyLoginTest {
         wait.window("com.gs.android.menu.WelcomeActivity",17);
         check(wait.poll(2000,GAME_WINDOW,17,false,true)==WAIT);
         check(wait.poll(3000,GAME_WINDOW,12,false,true)==WAIT);
-        check(wait.poll(4800,GAME_WINDOW,12,false,true)==SWITCH_SOURCE);
+        check(wait.poll(4800,GAME_WINDOW,12,false,true)==WAIT);
         check(wait.poll(5000,GAME_WINDOW,12,true,false)==WAIT);
         check(wait.poll(6250,GAME_WINDOW,12,false,true)==WAIT);
         check(wait.poll(8100,GAME_WINDOW,12,true,false)==WAIT);
         check(wait.poll(9320,GAME_WINDOW,12,true,false)==RESUME);
+        // Earlier cold boot: contracts -> cached login -> welcome -> game.
+        // A duplicate must not reroute to a different capture source.
+        wait.begin(10,0);
+        wait.window("com.gs.android.menu.contracts.PreLoginContractsActivity",11);
+        check(wait.poll(3196,GAME_WINDOW,10,true)==WAIT);
+        wait.window("com.gs.android.accountloginlib.activity.CacheLoginActivity",12);
+        wait.window("com.gs.android.menu.WelcomeActivity",13);
+        wait.window("com.buma.appiconchanger.UmamusumeActivityAlias3",10);
+        check(wait.poll(8100,GAME_WINDOW,10,false,true)==WAIT);
+        check(wait.poll(9986,GAME_WINDOW,10,false,true)==WAIT);
+        check(wait.poll(10200,GAME_WINDOW,10,true,false)==WAIT);
+        check(wait.poll(11400,GAME_WINDOW,10,true,false)==RESUME);
+        wait.begin(10,0);
+        check(wait.poll(8100,GAME_WINDOW,10,false,true)==WAIT);
+        check(wait.poll(16099,GAME_WINDOW,10,false,true)==WAIT);
+        check(wait.poll(16100,GAME_WINDOW,10,false,true)==OVERLAP_TIMEOUT);
         check(!sameSurface(" "," ",true,true,false,false));
         check(sameSurface("game","game",true,true,false,false));
         check(!sameSurface("game","game",true,true,true,false));
