@@ -43,7 +43,10 @@ final class DailyRoutine {
     private int unknown;
     private String issue="";
     String pendingPage(Screen screen) {
-        if (screen.title()) {
+        if (screen.recordFading) {
+            unknown=0;
+            waiting=screen.reason;
+        } else if (screen.title()) {
             unknown=0;
             waiting=flow.titleSent ? "已点开始，等待进入游戏" :
                     flow.canStart(routeJob()) ? "标题页 · 等待开始提示" : "已回标题页，请核对上一步";
@@ -151,7 +154,7 @@ final class DailyRoutine {
 
     static final class Screen {
         Step step;
-        boolean checked;
+        boolean checked,recordFading;
         String source="",reason="";
         boolean title() {return DailyNavigation.START.equals(source) || DailyNavigation.BLINK.equals(source);}
         MissionRoute.Page page;
@@ -245,7 +248,7 @@ final class DailyRoutine {
 
     Screen read(Bitmap image,Ocr reader,long stamp) throws Exception {
         Screen result=fast(image,reader,stamp);
-        if (result.step!=null || !result.source.isEmpty() || result.page!=null) return result;
+        if (result.step!=null || result.recordFading || !result.source.isEmpty() || result.page!=null) return result;
         // Probe the full screen only on repeated misses. Do not continually run
         // a detector during animations. A proposed close needs a second fresh scan.
         if (!flow.checkingNotice() && unknown%6!=2) return result;
@@ -333,6 +336,16 @@ final class DailyRoutine {
             return result;
         }
         if (enabled(ARENA) && !flow.legendEntered && !waitingJelly) {
+            int record=ArenaRecord.read(image.getWidth(),image.getHeight(),image::getPixel,
+                    (x,y,r,b)->reader.readEvent(image,x,y,r,b));
+            if (record!=ArenaRecord.NONE) {
+                if (record==ArenaRecord.READY) result.step=ArenaRecord.step();
+                else {
+                    result.recordFading=true;
+                    result.reason="新高分 · 等待 TAP 亮起";
+                }
+                return result;
+            }
             Step match=ArenaScreen.read(image,reader,flow.arena,loadout,arenaIcons);
             if (match!=null) {result.step=match;return result;}
             // Never dispatch unrelated jobs or generic OCR buttons mid-match.
@@ -488,6 +501,12 @@ final class DailyRoutine {
     }
 
     boolean pair(Screen screen,long captured,long now) {
+        if (screen.recordFading) {
+            pendingLegend=null;
+            stadiumFirst=null;
+            flow.recordFaded(captured,now);
+            return false;
+        }
         Step s=screen.step;
         boolean matched=flow.pair(s,DailyDialog.read(p),allowed(),captured,now);
         if (screen.sample!=null) {

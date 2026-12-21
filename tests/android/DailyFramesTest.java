@@ -8,6 +8,16 @@ public final class DailyFramesTest {
     private static void check(boolean ok) {if (!ok) throw new AssertionError("daily frames");}
     private static boolean visible(GameViewport.Source s) {return GameViewport.daily(720,1280,s)!=null;}
     public static void main(String[] args) {
+        DailyFrames.Dock dock=new DailyFrames.Dock();
+        check(!dock.shouldSearch(false,true));
+        check(!dock.shouldSearch(true,false));
+        check(dock.shouldSearch(true,true));
+        dock.moved();
+        check(!dock.shouldSearch(true,true));
+        dock.progress();
+        check(dock.shouldSearch(true,true));
+        dock.moved();
+        check(!dock.shouldSearch(true,true));
         DailyFrames.StreamWatch watch=new DailyFrames.StreamWatch();
         check(watch.reconnect(false)); // login
         check(watch.reconnect(true));  // frozen stream

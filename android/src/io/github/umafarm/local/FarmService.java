@@ -367,7 +367,7 @@ public final class FarmService extends AccessibilityService {
         android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
     }
     private long stopMovedAt;
-    private boolean triedOtherSide;
+    private final DailyFrames.Dock dailyDock=new DailyFrames.Dock();
     private void moveDailyStop(boolean remember) {
         if (!running || routine==null || daily==null || !daily.batch || daily.observe ||
                 stop==null || !stop.isShown()) return;
@@ -382,7 +382,7 @@ public final class FarmService extends AccessibilityService {
         }
         routine.stopLeft=left;
         if (remember) prefs.edit().putBoolean("dailyStopLeft",left).apply();
-        triedOtherSide=true;
+        dailyDock.moved();
         stopMovedAt=SystemClock.elapsedRealtime();
         routine.interrupted();
         if (streaming) ProjectionProbe.discardBeforeResume();
@@ -410,7 +410,7 @@ public final class FarmService extends AccessibilityService {
         // Keep the stop control away from the reader's text and portrait regions.
         if (routine!=null && !daily.sale()) {
             stopMovedAt=-1;
-            triedOtherSide=false;
+            dailyDock.progress();
             if (execute && daily.batch && !daily.observe) {
                 routine.stopLeft=prefs.getBoolean("dailyStopLeft",false);
                 stop.setOnLongClickListener(v->{moveDailyStop(true);return true;});
@@ -968,11 +968,11 @@ public final class FarmService extends AccessibilityService {
         DailyFlow.Step action=screen.step;
         if (flow.hint().isEmpty()) {finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;}
         // A failed whole-screen read may simply be the dock covering a label.
-        // Move our own view at most once on an unknown page. A verified target
+        // Move our own view at most once per unrecognized step. A verified target
         // under the dock also requires a new pair before any reservation.
         boolean obscured=action!=null && action.x>0 &&
                 DailyFrames.overlapsStop(flow.stopLeft,action.x,action.y,action.x,action.y);
-        if (obscured || !triedOtherSide && action==null && screen.checked && screen.reason.isEmpty()) {
+        if (obscured || dailyDock.shouldSearch(screen.checked,action==null && screen.reason.isEmpty())) {
             if (stop==null || !stop.isShown()) {finish("停止按钮不可见，已暂停");return;}
             moveDailyStop(false);
             if (valid(token)) again(480);
@@ -998,7 +998,8 @@ public final class FarmService extends AccessibilityService {
                     action.type==DailyFlow.HOME ? (action.value==1 ? "主页 · 重试" : "主页 · 进入")+DailyChecklist.NAMES[action.job] :
                     "核对"+DailyChecklist.NAMES[action.job];
             if (stop!=null) stop.setText("停止 · "+status);
-            again(screen.title() ? 280 : action==null ? 630 : streaming ? 245 : 410);
+            boolean recordPanel=screen.recordFading || action!=null && action.type==DailyFlow.HIGH_SCORE;
+            again(recordPanel && streaming ? 165 : screen.title() ? 280 : action==null ? 630 : streaming ? 245 : 410);
             return;
         }
         if (!foreground("游戏已离开前台，未继续操作")) return;
@@ -1024,6 +1025,7 @@ public final class FarmService extends AccessibilityService {
         }
         if (action.x==0) {
             flow.observed(this,action);
+            dailyDock.progress();
             op.transition.reset();
             android.util.Log.i("UmaDaily","observed action="+action.type+" job="+action.job);
             began=now;
@@ -1049,6 +1051,7 @@ public final class FarmService extends AccessibilityService {
                 began=SystemClock.elapsedRealtime();
                 op.transition.reset();
                 flow.delivered(action,began);
+                dailyDock.progress();
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
                         (action.job==DailyChecklist.RACE ? " pt="+flow.support+" value="+action.value : ""));
                 if (action.type>=DailyFlow.EVENT_LIMITED && action.type<=DailyFlow.EVENT_EXIT) {
@@ -1058,7 +1061,8 @@ public final class FarmService extends AccessibilityService {
                     if (stop!=null) stop.setText("停止 · "+flow.last);
                     again(1150);return;
                 }
-                flow.last=action.type==DailyFlow.CLOSE_NOTICE ? "已关闭公告，重新识别页面" :
+                flow.last=action.type==DailyFlow.HIGH_SCORE ? "已确认新高分，继续核对结算" :
+                        action.type==DailyFlow.CLOSE_NOTICE ? "已关闭公告，重新识别页面" :
                         action.type==DailyFlow.START_TITLE ? "已点开始，等待进入游戏" :
                         action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
                         action.type==DailyFlow.LATER ? "已关闭特卖提醒，继续结算" :

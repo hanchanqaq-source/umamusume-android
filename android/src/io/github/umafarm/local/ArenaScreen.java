@@ -39,13 +39,7 @@ final class ArenaScreen {
     }
     static Step read(Bitmap b,Ocr o,ArenaRound round,int mask,int[][] refs) throws Exception {
         if (b.getWidth()!=720 || b.getHeight()!=1280) return null;
-        // The record is an optional overlay on the five-runner payout. TAP alone
-        // also appears outside the arena and must never be used as a generic shortcut.
-        if (at(b,90,312,0xd1fb42) && at(b,90,364,0x2dcc70) && at(b,90,385,0xace905) &&
-                at(b,40,779,0xadeb04) && at(b,79,817,0x42d17f) && at(b,619,787,0xd1fb42) &&
-                at(b,135,563,0xffffff) && at(b,619,603,0xffffff) && at(b,605,936,0x77c90b) &&
-                text(b,o,171,386,417,481).equals("更新高分") && text(b,o,294,1054,447,1129).equals("TAP"))
-            return step(HIGH_SCORE,360,1092,0,"更新高分");
+        // The caller handles the blinking high-score overlay before normal controls.
         // A weekly promotion may cover the entire team lobby before its RP is visible.
         // Match the reward banner as well as the single continue button, never a generic dialog.
         if (at(b,192,512,0x77c90b) && at(b,616,513,0x77c90b) && at(b,611,218,0x2dcc70) &&
@@ -82,7 +76,7 @@ final class ArenaScreen {
                 if (rp>0) return step(LINEUP,360,1080,rp,"双方阵容");
             }
         }
-        if (green(b,193,327) && green(b,154,671) && green(b,385,905) && at(b,612,927,0xede6e3) &&
+        if (green(b,286,327) && green(b,154,671) && green(b,385,905) && at(b,612,927,0xede6e3) &&
                 text(b,o,354,307,430,350).equals("道具") && text(b,o,150,892,265,930).equals("取消")) {
             int rp=ArenaRound.cost(text(b,o,346,820,396,846),text(b,o,540,818,585,846),
                     text(b,o,455,917,568,941),dots(b,253,855,31),dots(b,444,855,31));

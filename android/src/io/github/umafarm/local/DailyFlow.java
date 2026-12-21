@@ -135,9 +135,16 @@ final class DailyFlow {
         if (!eligible(s,d,mask) || now<captured || now-captured>1800 ||
                 s.type==FAST_FORWARD && s.value==1 && (!inWindow(captured) || !inWindow(now)) ||
                 s.type==HOME && s.value==1 && (!retryReady(s.job,captured) || !retryReady(s.job,now))) {prior=null;return false;}
-        if (!s.same(prior) || captured<=when || now-when>5200) {prior=s;when=captured;return false;}
+        if (!s.same(prior) || captured<=when || now-when>(s.type==HIGH_SCORE ? ArenaRecord.PAIR_MS : 5200)) {prior=s;when=captured;return false;}
         prior=null;
         return true;
+    }
+
+    // Only the identical, independently verified ribbon may bridge the blink.
+    // A dim frame is never a match and never refreshes the time of the first read.
+    void recordFaded(long captured,long now) {
+        if (prior==null || prior.type!=HIGH_SCORE || captured<=when || now<captured ||
+                now-when>ArenaRecord.PAIR_MS) prior=null;
     }
 
     void interrupted() {

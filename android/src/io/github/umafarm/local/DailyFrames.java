@@ -10,6 +10,15 @@ final class DailyFrames {
         return y1>=STOP_Y-4 && y0<=STOP_Y+STOP_H+4 &&
                 (left ? x0<=STOP_W+4 : x1>=720-STOP_W-4);
     }
+    // Only one exploratory move while waiting on the same step. A previous
+    // title-screen move must not disable recovery later in the run.
+    static final class Dock {
+        private boolean tried;
+        boolean shouldSearch(boolean checked,boolean unknown) {return !tried && checked && unknown;}
+        void moved() {tried=true;}
+        void progress() {tried=false;}
+    }
+
     // Count time spent waiting specifically for buffers. OCR, login and gesture
     // durations must not be charged to the next image request.
     static final class StreamWatch {

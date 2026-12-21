@@ -8,7 +8,47 @@ public final class DailyRecoveryTest {
     static final DailyChecklist d=new DailyChecklist(255,4,0,0,0,0);
     static Step s(int type) {return new Step(type,ARENA,1,2,0,"verified");}
     static Step score() {return new Step(HIGH_SCORE,ARENA,360,1092,0,"更新高分");}
+    static int banner(int x,int y) {
+        if (x==312 && y==282 || x==619 && y==787) return 0xd1fb42;
+        if (x==360 && y==323) return 0x2dcc70;
+        if (x==403 && y==349 || x==40 && y==779) return 0xadeb04;
+        if (x==79 && y==817) return 0x42d17f;
+        if (x==135 && y==563 || x==619 && y==603) return 0xffffff;
+        if (x==605 && y==936) return 0x77c90b;
+        return 0;
+    }
+    static void testRecord() throws Exception {
+        DailyNavigation.Text text=(l,t,r,b)->l==171 ? "更新高分" : "TAP";
+        for (boolean left:new boolean[]{true,false}) {
+            FrameHealth.Pixels pixels=(x,y)->{
+                check(!DailyFrames.overlapsStop(left,x,y,x,y));
+                return banner(x,y);
+            };
+            check(ArenaRecord.read(720,1280,pixels,text)==ArenaRecord.READY);
+            check(ArenaRecord.read(720,1280,pixels,(l,t,r,b)->l==171?"更新高分":"")==ArenaRecord.FADING);
+            check(ArenaRecord.read(720,1280,pixels,(l,t,r,b)->l==171?"其他提示":"TAP")==ArenaRecord.NONE);
+            check(ArenaRecord.read(720,1280,(x,y)->x==360?0:banner(x,y),text)==ArenaRecord.NONE);
+            check(ArenaRecord.read(720,1280,(x,y)->0xffffff,text)==ArenaRecord.NONE);
+            check(ArenaRecord.read(719,1280,pixels,text)==ArenaRecord.NONE);
+        }
+        DailyFlow flow=new DailyFlow();
+        flow.submitted(s(ALL_RESULTS));flow.submitted(s(SCOREBOARD));
+        check(!flow.pair(ArenaRecord.step(),d,15,100,130));
+        flow.recordFaded(300,320);
+        check(flow.pair(ArenaRecord.step(),d,15,550,580));
+        check(!flow.pair(ArenaRecord.step(),d,15,620,650));
+        flow.recordFaded(2900,2940);
+        check(!flow.pair(ArenaRecord.step(),d,15,3100,3130));
+        flow.submitted(ArenaRecord.step());
+        check(!flow.eligible(ArenaRecord.step(),d,15));
+        check(flow.eligible(s(BONUS),d,15));
+        DailyFlow other=new DailyFlow();
+        check(!other.pair(s(TRIALS),d,15,100,110));
+        other.recordFaded(180,200);
+        check(!other.pair(s(TRIALS),d,15,280,290));
+    }
     public static void main(String[] args) throws Exception {
+        testRecord();
         for (int plain:new int[]{0xffffff,0x80d000,0x000000}) {
             check(DailyWait.detect((x,y)->plain,(l,t,r,b)->{throw new AssertionError("no label");})==0);
         }
