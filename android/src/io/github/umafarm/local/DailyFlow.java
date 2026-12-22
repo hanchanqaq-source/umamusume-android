@@ -42,6 +42,9 @@ final class DailyFlow {
     boolean canStart(int job) {
         return !submittedAny && completed==0 && canReturn(job) && !race.active();
     }
+    boolean needsLeftClear() {
+        return race.sorting() || (legendEntered && legendRun!=null && legendRun.needsLeftClear());
+    }
     boolean checkingNotice() {return prior!=null && prior.type==CLOSE_NOTICE;}
     private Step prior;
     private long when;

@@ -99,7 +99,7 @@ final class DailyPanels {
         if (job!=RACE && job!=LEGEND || !at(474,1255,0x3cc608)) return null;
         if (at(152,180,0x61c406) && at(98,917,0xffffff) && at(278,1078,0xfbfbff) &&
                 label(119,1065,321,1096).equals("每日挑戰內容") &&
-                read(166,904,289,939).equals("伍競技場"))
+                (read(166,904,289,939).equals("伍競技場") || read(190,903,292,941).equals("競技場")))
             return new Step(CHALLENGE,job,198,1074,0,"每日挑战内容");
         if (at(99,1103,0x7ecc0a) && at(84,991,0xffffff) && at(411,994,0xffffff) &&
                 read(104,1090,161,1123).equals("返回") && label(316,757,506,801).equals("每日挑戰內容") &&

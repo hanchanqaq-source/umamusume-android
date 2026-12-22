@@ -16,6 +16,9 @@ final class DailyLegend {
         race.submit(race.step(EXTREME,1));
         race.submit(race.step(RACE_DETAIL,1));
     }
+    boolean needsLeftClear() {
+        return race.sorting() || stage==LEGEND_LINEUP || stage==LEGEND_STANDING;
+    }
     static int gap(int grade,String line) {
         if (grade<1 || grade>4) return 0;
         String prefix="距離★"+(grade+1)+"還有";

@@ -1,6 +1,7 @@
 package io.github.umafarm.local;
 
 import android.graphics.Bitmap;
+import static io.github.umafarm.local.ArenaAnchors.near;
 import static io.github.umafarm.local.DailyFlow.*;
 import static io.github.umafarm.local.DailyChecklist.ARENA;
 
@@ -8,10 +9,6 @@ import static io.github.umafarm.local.DailyChecklist.ARENA;
 final class ArenaScreen {
     private static Step step(int type,int x,int y,int value,String key) {
         return new Step(type,ARENA,x,y,value,key);
-    }
-    private static boolean near(int c,int rgb,int delta) {
-        return Math.abs((c>>16&255)-(rgb>>16&255))<=delta &&
-                Math.abs((c>>8&255)-(rgb>>8&255))<=delta && Math.abs((c&255)-(rgb&255))<=delta;
     }
     private static boolean at(Bitmap b,int x,int y,int rgb) {return near(b.getPixel(x,y),rgb,18);}
     private static boolean green(Bitmap b,int x,int y) {
@@ -62,8 +59,7 @@ final class ArenaScreen {
                     if (round.returning()) return step(RESULT,0,0,rp,"队伍竞技场");
                     return rp==0 ? step(EMPTY_RP,0,0,0,"RP") : step(MATCH,360,842,rp,"现有队伍");
                 }
-                if (rp>0 && at(b,36,249,0xffffff) && at(b,36,519,0xffffff) && at(b,36,789,0xffffff) &&
-                        at(b,243,461,0xa48be5) && at(b,243,731,0xa48be5) && at(b,243,1001,0xa48be5) &&
+                if (rp>0 && ArenaAnchors.opponents(b::getPixel) &&
                         (text(b,o,381,189,435,218).equals("對手") || (at(b,590,473,0xe5e4fc) &&
                         at(b,590,743,0xe5e4fc) && at(b,590,1013,0xe5e4fc) && at(b,651,1076,0xffffff))))
                     return round.opponent(rp);
@@ -78,7 +74,11 @@ final class ArenaScreen {
         }
         if (green(b,286,327) && green(b,154,671) && green(b,385,905) && at(b,612,927,0xede6e3) &&
                 text(b,o,354,307,430,350).equals("道具") && text(b,o,150,892,265,930).equals("取消")) {
-            int rp=ArenaRound.cost(text(b,o,346,820,396,846),text(b,o,540,818,585,846),
+            String before=text(b,o,346,820,396,846),after=text(b,o,540,818,585,846);
+            // Narrow digits can leave an empty OCR result. Align with the first counter
+            // only on a miss, never replace a conflicting reading.
+            if (after.isEmpty()) after=text(b,o,540,820,585,846);
+            int rp=ArenaRound.cost(before,after,
                     text(b,o,455,917,568,941),dots(b,253,855,31),dots(b,444,855,31));
             if (rp>0) return entry(b,rp,mask,round.picked(),refs);
         }
@@ -95,8 +95,7 @@ final class ArenaScreen {
                 at(b,659,1196,0xfbfbfb) && at(b,660,1135,0xffffff) && at(b,660,1155,0xfefcfa) &&
                 at(b,647,1171,0x8e5022) && at(b,674,1172,0x8b4e21) && at(b,651,1165,0x9f5d2c))
             return step(FAST_FORWARD,658,1166,round.skipAttempt(),"跳过逐场动画");
-        if (at(b,144,172,0x9bd129) && at(b,144,336,0x9bd129) && at(b,144,500,0x9bd129) &&
-                at(b,144,664,0x9bd129) && at(b,144,828,0x9bd129) && next(b,o,1112) &&
+        if (ArenaAnchors.scoreboard(b::getPixel) && next(b,o,1112) &&
                 text(b,o,65,158,86,188).equals("1") && text(b,o,65,814,86,844).equals("5"))
             return step(SCOREBOARD,360,1112,0,"五场总表");
         if (green(b,302,1225) && green(b,429,1226) && at(b,438,1172,0xbd4331) &&

@@ -55,10 +55,48 @@ public final class DailyFramesTest {
         check(!watch.intervalRetry());
         watch.reset();
         check(watch.intervalRetry());
+        // Daily, standalone claim and the two dock positions share one measured footprint.
+        for (int[] region : new int[][]{
+            {584,470,649,501}, {548,477,551,492}, {400,233,712,268},
+            {541,241,575,269}, {250,266,466,327}, {248,208,491,267},
+            {268,269,420,316}, {260,303,450,352}, {286,327,286,327},
+            {144,336,144,336}, {105,348,393,436}, {151,338,681,366},
+            {318,331,548,365}, {590,473,590,473}
+        }) for (boolean left : new boolean[]{true,false})
+            check(!DailyFrames.overlapsStop(left,region[0],region[1],region[2],region[3]));
+        check(DailyFrames.STOP_Y+DailyFrames.STOP_H<336);
+        check(DailyFrames.SALE_Y>131 && DailyFrames.SALE_Y+DailyFrames.STOP_H<316);
         check(DailyFrames.overlapsStop(true,15,262,90,289));
-        check(DailyFrames.overlapsStop(false,453,354,654,379));
+        check(DailyFrames.overlapsStop(false,563,280,654,318));
         check(!DailyFrames.overlapsStop(true,453,354,654,379));
         check(!DailyFrames.overlapsStop(false,15,262,90,289));
+        for (int[] region : new int[][]{
+            {94,253,173,295},{60,266,79,278},{126,320,126,320},{27,320,138,347},{177,195,534,311}
+        }) check(!DailyFrames.overlapsStop(false,region[0],region[1],region[2],region[3]));
+        DailyFlow active=new DailyFlow();
+        check(!active.needsLeftClear());
+        for (int type : new int[]{COURSE,EXTREME,RACE_DETAIL,SORT_OPEN}) active.race.submit(active.race.step(type,3));
+        check(active.needsLeftClear());
+        active.race.submit(active.race.step(SORT_SCORE,3));
+        check(active.needsLeftClear());
+        active.race.submit(active.race.step(SORT_OK,3));
+        check(!active.needsLeftClear());
+        DailyLegend legend=new DailyLegend("测试","测试","测试",true);
+        active.legendEntered=true;
+        active.legendRun=legend;
+        for (int type : new int[]{LEGEND_LINEUP,LEGEND_TICKET,LEGEND_STANDING,LEGEND_BONUS}) {
+            legend.submit(legend.step(type));
+            check(active.needsLeftClear()==(type==LEGEND_LINEUP || type==LEGEND_STANDING));
+        }
+        dock.progress();
+        check(dock.shouldMove(true,true,false,false,false));
+        check(!dock.shouldMove(false,true,true,true,false));
+        check(dock.shouldMove(true,false,true,true,false));
+        dock.moved();
+        check(!dock.shouldMove(true,false,true,true,false));
+        check(dock.shouldMove(true,true,true,true,false));
+        check(dock.shouldMove(false,false,false,false,true));
+        check(!dock.shouldMove(false,false,true,false,false));
         for (boolean left:new boolean[]{false,true}) {
             check(!DailyFrames.overlapsStop(left,305,260,401,349));
             check(!DailyFrames.overlapsStop(left,5,1200,710,1250));

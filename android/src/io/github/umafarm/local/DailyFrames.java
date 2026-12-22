@@ -3,7 +3,7 @@ package io.github.umafarm.local;
 /** Quality gate for fixed-size daily screens. It never authorizes a gesture. */
 final class DailyFrames {
     static final int ATTEMPTS=12;
-    static final int STOP_Y=270, STOP_W=271, STOP_H=104;
+    static final int STOP_Y=276, STOP_W=164, STOP_H=54, SALE_Y=194;
     // Fixed 720 x 1280 game surface. Keep OCR source regions and taps outside
     // the chosen dock, including text padding and a small edge margin.
     static boolean overlapsStop(boolean left,int x0,int y0,int x1,int y1) {
@@ -15,6 +15,11 @@ final class DailyFrames {
     static final class Dock {
         private boolean tried;
         boolean shouldSearch(boolean checked,boolean unknown) {return !tried && checked && unknown;}
+        boolean shouldMove(boolean left,boolean needsLeft,boolean checked,boolean unknown,boolean obscured) {
+            if (obscured) return true;
+            if (needsLeft) return left;
+            return shouldSearch(checked,unknown);
+        }
         void moved() {tried=true;}
         void progress() {tried=false;}
     }

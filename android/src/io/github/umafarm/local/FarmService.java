@@ -484,6 +484,7 @@ public final class FarmService extends AccessibilityService {
         dailyDock.moved();
         stopMovedAt=SystemClock.elapsedRealtime();
         routine.interrupted();
+        worker.execute(()->{if (reader!=null) reader.clearCache();});
         if (streaming) ProjectionProbe.discardBeforeResume();
         if (login==null) stop.setText(remember ? "停止 · 长按换边" : "停止 · 换边重读");
         android.util.Log.i("UmaDaily",remember ? "dock manual" : "dock clear and reread");
@@ -515,17 +516,23 @@ public final class FarmService extends AccessibilityService {
                 stop.setOnLongClickListener(v->{moveDailyStop(true);return true;});
                 stop.setContentDescription("轻点停止日常，长按左右换边");
             }
-            p.gravity=(routine.stopLeft ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
+        }
+        // Match the fixed 720x1280 capture coordinates even when system font scaling changes.
+        if (daily!=null && daily.roster==null) {
+            boolean left=routine!=null && !daily.sale() && routine.stopLeft;
+            p.gravity=(left ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
+            p.y=daily.sale() ? DailyFrames.SALE_Y : DailyFrames.STOP_Y;
+            stop.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,18);
+            stop.setIncludeFontPadding(false);
+            stop.setMaxLines(2);
             stop.setMaxWidth(DailyFrames.STOP_W);
             stop.setMaxHeight(DailyFrames.STOP_H);
+            stop.setMinWidth(110);
+            stop.setMinHeight(48);
             stop.setEllipsize(android.text.TextUtils.TruncateAt.END);
             stop.setGravity(Gravity.CENTER);
-            stop.setPadding(7*dp,7*dp,7*dp,7*dp);
-        }
-        // Keep the sale balance and opening count (0..131) clear on the list and receipt.
-        if (daily != null) p.y = routine!=null && !daily.sale() ? DailyFrames.STOP_Y : daily.sale() ? 194 : daily.roster!=null ? 1000 : !daily.claim.isEmpty() ? 470 :
-                getResources().getDisplayMetrics().heightPixels / 2 +
-                Math.round(getResources().getDisplayMetrics().widthPixels * (daily.legend ? 332 : 450) / 720f);
+            stop.setPadding(6,2,6,2);
+        } else if (daily!=null) p.y=1000;
         getSystemService(WindowManager.class).addView(stop,p);
         record(execute ? "已接入 · 两帧一致才执行" : "已接入 · 只读核对");
     }
@@ -1096,7 +1103,8 @@ public final class FarmService extends AccessibilityService {
         // under the dock also requires a new pair before any reservation.
         boolean obscured=action!=null && action.x>0 &&
                 DailyFrames.overlapsStop(flow.stopLeft,action.x,action.y,action.x,action.y);
-        if (obscured || dailyDock.shouldSearch(screen.checked,action==null && screen.reason.isEmpty())) {
+        if (dailyDock.shouldMove(flow.stopLeft,flow.flow.needsLeftClear(),screen.checked,
+                action==null && (flow.stopLeft || screen.reason.isEmpty()),obscured)) {
             if (stop==null || !stop.isShown()) {finish("停止按钮不可见，已暂停");return;}
             moveDailyStop(false);
             if (valid(token)) again(480);
