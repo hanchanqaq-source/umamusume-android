@@ -37,7 +37,46 @@ public final class ShopPolicyTest {
         return p;
     }
 
+    private static Frame merged(Stage stage,int[] stock,boolean proved) {
+        return new Frame(stage,ShopPolicy.COINS,12000,stage==EMPTY?0:2500,
+                stage==QUESTION || stage==RECEIPT ? 9500 : -1,stock,proved);
+    }
+
+    private static ShopPolicy twoItems(int[] list,boolean proved) {
+        ShopPolicy p=new ShopPolicy();
+        check(p.decide(merged(EMPTY,list,proved),merged(EMPTY,list,proved))==SELECT_ALL);
+        check(p.reread() && p.reread() && p.reread());
+        check(p.decide(merged(SELECTED,list,false),merged(SELECTED,list,false))==DECIDE);
+        return p;
+    }
+
     public static void main(String[] args) {
+        ShopPolicy blocked=selected();
+        check(blocked.reread() && blocked.reread() && blocked.reread() && !blocked.reread());
+        pair(blocked,SELECTED,12000,2500,-1,HOLD);
+        int[] list=STOCK.clone();
+        java.util.Arrays.fill(list,108,324,80);
+        int[] packed=list.clone();
+        packed[213]=118; // the 2 on the second icon
+        java.util.Arrays.fill(packed,216,324,145);
+        Frame q=merged(QUESTION,packed,true);
+        ShopPolicy p=twoItems(list,true);
+        check(p.decide(q,merged(QUESTION,packed,true))==CONFIRM);
+        check(p.reread());
+        check(p.decide(merged(RECEIPT,packed,true),merged(RECEIPT,packed,true))==DONE);
+        check(!p.reread());
+        check(twoItems(list,false).decide(q,merged(QUESTION,packed,true))==HOLD);
+        check(twoItems(list,true).decide(q,merged(QUESTION,packed,false))==HOLD);
+        check(twoItems(list,true).decide(merged(QUESTION,packed,false),merged(QUESTION,packed,false))==HOLD);
+        int[] other=packed.clone();
+        other[215-3]+=52;
+        check(twoItems(list,true).decide(merged(QUESTION,other,true),merged(QUESTION,other,true))==HOLD);
+        p=twoItems(list,true);
+        check(p.decide(q,merged(QUESTION,packed,true))==CONFIRM);
+        other=packed.clone();other[262]+=80;
+        check(p.decide(merged(RECEIPT,other,true),merged(RECEIPT,other,true))==HOLD);
+        list[277]+=22;
+        check(twoItems(list,true).decide(q,merged(QUESTION,packed,true))==HOLD);
         check(ShopPolicy.saleHeader("商店","本日開放次數","還剩0次"));
         check(ShopPolicy.saleHeader("商店","本日開放次數","還剩2次"));
         check(!ShopPolicy.saleHeader("商店","紀念商店","還剩0次"));

@@ -92,8 +92,11 @@ final class ShopReader {
         if (balance <= 0 || cost < 0 || cost > balance || selected != (cost > 0)) return null;
         int[] items = stock(s, false, selected);
         if (items == null) return null;
-        return new Frame(selected ? Stage.SELECTED : Stage.EMPTY, ShopPolicy.COINS,
-                balance, cost, -1, items);
+        if (selected) return new Frame(Stage.SELECTED,ShopPolicy.COINS,balance,cost,-1,items);
+        Frame list=new Frame(Stage.EMPTY,ShopPolicy.COINS,balance,0,-1,items);
+        if (!list.twins() || !ocr.readCaption(s,104,734,130,763).equals("1") ||
+                !ocr.readCaption(s,104,894,130,923).equals("1")) return list;
+        return new Frame(Stage.EMPTY,ShopPolicy.COINS,balance,0,-1,items,true);
     }
 
     private static Frame dialog(Bitmap s, Ocr ocr) throws Exception {
@@ -117,7 +120,17 @@ final class ShopReader {
         int[] items = stock(s, true, false);
         if (items == null) return null;
         return new Frame(question ? Stage.QUESTION : Stage.RECEIPT, ShopPolicy.COINS,
-                before, before - after, after, items);
+                before, before - after, after, items,combinedSecond(s,ocr));
+    }
+
+    private static boolean combinedSecond(Bitmap s,Ocr ocr) throws Exception {
+        if (!ocr.readCaption(s,107,379,129,405).equals("2") ||
+                !ocr.readEvent(s,106,377,131,404).equals("2")) return false;
+        String have=ocr.readCaption(s,302,361,430,397), next=ocr.readCaption(s,493,361,625,397);
+        return have.matches("0|[1-9][0-9]{0,2}") && next.matches("[1-9][0-9]{0,2}") &&
+                have.equals(ocr.readCaption(s,338,362,430,398)) &&
+                next.equals(ocr.readCaption(s,529,362,627,398)) &&
+                Integer.parseInt(next)==Integer.parseInt(have)+2;
     }
 
     // Find every ink column in the entire field before cropping. A lone zero needs
