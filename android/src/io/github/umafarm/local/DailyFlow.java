@@ -22,7 +22,7 @@ final class DailyFlow {
             TASK_TAB=65,REWARD_CLOSE=66,MAIL_HOME=67,MAIL_OPEN=68,NO_EVENT_TAB=69,
             SHOP_LIST=70, SHOP_SCROLL=71, SHOP_OPEN=72, SHOP_CLOSE=73, SHOP_RETURN=74, NO_SALE=75, MAIL_EMPTY=76,
             LEGEND_GRID=77, LEGEND_LINEUP=78, LEGEND_TICKET=79, LEGEND_TAP=80, LEGEND_STANDING=81, LEGEND_BONUS=82, UNREAD_CANCEL=83,
-            OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86;
+            OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86,STORY_CLOSE=87;
     static boolean roster(int type) {return type>=PICK_RUNNER && type<=SORT_DESC;}
     static final class Step {
         final int type,job,x,y,value;
@@ -231,6 +231,7 @@ final class DailyFlow {
             if (s.value==0) return (routes & 1<<s.job)==0;
             return s.value==1 && entry!=null && entry.job==s.job && entry.x==s.x && entry.y==s.y && entry.key.equals(s.key);
         }
+        if (s.type==STORY_CLOSE) return arena.accepts(s,d);
         if (s.job==EVENT || s.type>=EVENT_LIMITED)
             return attempted==0 && !legendEntered && legendCourse.isEmpty() && MissionRoute.valid(s);
         if (s.type==FAST_FORWARD && s.value==1 && (entry==null || entry.type!=FAST_FORWARD ||

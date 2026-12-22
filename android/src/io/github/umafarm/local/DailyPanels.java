@@ -164,6 +164,22 @@ final class DailyPanels {
         int left=remaining.charAt("本日開放次數還剩".length())-'0';
         return opened+left<=3 ? opened*10+left : 0;
     }
+    // A story unlock interrupts the arena payout. The story card itself opens a viewer.
+    // Match the single centered close control and the underlying result, never the card.
+    boolean storyPanel() {
+        return at(186,411,0x7fcc0b) && at(566,411,0x7ecc0b) &&
+                at(340,468,0x77c90b) && at(635,468,0x77c90b) &&
+                at(219,835,0x625d7d) && at(500,835,0x625d7d) &&
+                at(269,870,0x625d7d) && at(449,870,0x625d7d) &&
+                at(180,835,0xfafafa) && at(546,835,0xfafafa) && arenaPayout();
+    }
+    boolean storyText() throws Exception {
+        return label(240,392,480,436).equals("開放賽馬娘故事") &&
+                label(257,694,463,730).equals("已開放賽馬娘故事") &&
+                label(315,814,405,855).equals("關閉");
+    }
+    static Step closeStory() {return new Step(STORY_CLOSE,ARENA,360,835,0,"关闭故事开放提示");}
+
     boolean arenaPayout() {
         return at(30,28,0xdbdae1) && at(114,30,0xdcdae2) && at(138,1220,0xfcb5cf) &&
                 at(221,1228,0xf9a3c2) && at(501,1224,0xb3e085) && at(561,1224,0xbbe489);

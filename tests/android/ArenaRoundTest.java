@@ -10,7 +10,53 @@ public final class ArenaRoundTest {
     static Step replenish(boolean opt,String extra) {
         return ArenaRound.button("RP回復",Arrays.asList("RP0/5","胡蘿蔔果凍（小）×1","RP回復1",extra),"使用",511,1100,opt);
     }
-    public static void main(String[] args) {
+    private static void story() throws Exception {
+        int[][] points={{186,411,0x7fcc0b},{566,411,0x7ecc0b},{340,468,0x77c90b},{635,468,0x77c90b},
+            {219,835,0x625d7d},{500,835,0x625d7d},{269,870,0x625d7d},{449,870,0x625d7d},
+            {180,835,0xfafafa},{546,835,0xfafafa},{30,28,0xdbdae1},{114,30,0xdcdae2},
+            {138,1220,0xfcb5cf},{221,1228,0xf9a3c2},{501,1224,0xb3e085},{561,1224,0xbbe489}};
+        String[] labels={"開放賽馬娘故事","已開放賽馬娘故事","關閉"};
+        DailyPanels p=new DailyPanels((x,y)->{
+            for(int[] dot:points) if(x==dot[0] && y==dot[1]) return dot[2];
+            return 0;
+        },(x,y,r,b)->"",(x,y,r,b)->x==240?labels[0]:x==257?labels[1]:x==315?labels[2]:"");
+        check(p.storyPanel() && p.storyText());
+        for(int[] dot:points) {
+            int color=dot[2];dot[2]=0;
+            check(!p.storyPanel());dot[2]=color;
+        }
+        for(int i=0;i<3;i++) {
+            String before=labels[i];labels[i]=i==2?"觀看":"開放";
+            check(!p.storyText());labels[i]=before;
+        }
+        DailyChecklist d=new DailyChecklist(4,5,0,5,0,0,false,false,0,2);
+        Step story=DailyPanels.closeStory();
+        Step back=new Step(RETURN_TEAM,ARENA,520,1205,0,"返回竞技场");
+        for(int stage:new int[]{0,SCOREBOARD,BONUS,PRESENT}) {
+            DailyFlow f=new DailyFlow();
+            if(stage!=0)f.submitted(new Step(stage,ARENA,360,1177,0,""));
+            check(!f.eligible(new Step(STORY_CLOSE,ARENA,655,562,0,story.key),d,15));
+            check(!f.eligible(story,new DailyChecklist(0,5,0,0,0,0),15));
+            check(!f.pair(story,d,15,1000,1100));
+            f.interrupted();
+            check(!f.pair(story,d,15,2000,2100));
+            check(!f.pair(story,d,15,2700,2850)); // A reused object is not a fresh reading.
+            check(f.pair(DailyPanels.closeStory(),d,15,3400,3500));
+            f.submitted(story);
+            check(!f.eligible(story,d,15) && !f.eligible(new Step(PRESENT,ARENA,360,1177,0,""),d,15));
+            check(f.arena.needsReceipt() && f.eligible(back,d,15));
+            f.submitted(back);
+            check(!f.eligible(story,d,15));
+            f.arena.submit(new Step(RESULT,ARENA,0,0,2,""));
+            f.submitted(new Step(PRESENT,ARENA,360,1177,0,""));
+            check(f.eligible(story,d,15));
+        }
+        ArenaRound a=new ArenaRound();
+        a.submit(a.opponent(3));
+        check(!a.accepts(story,d));
+    }
+    public static void main(String[] args) throws Exception {
+        story();
         Step join=ArenaRound.button("隊伍競技場",Arrays.asList("RP3/5","消耗RP1"),"參賽！",510,1120,false);
         check(join!=null && join.value==3);
         for (String s:new String[]{"寶石","消耗RP2","使用道具","RP0/5","RP2/5","購買","補充TP"})

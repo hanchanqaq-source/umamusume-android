@@ -295,6 +295,7 @@ final class DailyRoutine {
                 case TRIALS:return "竞赛大厅 · 可进入队伍竞技场";
                 case MATCH:return "竞技场 · 剩 "+s.value+" RP · 可用原队参赛";
                 case ARENA_JOIN:return "竞技场 · 参赛需 1 RP";
+                case STORY_CLOSE:return "竞技场 · 赛马娘故事已开放，可关闭提示";
                 case HIGH_SCORE:return "新高分记录 · 可继续结算";
                 case OFFER_OPEN:return "限时特卖开放 · 可前往核对商品";
                 case OFFER_CANCEL:return "限时特卖开放 · 关闭提醒后继续";
@@ -399,6 +400,15 @@ final class DailyRoutine {
             return result;
         }
         DailyPanels panels=panels(image,reader);
+        if (panels.storyPanel()) {
+            result.checked=true;
+            Step close=DailyPanels.closeStory();
+            if (enabled(ARENA) && !waitingJelly && !missions.active() &&
+                    flow.eligible(close,DailyDialog.read(p),allowed()) && panels.storyText()) {
+                result.step=close;
+            } else result.reason="故事开放提示 · 等待核对或关闭";
+            return result;
+        }
         int offer=panels.saleNotice();
         if (offer>0) {
             // A modal owns the whole frame. Never match the blurred page behind it.
@@ -787,6 +797,8 @@ final class DailyRoutine {
                 (!enabled(step) || !flow.eligible(step,DailyDialog.read(p),allowed()) || !flow.routeSale)) return false;
         if ((step.type==MAIL_EMPTY || step.type==RACE_CLOSE || roster(step.type) || step.type>=TASK_TAB && step.type<=NO_EVENT_TAB) &&
                 (!enabled(step) || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
+        if (step.type==STORY_CLOSE && (screen==null || !screen.checked || screen.step!=step ||
+                !enabled(step) || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==LATER && !flow.arena.accepts(step,DailyDialog.read(p))) return false;
         if (step.type>=CLUB_OPEN && step.type<=FEWER && !flow.eligible(step,DailyDialog.read(p),allowed())) return false;
         if (step.type==CLUB_TAB && (step.x==195)!=request.endsWith(ClubReader.SHOES)) return false;

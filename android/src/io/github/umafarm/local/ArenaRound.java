@@ -21,7 +21,7 @@ final class ArenaRound {
     Step opponent(int rp) {
         return new Step(OPPONENT,ARENA,158,336+270*(opponent-1),rp,"第"+opponent+"位对手");
     }
-    private boolean switched,saleDismissed,promotionSeen,recordSeen;
+    private boolean switched,saleDismissed,promotionSeen,recordSeen,storyDismissed;
     static final String[] ITEMS={"幹勁UP甜點","晴天娃娃","雨天娃娃","內側閘位抽籤球","外側閘位抽籤球"};
     static boolean validItems(int mask) {
         return (mask & ~31)==0 && Integer.bitCount(mask)<=2 && (mask&6)!=6 && (mask&24)!=24;
@@ -59,6 +59,9 @@ final class ArenaRound {
     boolean accepts(Step s,DailyChecklist d) {
         if (!d.pending(ARENA) || s.job!=ARENA) return false;
         switch (s.type) {
+            case STORY_CLOSE:return !storyDismissed && s.same(DailyPanels.closeStory()) &&
+                    (stage==PRESENT || stage==BONUS || stage==SCOREBOARD ||
+                    stage==0 && !joined && lastRace==0 && !results);
             case HIGH_SCORE:return !recordSeen && (stage==SCOREBOARD || stage==BONUS ||
                     stage==0 && !joined && lastRace==0 && !results) &&
                     s.x==360 && s.y==1092 && s.value==0 && "更新高分".equals(s.key);
@@ -92,6 +95,12 @@ final class ArenaRound {
         }
     }
     void submit(Step s) {
+        if (s.type==STORY_CLOSE) {
+            // This is not a round receipt. Wait for the return button and the lobby RP.
+            storyDismissed=true;
+            stage=PRESENT;
+            return;
+        }
         if (s.type==HIGH_SCORE) {
             recordSeen=true;
             // A new service session can resume at the record panel. No RP is charged here.
@@ -113,7 +122,7 @@ final class ArenaRound {
         if (s.type==ARENA_REFILL) refilled=true;
         if (s.type==RESULT) {
             stage=items=expected=skips=0;
-            switched=saleDismissed=recordSeen=false;
+            switched=saleDismissed=recordSeen=storyDismissed=false;
             joined=false;
             refilled=false;
             advanced=false;

@@ -1133,6 +1133,7 @@ public final class FarmService extends AccessibilityService {
                     action.job==DailyChecklist.RACE && action.type>=DailyFlow.COURSE ? "核对"+flow.flow.race.hint() :
                     action.type==DailyFlow.SKIP ? "核对"+action.key+action.value+"张券" :
                     action.type==DailyFlow.RETURN_HOME ? action.key+" · 回主页" :
+                    action.type==DailyFlow.STORY_CLOSE ? "核对故事开放提示" :
                     action.type==DailyFlow.PROMOTION ? "核对晋级奖励" :
                     action.type==DailyFlow.HIGH_SCORE ? "核对新高分" :
                     action.type==DailyFlow.OFFER_OPEN ? "已选金币全买 · 核对特卖入口" :
@@ -1225,6 +1226,7 @@ public final class FarmService extends AccessibilityService {
                         action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
                         action.type==DailyFlow.OFFER_OPEN ? "前往限时特卖，核对商品和金币" :
                         action.type==DailyFlow.OFFER_CANCEL ? "已关闭特卖提醒，继续日常" :
+                        action.type==DailyFlow.STORY_CLOSE ? "已点关闭故事提示，继续核对结算" :
                         action.type==DailyFlow.LATER ? "已关闭特卖提醒，继续结算" :
                         action.type==DailyFlow.PICK_RUNNER ? "已选 "+action.value+" 分，核对草地和距离适性" :
                         action.type==DailyFlow.SKIP ? action.key+" · 已尝试用 "+action.value+" 张现有券，等待结果" :
