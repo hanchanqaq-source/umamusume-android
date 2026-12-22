@@ -11,6 +11,16 @@ final class ArenaRound {
     private boolean results;
 
     private int stage,items,expected,skips;
+    int opponent=3;
+    boolean autoShort=true;
+    static int slot(int choice) {return choice>=1 && choice<=3 ? choice : 3;}
+    void configure(int choice,boolean auto) {
+        opponent=slot(choice);
+        autoShort=auto;
+    }
+    Step opponent(int rp) {
+        return new Step(OPPONENT,ARENA,158,336+270*(opponent-1),rp,"第"+opponent+"位对手");
+    }
     private boolean switched,saleDismissed,promotionSeen,recordSeen;
     static final String[] ITEMS={"幹勁UP甜點","晴天娃娃","雨天娃娃","內側閘位抽籤球","外側閘位抽籤球"};
     static boolean validItems(int mask) {
@@ -24,6 +34,11 @@ final class ArenaRound {
     }
 
     boolean inProgress() {return stage!=0 || joined || lastRace>0;}
+    // After a game exit, only pre-entry navigation may be repeated.
+    boolean needsReceipt() {
+        return joined || refilled || lastRace>0 || stage==SHORT || stage==FAST_FORWARD ||
+                stage==SCOREBOARD || stage==BONUS || stage==PRESENT || stage==RETURN_TEAM;
+    }
     boolean returning() {return stage==RETURN_TEAM;}
     boolean picking() {return stage==LINEUP || stage==SUPPLY;}
     int skipAttempt() {return skips;}
@@ -34,7 +49,7 @@ final class ArenaRound {
             case MATCH:return "选对手";
             case OPPONENT:return "核对阵容";
             case LINEUP:case SUPPLY:return "核对道具和 RP";
-            case ARENA_JOIN:case SHORT:return "缩短版";
+            case ARENA_JOIN:case SHORT:return autoShort ? "缩短版" : "核对竞赛结果";
             case ALL_RESULTS:case FAST_FORWARD:return "五场结果";
             case SCOREBOARD:case BONUS:case PRESENT:return "结算奖励";
             case RETURN_TEAM:return "核对剩余 RP";
@@ -51,12 +66,12 @@ final class ArenaRound {
                     s.x==360 && s.y==1080 && s.value==0 && "再次晋级奖励".equals(s.key);
             case TRIALS:return !inProgress();
             case MATCH:return (stage==0 || stage==TRIALS) && !joined && lastRace==0 && s.value>=1 && s.value<=5;
-            case OPPONENT:return (stage==MATCH || stage==0) && !joined && lastRace==0 && s.value>=1 && s.value<=5;
+            case OPPONENT:return s.same(opponent(s.value)) && (stage==MATCH || stage==0) && !joined && lastRace==0 && s.value>=1 && s.value<=5;
             case LINEUP:return stage==OPPONENT && expected==s.value;
             case SUPPLY:return picking() && Integer.bitCount(s.value)==1 && (items&s.value)==0 && validItems(items|s.value);
             case ARENA_JOIN:return !joined && lastRace==0 && s.value>=1 && s.value<=5 &&
                     (s.key.startsWith("entry:") ? picking() && expected==s.value && s.key.equals("entry:"+items) : stage==0 && items==0);
-            case SHORT:return !switched && lastRace==0 && (stage==0 || stage==ARENA_JOIN);
+            case SHORT:return autoShort && !switched && lastRace==0 && (stage==0 || stage==ARENA_JOIN);
             case ALL_RESULTS:return lastRace==0 && (stage==0 || stage==ARENA_JOIN || stage==SHORT);
             case FAST_FORWARD:return stage==ALL_RESULTS && skips==0 && s.value==0 ||
                     stage==FAST_FORWARD && skips==1 && s.value==1 && s.x==658 && s.y==1166 && "跳过逐场动画".equals(s.key);

@@ -7,6 +7,49 @@ import static io.github.umafarm.local.DailyLogin.*;
 public final class DailyLoginTest {
     static void check(boolean b) {if(!b) throw new AssertionError("login handoff");}
     public static void main(String[] args) {
+        // The user closed the game after the first lobby tap. A missing window
+        // or a different app must never authorize an automatic launch.
+        ReturnGate gate=new ReturnGate();
+        check(gate.poll(0,MISSING)==WAIT && gate.poll(1500,MISSING)==WAIT);
+        check(gate.poll(1700,HELPER)==WAIT && gate.poll(4000,HELPER)==WAIT);
+        check(gate.poll(4200,HELPER)==REOPEN);
+        gate.sent(4200);
+        check(gate.poll(9600,HELPER)==WAIT && gate.poll(10000,MISSING)==WAIT);
+        check(gate.poll(10400,GAME_WINDOW)==RESUME);
+        gate.resumed();
+        check(gate.poll(12500,HELPER)==WAIT && gate.poll(14300,HELPER)==WAIT);
+        check(gate.poll(14400,MISSING)==WAIT && gate.poll(16900,HELPER)==WAIT);
+        check(gate.poll(19300,HELPER)==REOPEN);
+        gate.sent(19300);
+        check(gate.poll(19301,OTHER)==STOP);
+        gate.resumed();
+        check(gate.poll(20000,HELPER)==WAIT && gate.poll(22400,HELPER)==EXHAUSTED);
+        gate=new ReturnGate();
+        check(gate.poll(0,HELPER)==WAIT && gate.poll(2400,OTHER)==STOP);
+        gate=new ReturnGate();
+        check(gate.poll(120,MISSING)==WAIT && gate.poll(9500,MISSING)==STOP);
+        gate=new ReturnGate();
+        gate.sent(110);
+        check(gate.poll(15110,HELPER)==TIMEOUT);
+        gate=new ReturnGate();
+        check(gate.poll(500,HELPER)==WAIT && gate.poll(750,GAME_WINDOW)==RESUME);
+
+        DailyFlow route=new DailyFlow();
+        route.submitted(new Step(HOME,ARENA,525,1220,0,"竞技场"));
+        check(route.reviewOnExit()==0);
+        route.submitted(new Step(TRIALS,ARENA,120,120,0,""));
+        check(route.reviewOnExit()==0);
+        route.submitted(new Step(ARENA_JOIN,ARENA,120,120,1,""));
+        check(route.reviewOnExit()==1<<ARENA);
+        route.arena.submit(new Step(RESULT,ARENA,0,0,0,""));
+        check(route.reviewOnExit()==0);
+        route.submitted(new Step(ARENA_REFILL,ARENA,120,120,1,""));
+        check(route.reviewOnExit()==1<<ARENA);
+        for (int[] pair:new int[][]{{CLAIM,REWARD},{SKIP,RACE},{SEND,CLUB},{LEGEND_ENTER,LEGEND},{PICK,SHOP}}) {
+            route=new DailyFlow();
+            route.submitted(new Step(pair[0],pair[1],100,100,1,"test"));
+            check(route.reviewOnExit()==1<<pair[1]);
+        }
         DailyLogin wait=new DailyLogin();
         DailyFlow flow=new DailyFlow();
         check(flow.beforeFirstJob());
@@ -76,7 +119,7 @@ public final class DailyLoginTest {
         wait.poll(200,GAME_WINDOW,12,false,true);
         wait.poll(500,GAME_WINDOW,12,false,false);
         check(wait.poll(2300,GAME_WINDOW,12,false,true)==WAIT);
-        check(wait.poll(90010,GAME_WINDOW,12,false,true)==TIMEOUT);
+        check(wait.poll(90010,GAME_WINDOW,12,false,true)==OVERLAP_TIMEOUT);
         wait.begin(12,0);
         wait.poll(100,GAME_WINDOW,12,false,true);
         wait.window("com.gs.android.menu.WelcomeActivity",17);
@@ -102,7 +145,16 @@ public final class DailyLoginTest {
         wait.begin(10,0);
         check(wait.poll(8100,GAME_WINDOW,10,false,true)==WAIT);
         check(wait.poll(16099,GAME_WINDOW,10,false,true)==WAIT);
-        check(wait.poll(16100,GAME_WINDOW,10,false,true)==OVERLAP_TIMEOUT);
+        check(wait.poll(16100,GAME_WINDOW,10,false,true)==WAIT);
+        check(wait.poll(27000,GAME_WINDOW,10,true,false)==WAIT);
+        check(wait.poll(28200,GAME_WINDOW,10,true,false)==RESUME);
+        wait.begin(12,0);
+        check(wait.poll(90000,GAME_WINDOW,12,false,true)==OVERLAP_TIMEOUT);
+        check(!DailyLogin.verifiedTwin(false,true,true,true));
+        check(!DailyLogin.verifiedTwin(true,true,false,true));
+        check(!DailyLogin.verifiedTwin(true,true,true,false));
+        check(!DailyLogin.verifiedTwin(true,false,true,true));
+        check(DailyLogin.verifiedTwin(true,true,true,true));
         check(!sameSurface(" "," ",true,true,false,false));
         check(sameSurface("game","game",true,true,false,false));
         check(!sameSurface("game","game",true,true,true,false));

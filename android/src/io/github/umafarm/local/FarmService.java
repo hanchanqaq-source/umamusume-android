@@ -123,9 +123,21 @@ public final class FarmService extends AccessibilityService {
         live = this;
     }
     private DailyLogin login;
-    private boolean mayWaitForLogin() {
-        return running && execute && routine!=null && daily!=null && daily.batch && !daily.observe &&
-                !daily.sale() && routine.flow.beforeFirstJob();
+    private DailyLogin.ReturnGate returns;
+    private boolean outputRestored;
+    private int verifiedPeer=-1;
+    private boolean dailyRunning() {
+        return running && execute && routine!=null && daily!=null && daily.batch && !daily.observe && !daily.sale();
+    }
+    private boolean mayWaitForLogin() {return dailyRunning() && routine.flow.beforeFirstJob();}
+
+    private int returnOwner(AccessibilityNodeInfo root) {
+        int current=owner(root);
+        if (!getSystemService(PowerManager.class).isInteractive() ||
+                getSystemService(KeyguardManager.class).isKeyguardLocked()) return DailyLogin.OTHER;
+        if (current==DailyLogin.MISSING || root!=null && getPackageName().contentEquals(root.getPackageName()))
+            return MainActivity.inFront() ? DailyLogin.HELPER : DailyLogin.MISSING;
+        return current;
     }
 
     private int owner(AccessibilityNodeInfo root) {
@@ -137,7 +149,7 @@ public final class FarmService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (!running) return;
-        if (mayWaitForLogin() && e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+        if ((mayWaitForLogin() || login!=null) && e.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                 GAME.equals(String.valueOf(e.getPackageName()))) {
             String name=String.valueOf(e.getClassName());
             if (login==null && DailyLogin.signIn(name)) pauseBeforeJob(false);
@@ -147,15 +159,16 @@ public final class FarmService extends AccessibilityService {
             foreground("窗口已改变，停止核对");
     }
 
-    // Only a daily startup may pause for a same-package activity transition.
-    // Foreign apps, locked screens and any job already under way still stop immediately.
+    // Only an explicitly started daily run can reconnect after returning to the helper.
     private boolean foreground(String reason) {
         if (login!=null) return false;
         if (game()) return true;
-        if (inGame && mayWaitForLogin()) {
+        if (inGame && dailyRunning()) {
             try {
-                if (owner(getRootInActiveWindow())!=DailyLogin.OTHER) {
-                    pauseBeforeJob(false);
+                int current=returnOwner(getRootInActiveWindow());
+                if (current==DailyLogin.HELPER || current==DailyLogin.MISSING ||
+                        current==DailyLogin.GAME_WINDOW && mayWaitForLogin()) {
+                    pauseWindow(false,current!=DailyLogin.GAME_WINDOW);
                     return false;
                 }
             } catch (RuntimeException unavailable) { /* stop on service failure */ }
@@ -164,9 +177,13 @@ public final class FarmService extends AccessibilityService {
         return false;
     }
 
-    private void pauseBeforeJob(boolean stalled) {
+    private void pauseBeforeJob(boolean stalled) {pauseWindow(stalled,false);}
+
+    private void pauseWindow(boolean stalled,boolean lost) {
         int token=++generation; // Invalidate OCR results, screenshot callbacks and the old monitor.
         login=new DailyLogin();
+        verifiedPeer=-1;
+        outputRestored=false;
         login.begin(dailyWindow,SystemClock.elapsedRealtime());
         routine.interrupted();
         daily.transition.reset();
@@ -174,13 +191,16 @@ public final class FarmService extends AccessibilityService {
         daily.badFrames=daily.lateFrames=0;
         daily.watch.reset();
         if (inGame && streaming) {
-            if (!sharedDaily() || !daily.watch.reconnect(stalled) || !ProjectionProbe.pauseDaily()) {
+            if (!sharedDaily() || (!lost && !daily.watch.reconnect(stalled)) || !ProjectionProbe.pauseDaily()) {
                 finish("共享取图未恢复，请在游戏主页重新启动日常");return;
             }
             worker.execute(()->{if (reader!=null) reader.clearCache();});
             android.util.Log.i("UmaDaily",stalled ? "shared paused · no frames" : "shared paused · login");
         }
-        if (stalled) {
+        if (lost) {
+            record("游戏窗口已离开，正在核实是否回到助手");
+            if (stop!=null) stop.setText("等待游戏 · 点此停止");
+        } else if (stalled) {
             record("共享画面未更新，正在重新连接");
             if (stop!=null) stop.setText("停止 · 重连读屏");
         } else {
@@ -232,22 +252,59 @@ public final class FarmService extends AccessibilityService {
         rereadDaily("读屏中断，重新核对",delay);
     }
 
+    private void reopenGame(int token,long now) {
+        if (!valid(token) || !dailyRunning() || !routine.current(this) ||
+                returnOwner(getRootInActiveWindow())!=DailyLogin.HELPER) {
+            finish("前台或计划已变化，未重开游戏");return;
+        }
+        android.content.Intent intent=MainActivity.gameEntry(getPackageManager());
+        if (intent==null) {finish("找不到繁中服游戏，进度已保留");return;}
+        routine=new DailyRoutine(routine);
+        dailyWindow=verifiedPeer=-1;
+        dailyDock.progress();
+        login.begin(-1,now);
+        returns.sent(now);
+        startActivity(intent);
+        android.util.Log.i("UmaDaily","reopen game attempt="+returns.attempts()+" visited="+routine.visited+" count="+count);
+        record("已重开游戏，保留本轮进度");
+        if (stop!=null) stop.setText("重开游戏中 · 停止");
+        main.postDelayed(()->pollLogin(token),350);
+    }
+
     private void pollLogin(int token) {
         if (!valid(token) || login==null) return;
         long now=SystemClock.elapsedRealtime();
         int decision=DailyLogin.STOP,id=-1,status=BLOCKED;
         try {
             AccessibilityNodeInfo root=getRootInActiveWindow();
-            int owner=owner(root);
+            int owner=returnOwner(root);
+            if (!dailyRunning() || !routine.current(this)) {finish("日常设置变化，已暂停");return;}
+            int route=returns.poll(now,owner);
+            if (route==DailyLogin.REOPEN) {reopenGame(token,now);return;}
+            if (route==DailyLogin.EXHAUSTED) {finish("本轮已重开两次，进度已保留");return;}
+            if (route==DailyLogin.TIMEOUT) {finish("重开后未见游戏窗口，请检查游戏");return;}
+            if (route==DailyLogin.WAIT) {
+                if (owner==DailyLogin.HELPER && !returns.launching() && stop!=null)
+                    stop.setText("即将重开游戏 · 停止");
+                main.postDelayed(()->pollLogin(token),300);return;
+            }
             if (owner==DailyLogin.GAME_WINDOW) id=root.getWindowId();
             if (login.mayRead(id)) status=windowStatus(root);
+            // Reattach the existing output while waiting for a stale mirror to disappear.
+            // Do not read a frame until the foreground window passes the full gate.
+            if (status==OVERLAPPED && inGame && sharedDaily() && !outputRestored) {
+                outputRestored=ProjectionProbe.resumeDaily();
+                android.util.Log.i("UmaDaily","overlap hold, output="+outputRestored);
+                if (!outputRestored) {finish("共享取图未恢复，进度已保留");return;}
+                if (stop!=null) stop.setText("等待登录窗口恢复 · 停止");
+            }
             decision=login.poll(now,owner,id,status==CLEAR,status==OVERLAPPED && sharedDaily());
         } catch (RuntimeException unavailable) { /* never resume on an unverified surface */ }
         if (decision==DailyLogin.WAIT) {
             main.postDelayed(()->pollLogin(token),300);
             return;
         }
-        if (decision!=DailyLogin.RESUME || !mayWaitForLogin() || !routine.current(this)) {
+        if (decision!=DailyLogin.RESUME || !dailyRunning() || !routine.current(this)) {
             android.util.Log.i("UmaDaily","login stop reason="+decision+" window="+status);
             if (decision==DailyLogin.OVERLAP_TIMEOUT || decision==DailyLogin.TIMEOUT && status==OVERLAPPED) {
                 finish("登录窗口仍重叠。请保留游戏，在主页重新启动日常");return;
@@ -255,9 +312,11 @@ public final class FarmService extends AccessibilityService {
             finish(decision==DailyLogin.TIMEOUT ? "登录等待超时，请回游戏主页再启动" : "登录期间游戏离开前台或设置变化，已停止");
             return;
         }
-        if (inGame && streaming && (!sharedDaily() || !ProjectionProbe.resumeDaily())) {
+        if (inGame && streaming && (!sharedDaily() || !outputRestored && !ProjectionProbe.resumeDaily())) {
             finish("系统共享未恢复，请在游戏主页重新启动日常");return;
         }
+        if (inGame && streaming) ProjectionProbe.discardBeforeResume();
+        returns.resumed();
         dailyWindow=id;
         login=null;
         routine.interrupted();
@@ -317,6 +376,8 @@ public final class FarmService extends AccessibilityService {
         if (batch) android.util.Log.i("UmaDaily","start jobs="+routine.selectedJobs()+" source="+(streaming ? "shared" : "accessibility"));
         if (daily!=null && daily.scan>=0) DailyScanDialog.store(daily.scan,"",this);
         dailyWindow = -1;
+        verifiedPeer=-1;
+        returns=new DailyLogin.ReturnGate();
         login=null;
         eventAreas = "";
         ordinaryCrop = null;
@@ -502,12 +563,18 @@ public final class FarmService extends AccessibilityService {
                     other.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             other.getBoundsInScreen(area);
             if (!Rect.intersects(area,display)) continue;
-            if (login==null || twin || !DailyLogin.sameSurface(app.getTitle(),other.getTitle(),
+            if (twin || !DailyLogin.sameSurface(app.getTitle(),other.getTitle(),
                     other.getType()==AccessibilityWindowInfo.TYPE_APPLICATION,area.equals(display),
                     other.isFocused(),other.isActive())) return BLOCKED;
+            if (login==null && other.getId()!=verifiedPeer) return BLOCKED;
+            AccessibilityNodeInfo peer=other.getRoot();
+            boolean gamePeer=peer!=null && peer.getWindowId()==other.getId() && owner(peer)==DailyLogin.GAME_WINDOW;
+            if (!DailyLogin.verifiedTwin(sharedDaily(),true,gamePeer,
+                    login==null || !login.accountWindow(other.getId()))) return OVERLAPPED;
+            verifiedPeer=other.getId();
             twin=true;
         }
-        if (twin) return OVERLAPPED;
+        if (!twin) verifiedPeer=-1;
         if (login==null) dailyWindow=app.getId();
         return CLEAR;
     }
@@ -543,6 +610,9 @@ public final class FarmService extends AccessibilityService {
         try {
             if (inGame && !foreground("游戏不在前台，计划停止")) return;
             if (!inGame && !game()) {
+                if (dailyRunning() && age>2000 && returnOwner(getRootInActiveWindow())==DailyLogin.HELPER) {
+                    pauseWindow(false,true);return;
+                }
                 if (age > 15000) finish("游戏不在前台，计划停止");
                 else again(650);
                 return;
@@ -1167,7 +1237,7 @@ public final class FarmService extends AccessibilityService {
                 again(action.type==DailyFlow.RETURN_HOME ? 2300 : 1200);
             }
             @Override public void onCancelled(GestureDescription gesture) {
-                if (valid(token)) finish("日常点按取消，不重试");
+                if (valid(token) && foreground("日常点按时游戏已离开")) finish("日常点按取消，不重试");
             }
         },main)) finish("本次点按未送出，请检查服务状态");
     }

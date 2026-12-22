@@ -88,6 +88,10 @@ final class DailyFlow {
         race=new DailyRace(support,requested);
         this.priorClub=priorClub;
     }
+    int reviewOnExit() {
+        return attempted | (arena.needsReceipt() ? 1<<ARENA : 0) |
+                (pendingClaim!=0 ? 1<<REWARD : 0) | (picked!=0 ? 1<<SHOP : 0);
+    }
     boolean waitingFor(int job) {return (attempted & 1<<job)!=0;}
     boolean canCloseRace() {
         return !resultClosed && (waitingFor(RACE) || priorTickets && beforeFirstJob() && !submittedAny);

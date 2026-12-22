@@ -1,17 +1,41 @@
 package io.github.umafarm.local;
 
-/** A pause before the first job. No screenshots, taps or login decisions here. */
+/** Screen-free pause during sign-in or a foreground transition. */
 final class DailyLogin {
     static final int MISSING=0, GAME_WINDOW=1, OTHER=2;
     static final int WAIT=0, RESUME=1, STOP=2, TIMEOUT=3, OVERLAP_TIMEOUT=4;
-    private long overlapSince;
-    private int overlapped=-1;
+    static final int HELPER=3, REOPEN=5, EXHAUSTED=6;
+    // One budget for an entire daily run. A disappearing game window alone
+    // is not proof of an exit. Wait for a stable return to our own activity.
+    static final class ReturnGate {
+        private long lost=-1,helperSince=-1,sentAt=-1;
+        private int attempts;
+        int poll(long now,int owner) {
+            if (owner==GAME_WINDOW) {lost=helperSince=-1;return RESUME;}
+            if (owner!=HELPER && owner!=MISSING) return STOP;
+            if (sentAt>=0) return now-sentAt>=15000 ? TIMEOUT : WAIT;
+            if (lost<0) lost=now;
+            if (now-lost>=8500) return STOP;
+            if (owner!=HELPER) {helperSince=-1;return WAIT;}
+            if (helperSince<0) helperSince=now;
+            if (now-helperSince<2400) return WAIT;
+            return attempts<2 ? REOPEN : EXHAUSTED;
+        }
+        void sent(long now) {attempts++;sentAt=now;}
+        boolean launching() {return sentAt>=0;}
+        int attempts() {return attempts;}
+        void resumed() {sentAt=lost=helperSince=-1;}
+    }
+    static boolean verifiedTwin(boolean shared,boolean sameSurface,boolean sameGame,boolean notSigningIn) {
+        return shared && sameSurface && sameGame && notSigningIn;
+    }
+    boolean accountWindow(int id) {return id>=0 && id==login;}
     private int original,main=-1,login=-1,candidate=-1;
     private long began,missingSince=-1,stableSince;
     void begin(int id,long now) {
         original=id;
         began=now;
-        main=login=candidate=overlapped=-1;
+        main=login=candidate=-1;
         missingSince=-1;
     }
     static boolean signIn(String name) {
@@ -22,7 +46,7 @@ final class DailyLogin {
     // Called only for TYPE_WINDOW_STATE_CHANGED events of the game package.
     boolean window(String name,int id) {
         if (signIn(name)) {
-            candidate=main=overlapped=-1;
+            candidate=main=-1;
             login=id;
             return true;
         }
@@ -47,8 +71,7 @@ final class DailyLogin {
     }
     int poll(long now,int owner,int id,boolean clear,boolean duplicate) {
         if (owner==OTHER) return STOP;
-        if (now-began>=90000) return TIMEOUT;
-        if (owner!=GAME_WINDOW || !mayRead(id) || !duplicate || clear) overlapped=-1;
+        if (now-began>=90000) return duplicate && !clear ? OVERLAP_TIMEOUT : TIMEOUT;
         if (owner==MISSING) {
             candidate=-1;
             if (missingSince<0) missingSince=now;
@@ -57,10 +80,6 @@ final class DailyLogin {
         missingSince=-1;
         if (owner!=GAME_WINDOW || !clear || duplicate || !mayRead(id)) {
             candidate=-1;
-            if (owner==GAME_WINDOW && mayRead(id) && duplicate && !clear) {
-                if (overlapped!=id) {overlapped=id;overlapSince=now;}
-                if (now-overlapSince>=8000) return OVERLAP_TIMEOUT;
-            }
             return WAIT;
         }
         // The switch between two login activities can expose the game for a few hundred ms.

@@ -235,12 +235,13 @@ final class DailyDialog {
         host.label(list,"轻点悬浮条停止，长按左右换边。下次会记住你选的位置。",14,INK,true,5);
         host.label(list,"从哪里开始",15,GREEN,true,13);
         host.label(list,"开启无障碍。推荐使用「系统连续读屏」。标题页会等完整的 TAP TO START。从转蛋或编组强化等页面启动时，助手会核实底部导航，再点「主页面」。",14,MUTED,false,3);
+        host.label(list,"误关游戏后回到助手，稍等片刻会自动重开，每轮最多 2 次。轻点悬浮条可取消。已提交但没拿到回执的项目标为待核对。切到其他应用或锁屏不会自动拉回游戏。",14,MUTED,false,3);
         host.label(list,"如果画面停住",15,GREEN,true,13);
         host.label(list,"登录最多等 90 秒，账号和条款由你确认。登录时暂停取图，回到游戏后沿用原共享。首项开始前遇到断帧会尝试重新连接一次。看不清时悬浮条会尝试换边，重新核对两张新图。联网和加载会延长等待，未确认结果不会重复消费。",14,MUTED,false,3);
         String[] help={
             "核对鞋或锦旗后每天最多发一次。自动读取自己的请求卡，未读清时保留待核对记录，能确认大厅就继续后续项目。",
             "按可见角色名和升星提示找对手。首次请在 2 分钟内回助手核对版本。已授权的版本会核对头像、碎片和赛道，按每日竞赛的选手设置出赛，只用 1 张传奇券，不带道具。",
-            "从主页进入队伍竞技场，沿用原队，选第三位对手。默认不带道具，每轮核对消耗 1 RP。自动开缩短版，查看五场总表，回到竞技场才计一轮。",
+            "从主页进入队伍竞技场，沿用原队，按你选的第 1、2 或 3 位匹配对手。默认不带道具，每轮核对消耗 1 RP。默认开启缩短版，查看五场总表，回到竞技场才计一轮。",
             "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会查找主页「限定」标志，进入限时特卖后自动全选和兑换，含屏外商品，可能用完普通金币。",
             "勾选后从主页进入任务，查看限定活动和进度，最多打开 5 组、滑动 4 次。识别结果在「查看活动」。不会直接挑战、开局或领取。",
             "按三组颜色选地点和材料，点完成保存。需在游戏里手动派遣。",
@@ -286,7 +287,8 @@ final class DailyDialog {
             case CLUB:return ClubRequestDialog.summary(host);
             case LEGEND:return legend(host);
             case ARENA:return d.arenaStatus()+(d.rounds>0 && !d.limited ? " · 已打 "+d.rounds+" 轮" : "")+
-                    "\n缩短版 · "+(p.getBoolean("arenaItemsEnabled",false) ? itemNames(p.getInt("arenaItems",1)) : "不使用道具");
+                    "\n第"+ArenaRound.slot(p.getInt("arenaOpponent",3))+"位 · "+
+                    (p.getBoolean("arenaAutoShort",true)?"自动缩短":"沿用游戏")+" · "+(p.getBoolean("arenaItemsEnabled",false) ? itemNames(p.getInt("arenaItems",1)) : "不使用道具");
             case RACE:
                 int n=p.getInt("dailyTickets",0);
                 return (p.getBoolean("dailySupport",false) ? "支援 Pt · 木星盃" : "金币 · 月光賞")+
@@ -490,6 +492,32 @@ final class DailyDialog {
             tabs.addView(modes[i],host.weighted(0));
         }
         refresh.run();
+        host.label(list,"选择对手",16,INK,true,13);
+        int[] opponent={ArenaRound.slot(p.getInt("arenaOpponent",3))};
+        LinearLayout slots=host.row(list,7);
+        android.widget.Button[] rows=new android.widget.Button[3];
+        Runnable select=()->{
+            for(int index=0;index<rows.length;index++) {
+                boolean selected=opponent[0]==index+1;
+                android.widget.Button b=rows[index];
+                b.setSelected(selected);
+                b.setTextColor(selected?WHITE:INK);
+                b.setBackground(host.shape(selected?GREEN:0xffeff5f2,12));
+                b.setText((selected?"✓ ":"")+"第 "+(index+1)+" 位");
+            }
+        };
+        for (int i=0;i<rows.length;i++) {
+            int position=i+1;
+            android.widget.Button b=rows[i]=host.button("",INK,PALE,v->{opponent[0]=position;select.run();});
+            b.setTextSize(14);
+            b.setPadding(0,0,0,0);
+            b.setMinHeight(host.dp(46));
+            slots.addView(b,host.weighted(i==0?0:6));
+        }
+        select.run();
+        host.label(list,"按游戏列表从上到下选择，沿用现有队伍。",13,MUTED,false,6);
+        CheckBox shortMode=check(list,"自动开启缩短版",p.getBoolean("arenaAutoShort",true));
+        host.label(list,"取消后保留游戏里的开关状态。",13,MUTED,false,0);
         LinearLayout heading=host.row(list,14);
         host.label(heading,"比赛道具",16,INK,true,0).setLayoutParams(host.weighted(0));
         android.widget.TextView count=host.label(heading,"",13,GREEN,true,0);
@@ -533,7 +561,6 @@ final class DailyDialog {
         }
         display.run();
         host.label(list,"每轮各用 1 个。天气、闸位各限一种，缺少道具时暂停。",13,MUTED,false,9);
-        host.label(list,"沿用原队 · 选第三位对手 · 自动缩短版",13,GREEN,true,6);
         AlertDialog dialog=new AlertDialog.Builder(host).setTitle("竞技场设置").setView(scroll)
                 .setPositiveButton("保存",null).setNegativeButton("取消",null).show();
         dialog.getButton(-1).setOnClickListener(v->{
@@ -546,6 +573,7 @@ final class DailyDialog {
                 for(int i=0;i<5;i++) if ((mask[0]&1<<i)!=0 && refs[i]==null) {host.message("缺少该道具的核对图，请取消选择");return;}
             }
             today(d).putBoolean("arenaItemsEnabled",mask[0]!=0).putInt("arenaItems",mask[0]==0 ? p.getInt("arenaItems",1) : mask[0])
+                    .putInt("arenaOpponent",opponent[0]).putBoolean("arenaAutoShort",shortMode.isChecked())
                     .putBoolean("arenaUseSmall",limited[0] && jelly.isChecked() && cap>0)
                     .putBoolean("arenaLimited",limited[0]).putBoolean("arenaEmpty",false)
                     .putInt("arenaGoal",target).putInt("arenaLimitRP",cap).apply();

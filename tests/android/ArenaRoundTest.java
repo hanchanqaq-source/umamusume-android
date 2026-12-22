@@ -22,6 +22,19 @@ public final class ArenaRoundTest {
         for (String s:new String[]{"寶石","胡蘿蔔果凍（大）","RP1/5","RP回復5","胡蘿蔔果凍（小）×2","付費","購買"})
             check(replenish(true,s)==null);
         DailyChecklist normal=new DailyChecklist(4,5,0,5,0,0,false,false,0,2);
+        for(int value=1;value<=3;value++) {
+            ArenaRound choice=new ArenaRound();
+            choice.configure(value,false);
+            Step selected=choice.opponent(4);
+            check(selected.x==158 && selected.y==336+270*(value-1) && selected.value==4);
+            check(choice.accepts(selected,normal));
+            check(!choice.accepts(new Step(OPPONENT,ARENA,158,selected.y+270,4,selected.key),normal));
+            check(!choice.accepts(new Step(SHORT,ARENA,360,1064,0,"开启缩短版"),normal));
+            check(choice.accepts(race(1),normal));
+        }
+        ArenaRound fallback=new ArenaRound();
+        fallback.configure(-1,true);
+        check(fallback.opponent(2).y==876 && fallback.autoShort);
         Step weekly=new Step(PROMOTION,ARENA,360,1080,0,"再次晋级奖励");
         Step tab=new Step(TRIALS,ARENA,209,920,0,"队伍竞技场");
         Step lobby=new Step(MATCH,ARENA,360,842,4,"现有队伍");
@@ -67,7 +80,7 @@ public final class ArenaRoundTest {
             Step enterRace=new Step(ARENA_JOIN,ARENA,511,901,3,"entry:"+supplies);
             check(!run.accepts(enterRace,normal));
             for(int type:new int[]{TRIALS,MATCH,OPPONENT,LINEUP}) {
-                Step next=new Step(type,ARENA,10,20,3,"route");
+                Step next=type==OPPONENT ? run.opponent(3) : new Step(type,ARENA,10,20,3,"route");
                 check(run.accepts(next,normal));run.submit(next);
                 check(!run.accepts(next,normal));
             }

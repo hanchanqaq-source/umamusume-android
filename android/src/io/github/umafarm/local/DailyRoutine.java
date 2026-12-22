@@ -11,7 +11,7 @@ import static io.github.umafarm.local.DailyFlow.*;
 /** A bounded foreground session. Only verified navigation and job controls imply an action. */
 final class DailyRoutine {
     final DailyFlow flow;
-    final DailyFrames.Recovery recovery=new DailyFrames.Recovery();
+    final DailyFrames.Recovery recovery;
     private boolean inspectNext;
     private final MissionRoute missions=new MissionRoute();
     private boolean leavingMissions;
@@ -43,11 +43,13 @@ final class DailyRoutine {
     int visited;
     private int started,review,skipped;
     private boolean arenaSettled;
+    int reopens;
     String report(String result) {
         int pending=review | flow.attempted;
         if (flow.picked!=0) pending|=1<<SHOP;
         String lines=DailyChecklist.runReport(original | visited,visited,started,pending,skipped,support);
-        if ((review & 1<<LEGEND)!=0) lines+="\n传奇 · 首次请核对版本后再参赛";
+        if (reopens>0) lines+="\n游戏已重开 "+reopens+" 次 · 按原计划接续";
+        if ((review & 1<<LEGEND)!=0 && approved==null) lines+="\n传奇 · 首次请核对版本后再参赛";
         if (flow.missingTabs!=0) lines+="\n任务页未见单独活动标签";
         if ((flow.emptyPages & ~flow.missingTabs)!=0) {
             java.util.ArrayList<String> names=new java.util.ArrayList<>();
@@ -97,6 +99,7 @@ final class DailyRoutine {
 
     DailyRoutine(Context c,SharedPreferences p,String mode) {
         this.p=p;
+        recovery=new DailyFrames.Recovery();
         DailyChecklist d=DailyDialog.read(p);
         day=d.day;
         int available=mask(c,p,d);
@@ -123,7 +126,30 @@ final class DailyRoutine {
         flow=new DailyFlow(support,requested,previous ? request : "",priorTickets);
         flow.routeSale=enabled(SHOP) && saleMode==SaleItems.ALL;
         flow.race.preferHigh=p.getBoolean("dailyHighScore",true);
+        flow.arena.configure(p.getInt("arenaOpponent",3),p.getBoolean("arenaAutoShort",true));
         rewards=p.getInt("rewardMask",15)&15;
+    }
+
+    // The old OCR worker may still hold its routine. Carry only verified
+    // progress and the original selection into a new, independent navigation.
+    DailyRoutine(DailyRoutine old) {
+        p=old.p;day=old.day;original=old.original;recovery=old.recovery;
+        request=old.request;legend=old.legend;support=old.support;requested=old.requested;
+        saleMode=old.saleMode;products=old.products;loadout=old.loadout;arenaIcons=old.arenaIcons;
+        approved=old.approved;approvedButton=old.approvedButton;grade=old.grade;met=old.met;
+        rewards=old.rewards;stopLeft=old.stopLeft;started=old.started;skipped=old.skipped;
+        arenaSettled=old.arenaSettled;reopens=old.reopens+1;
+        review=old.review | old.flow.reviewOnExit();
+        visited=old.visited | review;
+        if (old.flow.saleVerified) visited|=1<<SHOP;
+        flow=new DailyFlow(support,requested);
+        flow.routeSale=enabled(SHOP) && saleMode==SaleItems.ALL;
+        flow.race.preferHigh=old.flow.race.preferHigh;
+        flow.arena.configure(old.flow.arena.opponent,old.flow.arena.autoShort);
+        flow.emptyPages=old.flow.emptyPages;
+        flow.claimed=old.flow.claimed;
+        flow.missingTabs=old.flow.missingTabs;
+        last="游戏已重开，已提交的项目不重复操作";
     }
 
     String selectedJobs() {
@@ -153,6 +179,8 @@ final class DailyRoutine {
         return items(p)==loadout && approvedButton.equals(LegendTargetDialog.button(c)) && saleMode==SaleDialog.policy(p) && day==DailyChecklist.day(now) && Math.floorMod(now+10800000L,86400000L)<86370000L &&
                 request.equals(ClubRequestDialog.selected(c)) && legend.equals(LegendTargetDialog.selected(c)) &&
                 flow.race.preferHigh==p.getBoolean("dailyHighScore",true) &&
+                flow.arena.opponent==ArenaRound.slot(p.getInt("arenaOpponent",3)) &&
+                flow.arena.autoShort==p.getBoolean("arenaAutoShort",true) &&
                 support==p.getBoolean("dailySupport",false) && requested==p.getInt("dailyTickets",0);
     }
 
@@ -476,7 +504,14 @@ final class DailyRoutine {
             Step match=ArenaScreen.read(image,reader,flow.arena,loadout,arenaIcons);
             if (match!=null) {result.step=match;return result;}
             // Never dispatch unrelated jobs or generic OCR buttons mid-match.
-            if (flow.arena.inProgress()) return result;
+            if (flow.arena.inProgress()) {
+                if (!flow.arena.autoShort) {
+                    result.arena=StadiumReader.read(image,reader,stamp,true);
+                    if (result.arena!=null) result.step=new Step(ARENA_RESULT,ARENA,StadiumReader.RESULT_X,
+                            StadiumReader.RESULT_Y,result.arena.raceNumber(),"stadium");
+                }
+                return result;
+            }
         }
         if (flow.attempted==0 && !flow.legendEntered && !waitingJelly) {
             if (enabled(CLUB)) {

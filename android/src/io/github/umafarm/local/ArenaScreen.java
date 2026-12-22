@@ -66,7 +66,7 @@ final class ArenaScreen {
                         at(b,243,461,0xa48be5) && at(b,243,731,0xa48be5) && at(b,243,1001,0xa48be5) &&
                         (text(b,o,381,189,435,218).equals("對手") || (at(b,590,473,0xe5e4fc) &&
                         at(b,590,743,0xe5e4fc) && at(b,590,1013,0xe5e4fc) && at(b,651,1076,0xffffff))))
-                    return step(OPPONENT,158,876,rp,"第三位对手");
+                    return round.opponent(rp);
             }
             if (at(b,161,550,0x2893e7) && at(b,415,547,0xf33c7d) &&
                     at(b,100,661,0x69c10c) && at(b,544,661,0x69c10c) && at(b,100,804,0x69c10c) &&
@@ -82,7 +82,7 @@ final class ArenaScreen {
                     text(b,o,455,917,568,941),dots(b,253,855,31),dots(b,444,855,31));
             if (rp>0) return entry(b,rp,mask,round.picked(),refs);
         }
-        if (at(b,426,1230,0x6ac110) && at(b,225,1230,0xf5468a) && stadium(b,o) &&
+        if (round.autoShort && at(b,426,1230,0x6ac110) && at(b,225,1230,0xf5468a) && stadium(b,o) &&
                 text(b,o,46,1158,142,1197).equals("返回") && text(b,o,295,1050,425,1082).matches("[縮缩]短版:OFF") &&
                 text(b,o,395,1195,527,1220).matches("[觀观]看結果"))
             return step(SHORT,360,1064,0,"开启缩短版");

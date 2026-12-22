@@ -990,24 +990,28 @@ public final class MainActivity extends Activity {
     // A null mode only returns to an existing plan and must preserve its action count.
     private void openGame(String mode) {openGame(mode,false);}
 
+    static Intent gameEntry(PackageManager pm) {
+        Intent intent = pm.getLaunchIntentForPackage(GAME);
+        if (intent == null) {
+            intent = new Intent(Intent.ACTION_MAIN).setPackage(GAME);
+            ResolveInfo entry = pm.resolveActivity(intent, 0);
+            if (entry != null && entry.activityInfo != null && entry.activityInfo.exported
+                    && GAME.equals(entry.activityInfo.packageName)) {
+                intent.setComponent(new ComponentName(GAME, entry.activityInfo.name));
+            }
+        }
+        if (intent.getComponent()==null || !GAME.equals(intent.getComponent().getPackageName())) return null;
+        return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+    }
+
     private void openGame(String mode,boolean sharedRun) {
         try {
-            PackageManager pm = getPackageManager();
-            Intent intent = pm.getLaunchIntentForPackage(GAME);
-            if (intent == null) {
-                intent = new Intent(Intent.ACTION_MAIN).setPackage(GAME);
-                ResolveInfo entry = pm.resolveActivity(intent, 0);
-                if (entry != null && entry.activityInfo != null && entry.activityInfo.exported
-                        && GAME.equals(entry.activityInfo.packageName)) {
-                    intent.setComponent(new ComponentName(GAME, entry.activityInfo.name));
-                }
-            }
-            if (intent.getComponent() == null || !GAME.equals(intent.getComponent().getPackageName())) {
+            Intent intent=gameEntry(getPackageManager());
+            if (intent==null) {
                 if (mode == null) FarmService.stopPlan();
                 message("找不到繁中服官网版入口，请确认游戏已安装。");
                 return;
             }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             if (mode != null && !FarmService.startPlan(mode,sharedRun)) {
                 message("无障碍服务尚未连接，请检查服务设置。");
                 return;
@@ -1033,8 +1037,14 @@ public final class MainActivity extends Activity {
         }
     };
 
+    private static MainActivity resumed;
+    static boolean inFront() {
+        return resumed!=null && !resumed.isFinishing() && !resumed.isDestroyed() && resumed.hasWindowFocus();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        resumed=this;
         // The first refresh after returning from the game must have a live settings handle.
         if (plan==null) plan=getSharedPreferences("plan",MODE_PRIVATE);
         readHall();
@@ -1043,6 +1053,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (resumed==this) resumed=null;
         root.removeCallbacks(refresh);
         super.onPause();
     }
