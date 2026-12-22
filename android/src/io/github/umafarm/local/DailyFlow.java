@@ -21,7 +21,8 @@ final class DailyFlow {
             UNVERIFIED=58,RACE_CLOSE=59,PICK_RUNNER=60, SORT_OPEN=61, SORT_SCORE=62, SORT_OK=63, SORT_DESC=64,
             TASK_TAB=65,REWARD_CLOSE=66,MAIL_HOME=67,MAIL_OPEN=68,NO_EVENT_TAB=69,
             SHOP_LIST=70, SHOP_SCROLL=71, SHOP_OPEN=72, SHOP_CLOSE=73, SHOP_RETURN=74, NO_SALE=75, MAIL_EMPTY=76,
-            LEGEND_GRID=77, LEGEND_LINEUP=78, LEGEND_TICKET=79, LEGEND_TAP=80, LEGEND_STANDING=81, LEGEND_BONUS=82, UNREAD_CANCEL=83;
+            LEGEND_GRID=77, LEGEND_LINEUP=78, LEGEND_TICKET=79, LEGEND_TAP=80, LEGEND_STANDING=81, LEGEND_BONUS=82, UNREAD_CANCEL=83,
+            OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86;
     static boolean roster(int type) {return type>=PICK_RUNNER && type<=SORT_DESC;}
     static final class Step {
         final int type,job,x,y,value;
@@ -46,26 +47,45 @@ final class DailyFlow {
     private long when;
     int attempted, claimed, emptyPages, picked;
     int pendingClaim,switched,missingTabs;
-    boolean mailReturning,mailOpened,coldReceipt,mailClosed;
+    boolean mailReturning,mailOpened,coldReceipt,mailClosed,mailReceipt;
     private boolean rewardNav(Step s,int mask) {
         if (s.job!=REWARD || attempted!=0 || choosingItem || legendEntered || !legendCourse.isEmpty()) return false;
         Step valid=DailyPanels.rewardNav(s.type,s.value);
         if (valid==null || !valid.same(s)) return false;
         if (s.type==REWARD_CLOSE) return s.value==0 ? beforeFirstJob() && !coldReceipt :
-                s.value==pendingClaim && (mask & s.value)!=0;
-        if (pendingClaim!=0 || (mask & ~emptyPages & s.value)==0) return false;
-        if (s.type==MAIL_EMPTY) return !mailClosed;
+                s.value==pendingClaim && (s.value!=4 || !mailReceipt) && (mask & s.value)!=0;
+        if ((mask & ~emptyPages & s.value)==0) return false;
+        if (s.type==MAIL_EMPTY) return !mailClosed && (pendingClaim==0 || pendingClaim==4);
+        if (pendingClaim!=0) return false;
         if (s.type==TASK_TAB) return (switched&s.value)==0 && !mailReturning;
         if (s.type==NO_EVENT_TAB) return (mask & ~emptyPages & 3)==0 && missingTabs==0;
         return (mask & ~emptyPages)==4 && !mailOpened && (s.type==MAIL_HOME ? !mailReturning : mailReturning);
     }
-    boolean routeSale,saleVerified;
+    boolean routeSale,saleReserved,saleVerified;
     int shopStep;
+    private int lastOffer;
+    Step offer(int next,int id) {
+        if (id<10 || id>30 || id/10+id%10>3 || id==lastOffer || pendingClaim!=0 || choosingItem ||
+                picked!=0 || arena.inProgress() || homeJob>=0 ||
+                (shopStep!=0 || saleReserved || saleVerified) && (completed & 1<<SHOP)==0) return null;
+        // Never leave a submitted race before its receipt. Closing an offer leaves the race pending.
+        if (waitingFor(RACE) && race.billed()) next=RACE;
+        else if (waitingFor(LEGEND) && legendRun!=null && legendRun.checkingReward()) next=LEGEND;
+        else {
+            if (attempted!=0 || legendEntered || !legendCourse.isEmpty() || !gridVenue.isEmpty() ||
+                    race.active() && (completed & 1<<RACE)==0) return null;
+            if (routeSale && (completed & 1<<SHOP)==0)
+                return new Step(OFFER_OPEN,SHOP,518,833,id,"前往限时特卖");
+            if (!DailyNavigation.routable(next)) return null;
+        }
+        return new Step(OFFER_CANCEL,next,199,833,id,"关闭特卖提醒");
+    }
     private boolean storeNav(Step s) {
         if (!routeSale || s.job!=SHOP || attempted!=0 || choosingItem || legendEntered ||
                 !legendCourse.isEmpty() || !s.same(DailyPanels.storeStep(s.type))) return false;
         switch(s.type) {
             case SHOP_LIST:case NO_SALE:return shopStep==0 && !saleVerified;
+            case SHOP_SOLD_OUT:return !saleVerified && (shopStep==0 || shopStep==SHOP_OPEN);
             case SHOP_SCROLL:return shopStep==SHOP_LIST;
             case SHOP_OPEN:return shopStep==SHOP_LIST || shopStep==SHOP_SCROLL;
             case SHOP_CLOSE:return saleVerified && shopStep!=SHOP_CLOSE && shopStep!=SHOP_RETURN;
@@ -82,6 +102,14 @@ final class DailyFlow {
     DailyFlow(boolean support,int requested) {this(support,requested,"");}
     private final boolean priorTickets;
     private boolean resultClosed;
+    int priorRemaining=-1;
+    void restoreBill(int left,long now) {
+        if (priorTickets && left>=0 && priorRemaining<0) {
+            priorRemaining=left;
+            receiptSince=now;
+        }
+    }
+    boolean checkingBill() {return priorTickets && canCloseRace() && priorRemaining>=0;}
     DailyFlow(boolean support,int requested,String priorClub) {this(support,requested,priorClub,false);}
     DailyFlow(boolean support,int requested,String priorClub,boolean priorTickets) {
         this.priorTickets=priorTickets;
@@ -90,7 +118,7 @@ final class DailyFlow {
     }
     int reviewOnExit() {
         return attempted | (arena.needsReceipt() ? 1<<ARENA : 0) |
-                (pendingClaim!=0 ? 1<<REWARD : 0) | (picked!=0 ? 1<<SHOP : 0);
+                (pendingClaim!=0 ? 1<<REWARD : 0) | (picked!=0 || saleReserved && !saleVerified ? 1<<SHOP : 0);
     }
     boolean waitingFor(int job) {return (attempted & 1<<job)!=0;}
     boolean canCloseRace() {
@@ -159,18 +187,25 @@ final class DailyFlow {
         if (arena.inProgress() && s.job!=ARENA) return false;
         boolean racing=race.active() && (completed & 1<<RACE)==0;
         if (racing && s.job!=RACE) return false;
+        if (s.type==OFFER_OPEN || s.type==OFFER_CANCEL) return s.same(offer(s.job,s.value));
         if (s.type==UNREAD_CANCEL) return !unreadClosed && pendingClaim==0 && attempted==0 &&
                 !choosingItem && !legendEntered && legendCourse.isEmpty() && gridVenue.isEmpty() &&
                 !racing && !arena.inProgress() && !saleVerified && shopStep==0 &&
                 (homeJob==s.job || canReturn(s.job)) && DailyPanels.cancelUnread(s.job).same(s);
         if (homeJob>=0 && (s.job!=homeJob || s.type!=HOME && s.type!=SHOP_LIST && s.type!=NO_SALE)) return false;
-        if (s.type>=SHOP_LIST && s.type<=NO_SALE) return storeNav(s);
+        if (s.type==SHOP_SOLD_OUT || s.type>=SHOP_LIST && s.type<=NO_SALE) return storeNav(s);
         if (legendEntered) return legendRun!=null && legendRun.accepts(s);
         if (s.type==LEGEND_GRID) return attempted==0 && !choosingItem && gridVenue.isEmpty() &&
                 legendCourse.isEmpty() && DailyLegend.tile(s);
         if (s.type==MAIL_EMPTY || s.type>=TASK_TAB && s.type<=NO_EVENT_TAB) return rewardNav(s,rewardMask);
         if (s.type==RACE_CLOSE) return canCloseRace() && DailyPanels.closeResult().same(s);
-        if (s.job==RACE && priorTickets) return false;
+        if (s.type==RACED) {
+            int expected=checkingBill() ? priorRemaining : waitingFor(RACE) ? race.remaining() : -1;
+            return expected>=0 && s.job==RACE && s.x==0 && s.y==0 &&
+                    race.target.equals(s.key) && s.value==expected;
+        }
+        if (s.job==RACE && priorTickets) return s.type==UNVERIFIED && checkingBill() &&
+                s.x==0 && s.y==0 && s.value!=priorRemaining && race.target.equals(s.key) && receiptSince>=0;
         if (roster(s.type)) return attempted==0 && race.accepts(s);
         if (s.type==SENT) return s.job==CLUB && s.x==0 && s.y==0 && s.value==0 &&
                 (pendingReceipt(s) || recheckClub() && priorClub.equals(s.key));
@@ -178,7 +213,6 @@ final class DailyFlow {
         if (s.type==UNVERIFIED) return pendingReceipt(s) && receiptSince>=0;
         if (s.type==NO_TICKETS) return (s.job==LEGEND && !legendEntered && legendCourse.isEmpty() && s.key.equals("传奇券已用完") ||
                 s.job==RACE && !race.billed()) && attempted==0 && s.x==0 && s.y==0 && s.value==0;
-        if (s.type==RACED) return s.job==RACE && s.x==0 && s.y==0 && waitingFor(RACE);
         if (s.type==CLOSE_NOTICE)
             return !noticeClosed && claimed==0 && picked==0 && !racing && canReturn(s.job) && DailyRecovery.valid(s);
         if (s.type==START_TITLE) return canStart(s.job) && DailyNavigation.validStart(s);
@@ -201,15 +235,17 @@ final class DailyFlow {
         if (s.job==ARENA) return arena.accepts(s,d);
         if (s.type>=CLUB_OPEN && s.type<=CHALLENGE_RACE) return attempted==0 && !racing && routeStep(s);
         if (s.type==WRONG_RACE) return s.job==RACE && !race.billed() && s.x==0 && s.y==0;
-        if (s.type>=COURSE && s.type<=FEWER || s.type==SKIP && race.active()) return attempted==0 && race.accepts(s);
+        if (s.type>=COURSE && s.type<=FEWER || s.type==SKIP) return attempted==0 && race.accepts(s);
         if (s.type==LEGEND_OPEN) return s.job==LEGEND && !legendEntered && legendCourse.isEmpty() && !s.key.isEmpty();
         if (s.type==LEGEND_SAMPLE) return s.job==LEGEND && !legendEntered && attempted==0 && s.value==0 &&
                 (s.x==0 && s.y==0 || s.x==204 && s.y==1180 && !legendCourse.isEmpty() && s.key.equals(legendCourse));
         if (s.type==LEGEND_ENTER) return s.job==LEGEND && !legendEntered && !legendCourse.isEmpty() && legendCourse.equals(s.key);
         if (s.type==LEGEND_VIEW || s.type==LEGEND_DONE) return false;
         if (s.type==PICK) return s.job==SHOP && s.value>0 && Integer.bitCount(s.value)==1 && (picked & s.value)==0;
-        if (s.type==RECEIVED) return (rewardMask & ~emptyPages & s.value)!=0;
-        if (s.type==CLAIM) return (rewardMask & ~claimed & s.value)!=0;
+        if (s.type==RECEIVED) return s.job==REWARD && pendingClaim==0 && s.x==0 && s.y==0 &&
+                s.value!=4 && Integer.bitCount(s.value)==1 && (rewardMask & 15 & ~emptyPages & s.value)!=0;
+        if (s.type==CLAIM) return s.job==REWARD && attempted==0 && pendingClaim==0 &&
+                Integer.bitCount(s.value)==1 && (rewardMask & 15 & ~claimed & ~emptyPages & s.value)!=0;
         return (attempted & (1<<s.job))==0;
     }
 
@@ -238,6 +274,13 @@ final class DailyFlow {
     void submitted(Step s) {
         submittedAny=true;
         if (s.type==UNREAD_CANCEL) {unreadClosed=true;entry=null;return;}
+        if (s.type==OFFER_CANCEL || s.type==OFFER_OPEN) {
+            lastOffer=s.value;
+            entry=null;
+            if (s.type==OFFER_OPEN) {shopStep=SHOP_OPEN;routes|=1<<SHOP;taskStarted=true;}
+            return;
+        }
+        if (s.type==SHOP_SOLD_OUT) {shopStep=SHOP_RETURN;entry=null;return;}
         if (s.type!=START_TITLE && s.type!=CLOSE_NOTICE) taskStarted=true;
         entry=null;
         if (s.type==LEGEND_SAMPLE) return;
@@ -249,7 +292,12 @@ final class DailyFlow {
             return;
         }
         if (s.type==TASK_TAB) {switched|=s.value;return;}
-        if (s.type==REWARD_CLOSE) {if (s.value==0) coldReceipt=true;pendingClaim=0;return;}
+        if (s.type==REWARD_CLOSE) {
+            if (s.value==0) coldReceipt=true;
+            if (s.value==4) mailReceipt=true;
+            else pendingClaim=0;
+            return;
+        }
         if (s.type==MAIL_EMPTY) {mailClosed=true;return;}
         if (s.type==MAIL_HOME) {mailReturning=true;return;}
         if (s.type==MAIL_OPEN) {mailOpened=true;return;}

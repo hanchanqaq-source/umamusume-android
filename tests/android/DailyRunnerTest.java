@@ -75,6 +75,14 @@ public final class DailyRunnerTest {
         ok(!rewards.eligible(emptyMail,plan,3));
         rewards.submitted(emptyMail);
         ok(!rewards.eligible(emptyMail,plan,7));
+        DailyFlow gifts=new DailyFlow();
+        gifts.submitted(new Step(CLAIM,REWARD,511,1181,4,"claim_mail"));
+        Step message=DailyPanels.rewardNav(REWARD_CLOSE,4);
+        ok(gifts.eligible(message,plan,4));
+        gifts.submitted(message);
+        ok(!gifts.eligible(message,plan,4) && gifts.pendingClaim==4);
+        ok((gifts.reviewOnExit() & 1<<REWARD)!=0 && gifts.eligible(emptyMail,plan,4));
+        ok(!gifts.eligible(tab,plan,7));
         DailyFlow shop=new DailyFlow();
         Step entry=DailyPanels.storeStep(SHOP_LIST);
         ok(!shop.eligible(entry,plan,15));

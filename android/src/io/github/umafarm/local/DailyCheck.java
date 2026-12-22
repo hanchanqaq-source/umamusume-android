@@ -94,10 +94,10 @@ final class DailyCheck {
         Bitmap page=fixture("每日競賽",name,"每日競賽券持有數 3","使用每日競賽券 "+(support ? 2 : 3));
         try {
             List<String> rows=DailyTextReader.lines(page,reader,"",true);
-            DailyFlow.Step s=DailyRoutine.race(page,reader,rows,support,support ? 2 : 0);
-            boolean ok=s!=null && s.type==DailyFlow.SKIP && s.value==(support ? 2 : 3) &&
-                    DailyRoutine.race(page,reader,rows,!support,s.value)==null &&
-                    DailyRoutine.race(page,reader,rows,support,1)==null;
+            int n=DailyRoutine.previewTickets(page,reader,rows,support,support ? 2 : 0);
+            boolean ok=n==(support ? 2 : 3) &&
+                    DailyRoutine.previewTickets(page,reader,rows,!support,n)<0 &&
+                    DailyRoutine.previewTickets(page,reader,rows,support,1)<0;
             result(out,ok,name+(support ? " · 指定 2 张券" : " · 全部 3 张券")+(ok ? "" : " "+reader.readEvent(page,269,42,451,88)+" "+new java.util.LinkedHashSet<>(rows)));
         } finally {page.recycle();}
     }
@@ -147,7 +147,8 @@ final class DailyCheck {
                 try {
                     StringBuilder labels=new StringBuilder();
                     boolean found=RewardReader.current(page,reader)==RewardPolicy.index(type[2]) && RewardReader.read(page,reader,type[2],labels)!=null;
-                    result(out,found,type[3]+" · 仅定位"+(found ? "" : "　样例读数 "+labels));
+                    if (RewardPolicy.index(type[2])==2) result(out,!found,"邮箱 · 未确认筛选状态时不领取");
+                    else result(out,found,type[3]+" · 仅定位"+(found ? "" : "　样例读数 "+labels));
                 }
                 finally {page.recycle();}
             }

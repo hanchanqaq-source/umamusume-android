@@ -1127,6 +1127,9 @@ public final class FarmService extends AccessibilityService {
                     action.type==DailyFlow.RETURN_HOME ? action.key+" · 回主页" :
                     action.type==DailyFlow.PROMOTION ? "核对晋级奖励" :
                     action.type==DailyFlow.HIGH_SCORE ? "核对新高分" :
+                    action.type==DailyFlow.OFFER_OPEN ? "已选金币全买 · 核对特卖入口" :
+                    action.type==DailyFlow.OFFER_CANCEL ? "特卖提醒 · 核对取消" :
+                    action.type==DailyFlow.SHOP_SOLD_OUT ? "特卖已兑换 · 核对返回" :
                     action.type==DailyFlow.LATER ? "暂缓特卖，先结算" :
                     action.type==DailyFlow.FAST_FORWARD ? "等待五场总表" :
                     action.type==DailyFlow.HOME ? (action.value==1 ? "主页 · 重试" : "主页 · 进入")+DailyChecklist.NAMES[action.job] :
@@ -1190,7 +1193,8 @@ public final class FarmService extends AccessibilityService {
                 dailyDock.progress();
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
                         (action.job==DailyChecklist.RACE ? " pt="+flow.support+" value="+action.value : ""));
-                if (action.type==DailyFlow.RACE_CLOSE || action.type==DailyFlow.LEGEND_SAMPLE || action.type==DailyFlow.SHOP_RETURN ||
+                if (action.type==DailyFlow.RACE_CLOSE || action.type==DailyFlow.LEGEND_SAMPLE ||
+                        action.type==DailyFlow.SHOP_RETURN || action.type==DailyFlow.SHOP_SOLD_OUT ||
                         action.type==DailyFlow.MAIL_EMPTY || action.type==DailyFlow.REWARD_CLOSE && action.value>0 && action.value!=4) {
                     flow.observed(FarmService.this,action);
                     android.util.Log.i("UmaDaily","observed action="+action.type+" job="+action.job);
@@ -1211,6 +1215,8 @@ public final class FarmService extends AccessibilityService {
                         action.type==DailyFlow.CLOSE_NOTICE ? "已关闭公告，重新识别页面" :
                         action.type==DailyFlow.START_TITLE ? "已点开始，等待进入游戏" :
                         action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
+                        action.type==DailyFlow.OFFER_OPEN ? "前往限时特卖，核对商品和金币" :
+                        action.type==DailyFlow.OFFER_CANCEL ? "已关闭特卖提醒，继续日常" :
                         action.type==DailyFlow.LATER ? "已关闭特卖提醒，继续结算" :
                         action.type==DailyFlow.PICK_RUNNER ? "已选 "+action.value+" 分，核对草地和距离适性" :
                         action.type==DailyFlow.SKIP ? action.key+" · 已尝试用 "+action.value+" 张现有券，等待结果" :
@@ -1253,6 +1259,14 @@ public final class FarmService extends AccessibilityService {
             rewardFirst=frame;record("领奖 · 核对第二帧");again(650);return;
         }
         if (!rewardFirst.same(frame) || !game()) {finish("领奖 · 两帧不一致，已停止");return;}
+        int bit=1<<RewardPolicy.index(op.claim);
+        if (!DailyLedger.reserve(prefs,op.day(),bit)) {
+            finish("领奖 · 已有记录或无法保存，请先核对上次领取");return;
+        }
+        if (!valid(token) || !game() || SystemClock.elapsedRealtime()-captured>1600 ||
+                !DailyDialog.read(prefs).permits(op.claim) || !RewardPolicy.enabled(op.claim,prefs.getInt("rewardMask",15))) {
+            finish("领奖 · 条件变化，已保留待核对记录");return;
+        }
         rewardFirst=null;
         Path path=new Path();
         path.moveTo(frame.x,frame.y);
@@ -1311,6 +1325,11 @@ public final class FarmService extends AccessibilityService {
             return;
         }
         if (sale == null) {
+            if (daily.rereadShop()) {
+                record("特卖 · 等待画面清晰，重新核对两帧");
+                again(450);
+                return;
+            }
             finish("限时特卖 · 未核实金币、按钮或页面，请手动检查");
             return;
         }
@@ -1333,6 +1352,7 @@ public final class FarmService extends AccessibilityService {
                     finish("限时特卖 · 无法预留当天兑换次数，未确认");
                     return;
                 }
+                if (routine!=null) routine.flow.saleReserved=true;
                 record("限时特卖 · 已预留次数，再次核对确认页");
                 again(650);
                 return;

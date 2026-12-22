@@ -92,6 +92,11 @@ final class RewardReader {
 
     static RewardPolicy.Frame read(Bitmap image,Ocr ocr,String mode,StringBuilder samples) throws Exception {
         if (image.getWidth()!=720 || image.getHeight()!=1280) return null;
+        if (RewardPolicy.index(mode)==2) {
+            DailyFlow.Step gifts=DailyRoutine.panels(image,ocr).gifts();
+            return gifts!=null && gifts.type==DailyFlow.CLAIM ?
+                    RewardPolicy.verify(mode,"禮物盒","","一併領取",gifts.x,gifts.y) : null;
+        }
         RewardPolicy.Frame tw=MissionCards.claim(image,ocr,RewardPolicy.index(mode));
         if (tw!=null) return tw;
         String title=read(ocr,image,360,64,113,23);

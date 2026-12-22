@@ -130,9 +130,11 @@ final class DailyPanels {
         return null;
     }
     Step raceReceipt(DailyRace race) throws Exception {
-        if (!race.billed() || !canLeaveRace()) return null;
+        return raceReceipt(race,race.remaining());
+    }
+    Step raceReceipt(DailyRace race,int expected) throws Exception {
+        if (expected<0 || !canLeaveRace()) return null;
         int n=DailyRace.held(read(597,8,698,42),read(613,8,683,40));
-        int expected=race.available()-tickets(race.limit,race.available());
         return new Step(n>=0 && n==expected ? RACED : UNVERIFIED,RACE,0,0,n,race.target);
     }
     static Step cancelUnread(int job) {
@@ -149,6 +151,24 @@ final class DailyPanels {
                 ? cancelUnread(job) : null;
     }
 
+    // Both figures identify the prompt across two reads. Neither authorizes a purchase.
+    int saleNotice() throws Exception {
+        if (!at(96,405,0x84d00a) || !at(553,411,0x7fcd0a) || !at(637,827,0x93d404) ||
+                !at(115,817,0xfbfafc) || !at(300,526,0xe7141c) || !at(299,600,0xffb128) ||
+                !at(350,451,0xfafafa) || !label(245,386,479,438).equals("限時特賣開放") ||
+                !read(157,814,244,856).equals("取消") || !label(412,811,620,859).equals("前往限時特賣")) return 0;
+        String body=label(139,660,585,711),remaining=label(230,743,492,786);
+        if (!body.matches("限時特賣現在開放了[1-3]次[!！]?") ||
+                !remaining.matches("本日開放次數還剩[0-2]次")) return 0;
+        int opened=body.charAt("限時特賣現在開放了".length())-'0';
+        int left=remaining.charAt("本日開放次數還剩".length())-'0';
+        return opened+left<=3 ? opened*10+left : 0;
+    }
+    boolean arenaPayout() {
+        return at(30,28,0xdbdae1) && at(114,30,0xdcdae2) && at(138,1220,0xfcb5cf) &&
+                at(221,1228,0xf9a3c2) && at(501,1224,0xb3e085) && at(561,1224,0xbbe489);
+    }
+
     static Step storeStep(int type) {
         switch(type) {
             case SHOP_LIST:return new Step(type,SHOP,242,1095,0,"商店入口");
@@ -156,6 +176,7 @@ final class DailyPanels {
             case SHOP_OPEN:return new Step(type,SHOP,202,963,0,"限时特卖");
             case SHOP_CLOSE:return new Step(type,SHOP,360,1182,0,"兑换完毕");
             case SHOP_RETURN:return new Step(type,SHOP,353,1235,0,"特卖回主页");
+            case SHOP_SOLD_OUT:return new Step(type,SHOP,353,1235,0,"特卖已兑换，回主页");
             case NO_SALE:return new Step(type,SHOP,0,0,0,"未见限定标志");
             default:return null;
         }
@@ -167,9 +188,15 @@ final class DailyPanels {
                     label(253,1024,477,1064).matches("已[兑兌]換選擇的道具") ? storeStep(SHOP_CLOSE) : null;
         }
         if (!at(150,28,0x615c7d) || !label(12,11,77,48).equals("商店") || !read(44,1059,116,1101).equals("返回")) return null;
-        if (f.saleVerified && f.shopStep==SHOP_CLOSE && DailyNavigation.homeIcon(pixels) &&
-                label(265,583,347,620).matches("已[兑兌]換") && label(265,743,347,780).matches("已[兑兌]換"))
-            return storeStep(SHOP_RETURN);
+        if (DailyNavigation.homeIcon(pixels) && label(265,583,347,620).matches("已[兑兌]換") &&
+                label(265,743,347,780).matches("已[兑兌]換")) {
+            if (f.saleVerified && f.shopStep==SHOP_CLOSE) return storeStep(SHOP_RETURN);
+            if (!f.saleVerified && at(590,948,0x578305) && at(680,945,0x588103) &&
+                    at(245,1070,0x5d8605) && at(471,1082,0x5b8203) &&
+                    label(591,930,662,971).equals("全選") && label(154,985,358,1018).equals("0") &&
+                    ShopPolicy.saleHeader("商店",label(508,57,683,99),label(525,92,648,131)))
+                return storeStep(SHOP_SOLD_OUT);
+        }
         if (f.shopStep==SHOP_LIST && at(703,489,0x7c798d) && at(704,958,0xd3d1d9) &&
                 label(141,531,293,572).matches("好友Pt[兑兌]換") && label(481,673,651,712).matches("四葉草[兑兌]換") &&
                 label(140,817,298,866).matches("女神像[兑兌]換")) return storeStep(SHOP_SCROLL);

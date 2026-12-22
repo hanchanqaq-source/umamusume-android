@@ -54,7 +54,9 @@ final class DailyDialog {
     void completed(int i,boolean value,long day) {
         DailyChecklist d=read();
         if (day!=d.day || !current(d) || !d.selected(i) || i==ARENA) return;
-        today(d).putInt("jobsDone",value ? d.done | (1<<i) : d.done & ~(1<<i)).apply();
+        SharedPreferences.Editor save=today(d).putInt("jobsDone",value ? d.done | (1<<i) : d.done & ~(1<<i));
+        if (i==REWARD && !value) save.putLong("rewardDay",day).putInt("noRewards",0);
+        if (!save.commit()) {host.message("进度未能保存，请重新核对");return;}
         host.render();
     }
 
@@ -273,6 +275,20 @@ final class DailyDialog {
 
     private void receipt(int i) {
         DailyChecklist d=read();
+        int pending=DailyLedger.open(p,d.day);
+        if (i==REWARD && !d.complete(i) && pending>0) {
+            String page=RewardPolicy.NAMES[Integer.numberOfTrailingZeros(pending)];
+            new AlertDialog.Builder(host).setTitle(page+" · 核对上次领取")
+                    .setMessage("助手没有拿到完整回执。请先在游戏里确认此页已领完，没领完可自行领取。登记后今天只跳过这一页，其余勾选照常处理。")
+                    .setNegativeButton("暂不登记",null).setPositiveButton("确认这页已领完",(b,w)->{
+                        if (!current(d) || DailyLedger.open(p,d.day)!=pending) return;
+                        if (!DailyLedger.confirm(p,d.day,pending)) {host.message("未能保存，请再次核对");return;}
+                        int mask=p.getInt("rewardMask",15)&15;
+                        if (mask!=0 && (DailyLedger.checked(p,d.day)&mask)==mask) completed(REWARD,true,d.day);
+                        else host.render();
+                    }).show();
+            return;
+        }
         boolean undo=d.complete(i);
         String[] done={"已发布请求","已完成挑战","","已完成特卖","今天跳过识别","已安排巡演","已领取所选奖励","已跑完竞赛"};
         new AlertDialog.Builder(host).setTitle(NAMES[i]+" · "+(undo ? "撤销今天的记录？" : i==EVENT ? "今天不再识别？" : "已经在游戏中完成？"))
@@ -315,6 +331,8 @@ final class DailyDialog {
         int verify=d.automatic(0) & DailyRoutine.blocked(p,d);
         String[] titles={"先发社团请求","先看每日传奇","先打竞技场","先看限时特卖","先看限定活动","","先领任务和礼物",
                 p.getBoolean("dailySupport",false)?"先打木星盃":"先打月光赏"};
+        if ((verify & 1<<RACE)!=0) titles[RACE]="先核对上次竞赛";
+        if (DailyLedger.open(p,d.day)>0) titles[REWARD]="先核对上次领取";
         String rest=sequence(available,first);
         update(summary,first>=0 ? titles[first] : verify!=0 ? "有记录待核对" :
                 d.pending(TOUR) ? "查看手动安排" : d.greeting());
@@ -365,8 +383,15 @@ final class DailyDialog {
             }
             boolean sent=i==LEGEND && p.getLong("legendAttemptDay",-1)==d.day || (i==CLUB && p.getLong("requestedDay",-1)==d.day) || (i==RACE && p.getLong("ticketsDay",-1)==d.day);
             String prefix=d.complete(i) ? "今日已完成 · " : sent ? "已尝试，请核对 · " : "";
+            int pending=i==REWARD && !d.complete(i) ? DailyLedger.open(p,d.day) : 0;
+            if (i==RACE && sent && !d.complete(i) && DailyLedger.remaining(p,d.day)<0) {
+                String old=p.getString("ticketsTarget","");
+                prefix=(old.equals("木星盃") || old.equals("月光賞") ? "上次"+old : "旧用券记录")+
+                        "待核对，今天不再用券 · ";
+            }
+            if (pending>0) prefix=RewardPolicy.NAMES[Integer.numberOfTrailingZeros(pending)]+"待核对 · ";
             update(status[i],prefix+description(i,d));
-            if (i!=ARENA) update(records[i],d.complete(i) ? "撤销" : i==EVENT ? "跳过" : "记完成");
+            if (i!=ARENA) update(records[i],d.complete(i) ? "撤销" : pending>0 ? "核对领取" : i==EVENT ? "跳过" : "记完成");
             records[i].setEnabled(idle);
         }
     }

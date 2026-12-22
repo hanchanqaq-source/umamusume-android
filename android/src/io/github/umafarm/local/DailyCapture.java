@@ -69,6 +69,8 @@ final class DailyCapture {
         return Math.floorDiv(millis + RESET_OFFSET, DAY_MS);
     }
 
+    long day() {return day;}
+
     private boolean currentDay() {
         return shop == null || day == shopDay(clock.getAsLong());
     }
@@ -114,6 +116,15 @@ final class DailyCapture {
         if (!ledger.edit().putLong("day", day).putInt("attempts", receipts + 1)
                 .putInt("receipts", receipts).putInt("carry", carried).commit() || !canTap()) return false;
         reserved = receipts + 1;
+        return true;
+    }
+
+    // Discard both halves after an unreadable frame. The final reserved
+    // confirmation must still agree immediately with the third sample.
+    boolean rereadShop() {
+        if (shop==null || verifying() || !shop.reread()) return false;
+        firstSale=null;
+        waiting=false;
         return true;
     }
 

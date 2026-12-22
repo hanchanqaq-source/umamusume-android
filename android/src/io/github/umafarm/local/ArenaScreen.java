@@ -104,17 +104,7 @@ final class ArenaScreen {
             return step(BONUS,360,1207,0,"队伍奖励");
         if (next(b,o,1178) && text(b,o,354,96,494,165).matches("[報报]酬"))
             return step(PRESENT,360,1177,0,"领取胜利奖励");
-        // A new shop offer may interrupt the score page. Only the left cancel
-        // button can be used. A cold start additionally requires the blurred
-        // two-button result panel behind it. No shop receipt is implied.
-        if (green(b,637,827) && at(b,115,817,0xfbfafc) && at(b,300,526,0xe7141c) &&
-                at(b,299,600,0xffb128) && at(b,350,451,0xfafafa) &&
-                text(b,o,157,814,244,856).equals("取消") && text(b,o,427,814,490,857).equals("前往") &&
-                text(b,o,384,393,459,432).matches("[開开]放")) {
-            boolean payout=at(b,30,28,0xdbdae1) && at(b,114,30,0xdcdae2) && at(b,138,1220,0xfcb5cf) &&
-                    at(b,221,1228,0xf9a3c2) && at(b,501,1224,0xb3e085) && at(b,561,1224,0xbbe489);
-            return step(LATER,199,833,0,payout ? "竞技场特卖提醒" : "跳过本次特卖提醒");
-        }
+        // Sale notices interrupt multiple jobs and are handled before the arena reader.
         if (at(b,213,1227,0xfa6198) && green(b,457,1225) && green(b,589,1226) && at(b,598,1172,0xbd4331) &&
                 stadium(b,o) && text(b,o,515,1186,557,1226).matches("[續续]") &&
                 text(b,o,440,564,570,593).equals("所有競賽結果"))

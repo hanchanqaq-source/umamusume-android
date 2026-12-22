@@ -37,10 +37,17 @@ public final class DailyFlowTest {
         check(f.pair(send(),d,15,4100,4250));
         f.submitted(send());
         check(!f.eligible(item(),d,15) && !f.eligible(send(),d,15));
+        f.completed(CLUB);
+        check(f.eligible(claim(1),d,15));
         f.submitted(claim(1));
-        check(!f.eligible(claim(1),d,15) && f.eligible(claim(4),d,15));
+        check(!f.eligible(claim(1),d,15) && !f.eligible(claim(4),d,15));
+        check(!new DailyFlow().eligible(claim(3),d,15));
         Step empty=new Step(RECEIVED,REWARD,0,0,1,"claim_daily");
+        check(!f.eligible(empty,d,15)); // A generic empty label cannot clear a pending claim.
+        f=new DailyFlow();
         check(f.eligible(empty,d,15));
+        check(!f.eligible(new Step(RECEIVED,REWARD,0,0,4,"claim_mail"),d,15));
+        check(!f.eligible(new Step(RECEIVED,REWARD,0,0,3,"claim_daily"),d,15));
         f.emptyPages|=1;
         check(!f.eligible(empty,d,15));
         check(tickets(5,3)==3 && tickets(0,6)==6 && tickets(2,6)==2 && tickets(-1,6)==0);

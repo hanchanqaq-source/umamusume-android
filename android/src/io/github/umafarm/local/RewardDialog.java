@@ -27,7 +27,18 @@ final class RewardDialog {
         new AlertDialog.Builder(host).setTitle("领取范围 · 默认全领")
                 .setMultiChoiceItems(NAMES,flags,(b,i,on)->mask[0]=on ? mask[0]|(1<<i) : mask[0]&~(1<<i))
                 .setPositiveButton("保存",(b,w)->{
-                    if (host.canEditScenario()) {prefs.edit().putInt("rewardMask",mask[0]).apply();host.render();}
+                    if (!host.canEditScenario()) return;
+                    int previous=prefs.getInt("rewardMask",15)&15;
+                    DailyChecklist d=DailyDialog.read(prefs);
+                    SharedPreferences.Editor edit=prefs.edit().putInt("rewardMask",mask[0]);
+                    if (d.complete(DailyChecklist.REWARD) && (mask[0] & ~previous)!=0) {
+                        // Reopen only the newly enabled pages. Preserve today's verified scope.
+                        int pages=DailyLedger.checked(prefs,d.day)|previous;
+                        edit.putLong("rewardDay",d.day).putInt("noRewards",pages)
+                                .putInt("jobsDone",d.done & ~(1<<DailyChecklist.REWARD));
+                    }
+                    edit.apply();
+                    host.render();
                 }).setNegativeButton("取消",null).show();
     }
 

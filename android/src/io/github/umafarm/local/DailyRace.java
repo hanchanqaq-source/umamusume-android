@@ -27,6 +27,11 @@ final class DailyRace {
         this.pt=pt;this.limit=limit;
         target=pt ? "木星盃" : "月光賞";
     }
+    static boolean matchesBill(boolean pt,int limit,String savedRace,int savedLimit,int before,int charge) {
+        return (pt?"木星盃":"月光賞").equals(savedRace) && limit==savedLimit &&
+                before>=1 && before<=6 && charge>0 && charge==tickets(limit,before);
+    }
+    int remaining() {return billed() ? available-tickets(limit,available) : -1;}
     boolean active() {return stage!=0;}
     boolean billed() {return stage==SKIP;}
     int available() {return available;}

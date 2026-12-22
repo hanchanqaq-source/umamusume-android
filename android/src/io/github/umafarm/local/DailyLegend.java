@@ -71,6 +71,7 @@ final class DailyLegend {
         }
         return new Step(type,LEGEND,x,y,type==LEGEND_TICKET?1:0,venue);
     }
+    boolean checkingReward() {return stage==LEGEND_BONUS;}
     boolean accepts(Step s) {
         if (s==null || s.job!=LEGEND || !venue.equals(s.key)) return false;
         if (roster(s.type) || s.type==RUNNER) return stage==0 && race.accepts(forRace(s));

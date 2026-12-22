@@ -42,8 +42,17 @@ public final class DailyRaceTest {
         ok(!race.accepts(race.step(RUNNER,6)));
         ok(!race.accepts(race.step(RACE_DETAIL,6)));
         ok(race.accepts(race.step(EXTREME,6)));
+        ok(DailyRace.matchesBill(true,0,"木星盃",0,6,6));
+        ok(DailyRace.matchesBill(false,2,"月光賞",2,3,2));
+        ok(!DailyRace.matchesBill(true,2,"月光賞",2,3,2));
+        ok(!DailyRace.matchesBill(false,0,"月光賞",2,3,2));
+        ok(!DailyRace.matchesBill(true,0,"木星盃",0,3,1));
+        ok(!DailyRace.matchesBill(true,0,"木星盃",0,0,0));
+        ok(!DailyRace.matchesBill(true,0,"",0,3,3));
         DailyFlow route=new DailyFlow(true,0);
         DailyChecklist plan=new DailyChecklist((1<<RACE)|(1<<LEGEND),4,0,0,0,0);
+        ok(!route.eligible(new Step(SKIP,RACE,514,826,3,"木星盃"),plan,15));
+        ok(!route.eligible(new Step(SKIP,RACE,514,826,1,"月光賞"),plan,15));
         Step nextJob=new Step(CHALLENGE,LEGEND,198,1074,0,"每日挑战");
         Step nextPage=new Step(CHALLENGE_RACE,LEGEND,509,970,0,"每日传奇");
         for(int type:new int[]{COURSE,EXTREME,RACE_DETAIL,RUNNER,SKIP}) {
@@ -51,7 +60,10 @@ public final class DailyRaceTest {
             ok(route.eligible(step,plan,15)); route.submitted(step);
             ok(!route.eligible(nextJob,plan,15));
         }
-        ok(route.eligible(new Step(RACED,RACE,0,0,0,"每日競賽結果"),plan,15));
+        ok(!route.eligible(new Step(RACED,RACE,0,0,0,"每日競賽結果"),plan,15));
+        ok(!route.eligible(new Step(RACED,RACE,0,0,1,"木星盃"),plan,15));
+        ok(!route.eligible(new Step(RACED,RACE,0,0,0,"月光賞"),plan,15));
+        ok(route.eligible(new Step(RACED,RACE,0,0,0,"木星盃"),plan,15));
         route.completed(RACE);
         ok(route.eligible(nextJob,plan,15));
         route.submitted(nextJob);
