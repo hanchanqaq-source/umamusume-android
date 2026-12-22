@@ -50,8 +50,11 @@ final class LegendReader {
                 !green(s, 438,42,643,83) || !green(s, 180,500,601,517) ||
                 !green(s, 133,663,615,681) || !green(s, 175,824,644,840) ||
                 !green(s, 416,1158,462,1199)) return null;
-        if (!ocr.readEvent(s, 272,42,449,89).matches("[競竞][賽赛][詳详]情") ||
-                !"LEGENDRACE".equals(ocr.readEvent(s, 250,162,479,185)) ||
+        // Keep the decorative ribbon ends outside the text crop. Retry only exact labels.
+        if (!(ocr.readCaption(s,272,42,449,89).equals("競賽詳情") ||
+                ocr.readEvent(s,272,42,449,89).matches("[競竞][賽赛][詳详]情")) ||
+                !("LEGENDRACE".equals(ocr.readCaption(s,277,158,445,189)) ||
+                        "LEGENDRACE".equals(ocr.readEvent(s,277,158,445,189))) ||
                 !"HARD".equals(ocr.readEvent(s, 268,269,420,316)) ||
                 !ocr.readEvent(s, 27,656,121,688).matches("主要[報报]酬") ||
                 !ocr.readEvent(s, 27,818,150,847).matches("首次第1[報报]酬") ||

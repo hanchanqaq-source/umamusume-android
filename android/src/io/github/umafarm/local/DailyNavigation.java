@@ -66,7 +66,7 @@ final class DailyNavigation {
         if (TASKS.equals(s.key)) return routable(s.job) && s.job!=EVENT && s.job!=REWARD && home(s.job,TASKS).same(s);
         return routable(s.job) && s.type==RETURN_HOME && s.x==X && s.y==Y && s.value==0 &&
                 (DRAW.equals(s.key) || FORM.equals(s.key) || TEAM.equals(s.key) || DAILY.equals(s.key) ||
-                        LEGEND_CARD.equals(s.key) && (s.job==SHOP || s.job==REWARD) ||
+                        LEGEND_CARD.equals(s.key) && s.job!=LEGEND ||
                         SOCIETY.equals(s.key) && (s.job==REWARD || s.job==EVENT || s.job==SHOP) ||
                         HUB.equals(s.key) && s.job!=ARENA && s.job!=RACE && s.job!=LEGEND ||
                         CHALLENGE_MENU.equals(s.key) && s.job!=RACE && s.job!=LEGEND ||

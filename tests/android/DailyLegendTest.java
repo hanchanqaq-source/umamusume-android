@@ -3,7 +3,40 @@ import static io.github.umafarm.local.DailyFlow.*;
 import static io.github.umafarm.local.DailyChecklist.*;
 public final class DailyLegendTest {
     static void check(boolean ok) {if (!ok) throw new AssertionError("legend sequence");}
-    public static void main(String[] args) {
+    private static void previewExit() throws Exception {
+        String[] labels={"競賽詳情","LEGENDRACE","HARD","主要報酬","首次第1報酬","取消","參賽!"};
+        DailyNavigation.Text label=(x,y,r,b)->x==272?labels[0]:x==277?labels[1]:x==268?labels[2]:
+                x==27?(y==656?labels[3]:labels[4]):x==146?labels[5]:x==464?labels[6]:"";
+        DailyPanels p=new DailyPanels((x,y)->y==61?0x80cd0a:x==61?0x625d7d:x==93 || x==289?0xf2f0f5:
+                x==424?0x88d10a:x==599?0x75c103:0x77c90b,label,label);
+        check(DailyLegend.preview(p));
+        for(int i=0;i<labels.length;i++){
+            String old=labels[i];labels[i]="";
+            check(!DailyLegend.preview(p));labels[i]=old;
+        }
+        check(!DailyLegend.preview(new DailyPanels((x,y)->0,label,label)));
+        DailyFlow f=new DailyFlow();
+        DailyChecklist d=new DailyChecklist(74,4,0,0,0,0);
+        Step cancel=DailyLegend.cancelPreview();
+        check(!f.eligible(new Step(LEGEND_CANCEL,LEGEND,519,1180,0,cancel.key),d,15));
+        check(!f.eligible(cancel,new DailyChecklist(72,4,0,0,0,0),15));
+        check(!f.pair(cancel,d,15,1000,1050));
+        check(f.pair(DailyLegend.cancelPreview(),d,15,1800,1900));
+        f.legendEntered=true;
+        check(!f.eligible(cancel,d,15));
+        f.legendEntered=false;
+        f.legendCourse="A";
+        check(f.eligible(cancel,d,15));
+        Step home=DailyNavigation.home(ARENA,DailyNavigation.LEGEND_CARD);
+        DailyChecklist all=new DailyChecklist(255,4,0,0,0,0);
+        check(!f.eligible(home,all,15));
+        f.completed(LEGEND);
+        check(f.eligible(home,all,15));
+        check(!f.eligible(DailyNavigation.home(LEGEND,DailyNavigation.LEGEND_CARD),all,15));
+        check(!f.eligible(cancel,d,15) && f.canReturn(REWARD));
+    }
+    public static void main(String[] args) throws Exception {
+        previewExit();
         String track="某地草地2500m(長距離)順·內";
         DailyLegend l=new DailyLegend("測試",track,"測試賽",true);
         Step pay=l.step(LEGEND_TICKET);

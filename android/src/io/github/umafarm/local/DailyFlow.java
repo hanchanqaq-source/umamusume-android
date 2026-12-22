@@ -22,7 +22,7 @@ final class DailyFlow {
             TASK_TAB=65,REWARD_CLOSE=66,MAIL_HOME=67,MAIL_OPEN=68,NO_EVENT_TAB=69,
             SHOP_LIST=70, SHOP_SCROLL=71, SHOP_OPEN=72, SHOP_CLOSE=73, SHOP_RETURN=74, NO_SALE=75, MAIL_EMPTY=76,
             LEGEND_GRID=77, LEGEND_LINEUP=78, LEGEND_TICKET=79, LEGEND_TAP=80, LEGEND_STANDING=81, LEGEND_BONUS=82, UNREAD_CANCEL=83,
-            OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86,STORY_CLOSE=87;
+            OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86,STORY_CLOSE=87,LEGEND_CANCEL=88;
     static boolean roster(int type) {return type>=PICK_RUNNER && type<=SORT_DESC;}
     static final class Step {
         final int type,job,x,y,value;
@@ -198,6 +198,8 @@ final class DailyFlow {
         if (homeJob>=0 && (s.job!=homeJob || s.type!=HOME && s.type!=SHOP_LIST && s.type!=NO_SALE)) return false;
         if (s.type==SHOP_SOLD_OUT || s.type>=SHOP_LIST && s.type<=NO_SALE) return storeNav(s);
         if (legendEntered) return legendRun!=null && legendRun.accepts(s);
+        if (s.type==LEGEND_CANCEL) return attempted==0 && !choosingItem && pendingClaim==0 &&
+                shopStep==0 && !saleReserved && DailyLegend.cancelPreview().same(s);
         if (s.type==LEGEND_GRID) return attempted==0 && !choosingItem && gridVenue.isEmpty() &&
                 legendCourse.isEmpty() && DailyLegend.tile(s);
         if (s.type==MAIL_EMPTY || s.type>=TASK_TAB && s.type<=NO_EVENT_TAB) return rewardNav(s,rewardMask);
@@ -242,7 +244,8 @@ final class DailyFlow {
         if (s.type>=COURSE && s.type<=FEWER || s.type==SKIP) return attempted==0 && race.accepts(s);
         if (s.type==LEGEND_OPEN) return s.job==LEGEND && !legendEntered && legendCourse.isEmpty() && !s.key.isEmpty();
         if (s.type==LEGEND_SAMPLE) return s.job==LEGEND && !legendEntered && attempted==0 && s.value==0 &&
-                (s.x==0 && s.y==0 || s.x==204 && s.y==1180 && !legendCourse.isEmpty() && s.key.equals(legendCourse));
+                (s.x==0 && s.y==0 || s.x==204 && s.y==1180 && !s.key.isEmpty() && (s.key.equals(legendCourse) ||
+                        legendCourse.isEmpty() && gridVenue.isEmpty() && beforeFirstJob()));
         if (s.type==LEGEND_ENTER) return s.job==LEGEND && !legendEntered && !legendCourse.isEmpty() && legendCourse.equals(s.key);
         if (s.type==LEGEND_VIEW || s.type==LEGEND_DONE) return false;
         if (s.type==PICK) return s.job==SHOP && s.value>0 && Integer.bitCount(s.value)==1 && (picked & s.value)==0;

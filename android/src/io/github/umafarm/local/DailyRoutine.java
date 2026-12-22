@@ -36,6 +36,7 @@ final class DailyRoutine {
     private long legendOpened,enteredAt;
     private LegendTarget.Frame pendingLegend,matchedLegend;
     private String leavePreview="";
+    private boolean previewCancelled,previewUnverified;
     private String pendingButton="",pendingVenue="";
     private final int original;
     private final int rewards;
@@ -59,7 +60,8 @@ final class DailyRoutine {
         if (oldBill && known && !target.equals(flow.race.target))
             lines+="\n上次预留给"+target+"，本次"+flow.race.target+"未用券";
         if (reopens>0) lines+="\n游戏已重开 "+reopens+" 次 · 按原计划接续";
-        if ((review & 1<<LEGEND)!=0 && approved==null) lines+="\n传奇 · 首次请核对版本后再参赛";
+        if (previewUnverified) lines+="\n传奇 · 版本或场次未核实，未用券";
+        else if ((review & 1<<LEGEND)!=0 && approved==null) lines+="\n传奇 · 首次请核对版本后再参赛";
         if (flow.missingTabs!=0) lines+="\n任务页未见单独活动标签";
         if ((flow.emptyPages & ~flow.missingTabs)!=0) {
             java.util.ArrayList<String> names=new java.util.ArrayList<>();
@@ -268,7 +270,7 @@ final class DailyRoutine {
     static final class Screen {
         Step step;
         boolean checked,recordFading;
-        String source="",reason="";
+        String source="",reason="",legendCheck="";
         boolean title() {return DailyNavigation.START.equals(source) || DailyNavigation.BLINK.equals(source);}
         MissionRoute.Page page;
         ShopPolicy.Frame shop;
@@ -317,6 +319,7 @@ final class DailyRoutine {
                 case HOME:return "游戏主页 · "+NAMES[s.job]+"入口";
                 case ARENA_RESULT:return "竞技场第 "+s.value+" 场 · 觀看結果";
                 case SHARDS:return "所选版本碎片 · 持有 "+s.value;
+                case LEGEND_CANCEL:return "传奇预览 · 版本未核实，只可取消";
                 case LEGEND_SAMPLE:return "传奇竞赛详情 · 请核对版本";
                 case LEGEND_OPEN:return "传奇对手页 · 挑战券 1/1";
                 case SKIP:return s.key+" · 计划用 "+s.value+" 张券";
@@ -423,10 +426,13 @@ final class DailyRoutine {
             if (result.step==null) {result.checked=true;result.reason="特卖提醒 · 上一步未核实，未重复点击";}
             return result;
         }
-        if (!leavePreview.isEmpty() && job>=0 && flow.canReturn(job) &&
-                DailyNavigation.homeIcon(image::getPixel) && leavePreview.equals(LegendReader.card(image,reader))) {
-            result.step=DailyNavigation.home(job,DailyNavigation.LEGEND_CARD);
-            return result;
+        if ((!leavePreview.isEmpty() || previewCancelled) && job>=0 && flow.canReturn(job) &&
+                DailyNavigation.homeIcon(image::getPixel)) {
+            String card=LegendReader.card(image,reader);
+            if (!card.isEmpty() && (previewCancelled || leavePreview.equals(card))) {
+                result.step=DailyNavigation.home(job,DailyNavigation.LEGEND_CARD);
+                return result;
+            }
         }
         if (job>=0) {
             Step dismiss=panels.unread(job);
@@ -617,20 +623,43 @@ final class DailyRoutine {
                 }
             }
             LegendTarget.Frame sample=LegendReader.read(image,reader);
+            boolean more=enabled(REWARD) || flow.routeSale && enabled(SHOP) || enabled(ARENA) ||
+                    enabled(CLUB) || enabled(RACE) || enabled(EVENT);
+            boolean fresh=flow.legendCourse.isEmpty() && flow.gridVenue.isEmpty() && flow.beforeFirstJob();
+            boolean preview=DailyLegend.preview(panels);
+            if (preview || !flow.legendCourse.isEmpty())
+                result.legendCheck=sample==null ? "detail missing" : "detail read";
             if (sample!=null) {
                 String button=LegendReader.button(image);
-                if (button.isEmpty() || !legend.startsWith(sample.name+"［")) return result;
                 result.venue=panels.label(248,208,491,267);
-                if (!result.venue.matches("[一-鿿ぁ-ヿA-Za-z0-9·・]{2,22}") ||
-                        !flow.gridVenue.isEmpty() && !flow.gridVenue.equals(result.venue)) return result;
-                result.sample=sample;
-                result.button=button;
-                if (approved==null) {
-                    boolean more=(enabled(REWARD) || flow.routeSale && enabled(SHOP)) && flow.legendCourse.equals(sample.course);
-                    result.step=new Step(LEGEND_SAMPLE,LEGEND,more?204:0,more?1180:0,0,sample.course);
-                } else if (approvedButton.equals(button) && age(legendOpened)<14000 && flow.legendCourse.equals(sample.course)) {
+                boolean identity=!button.isEmpty() && legend.startsWith(sample.name+"［") &&
+                        result.venue.matches("[一-鿿ぁ-ヿA-Za-z0-9·・]{2,22}") &&
+                        (flow.gridVenue.isEmpty() || flow.gridVenue.equals(result.venue));
+                boolean sameCourse=flow.legendCourse.equals(sample.course);
+                result.legendCheck=button.isEmpty() ? "button" : !legend.startsWith(sample.name+"［") ? "name" :
+                        !identity ? "venue" : !sameCourse && !fresh ? "course" : approved==null ? "preview" : "bound";
+                if (identity && approved==null && (sameCourse || fresh)) {
+                    boolean leave=more && (sameCourse || preview);
+                    result.step=new Step(LEGEND_SAMPLE,LEGEND,leave?204:0,leave?1180:0,0,sample.course);
+                } else if (identity && approved!=null && approvedButton.equals(button) &&
+                        age(legendOpened)<14000 && sameCourse) {
                     result.step=new Step(LEGEND_ENTER,LEGEND,519,1182,1,sample.course);
                 }
+                if (result.step!=null) {
+                    result.sample=sample;
+                    result.button=button;
+                    return result;
+                }
+            }
+            // A failed costume match must never turn into a race. A verified Cancel
+            // can release the remaining jobs without approving or saving a costume.
+            if (preview || !flow.legendCourse.isEmpty()) {
+                result.checked=true;
+                result.reason=sample==null ? "传奇详情 · 角色或赛道未读全" : "传奇详情 · 版本或场次未核实";
+                Step cancel=DailyLegend.cancelPreview();
+                if (!preview) result.reason="传奇详情 · 等待确认取消按钮";
+                if (preview && more && !waitingJelly && !missions.active() && (fresh || !flow.legendCourse.isEmpty()) &&
+                        flow.eligible(cancel,DailyDialog.read(p),allowed())) result.step=cancel;
                 return result;
             }
         }
@@ -787,7 +816,7 @@ final class DailyRoutine {
     boolean reserve(Step step,Screen screen) {
         if (step.type>=EVENT_LIMITED && step.type<=EVENT_EXIT && (!step.same(missions.next(screen.page)) ||
                 !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
-        if (step.type==HOME) {leavingMissions=false;leavePreview="";}
+        if (step.type==HOME) {leavingMissions=false;leavePreview="";previewCancelled=false;}
         if ((step.type==UNREAD_CANCEL || step.type==START_TITLE || step.type==CLOSE_NOTICE || step.type==RETURN_HOME || step.type==HOME) &&
                 (step.job!=routeJob() || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if ((step.type==OFFER_OPEN || step.type==OFFER_CANCEL) &&
@@ -797,6 +826,8 @@ final class DailyRoutine {
                 (!enabled(step) || !flow.eligible(step,DailyDialog.read(p),allowed()) || !flow.routeSale)) return false;
         if ((step.type==MAIL_EMPTY || step.type==RACE_CLOSE || roster(step.type) || step.type>=TASK_TAB && step.type<=NO_EVENT_TAB) &&
                 (!enabled(step) || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
+        if (step.type==LEGEND_CANCEL && (screen==null || !screen.checked || screen.step!=step ||
+                !enabled(step) || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==STORY_CLOSE && (screen==null || !screen.checked || screen.step!=step ||
                 !enabled(step) || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==LATER && !flow.arena.accepts(step,DailyDialog.read(p))) return false;
@@ -855,6 +886,13 @@ final class DailyRoutine {
             if (step.type==SHOP_SOLD_OUT) {skipped|=1<<SHOP;last="特卖列表已兑换，本轮未购买";}
             if (step.type==NO_SALE) {skipped|=1<<SHOP;last="商店未见限定标志，本轮跳过";}
             complete(SHOP);
+            return;
+        }
+        if (step.type==LEGEND_CANCEL) {
+            previewCancelled=previewUnverified=true;
+            review|=1<<LEGEND;
+            complete(LEGEND);
+            last="传奇版本待核对，已点取消，未用券";
             return;
         }
         if (step.type==LEGEND_SAMPLE) review|=1<<LEGEND;

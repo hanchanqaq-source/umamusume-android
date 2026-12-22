@@ -466,6 +466,7 @@ public final class FarmService extends AccessibilityService {
         android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
     }
     private long stopMovedAt;
+    private String lastLegendCheck="";
     private final DailyFrames.Dock dailyDock=new DailyFrames.Dock();
     private void moveDailyStop(boolean remember) {
         if (!running || routine==null || daily==null || !daily.batch || daily.observe ||
@@ -1090,6 +1091,10 @@ public final class FarmService extends AccessibilityService {
         op.badFrames=0;
         flow.recovery.accepted();
         DailyFlow.Step action=screen.step;
+        if (!lastLegendCheck.equals(screen.legendCheck)) {
+            lastLegendCheck=screen.legendCheck;
+            if (!lastLegendCheck.isEmpty()) android.util.Log.i("UmaDaily","legend check="+lastLegendCheck);
+        }
         if (action==null && flow.awaitingHome() && flow.recovery.recheckHome(began,op.transition.elapsed(began,now))) {
             flow.recheckHome();
             worker.execute(()->{if (reader!=null) reader.clearCache();});
@@ -1133,6 +1138,7 @@ public final class FarmService extends AccessibilityService {
                     action.job==DailyChecklist.RACE && action.type>=DailyFlow.COURSE ? "核对"+flow.flow.race.hint() :
                     action.type==DailyFlow.SKIP ? "核对"+action.key+action.value+"张券" :
                     action.type==DailyFlow.RETURN_HOME ? action.key+" · 回主页" :
+                    action.type==DailyFlow.LEGEND_CANCEL ? "传奇只取消，不用券" :
                     action.type==DailyFlow.STORY_CLOSE ? "核对故事开放提示" :
                     action.type==DailyFlow.PROMOTION ? "核对晋级奖励" :
                     action.type==DailyFlow.HIGH_SCORE ? "核对新高分" :
@@ -1202,7 +1208,7 @@ public final class FarmService extends AccessibilityService {
                 dailyDock.progress();
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
                         (action.job==DailyChecklist.RACE ? " pt="+flow.support+" value="+action.value : ""));
-                if (action.type==DailyFlow.RACE_CLOSE || action.type==DailyFlow.LEGEND_SAMPLE ||
+                if (action.type==DailyFlow.RACE_CLOSE || action.type==DailyFlow.LEGEND_SAMPLE || action.type==DailyFlow.LEGEND_CANCEL ||
                         action.type==DailyFlow.SHOP_RETURN || action.type==DailyFlow.SHOP_SOLD_OUT ||
                         action.type==DailyFlow.MAIL_EMPTY || action.type==DailyFlow.REWARD_CLOSE && action.value>0 && action.value!=4) {
                     flow.observed(FarmService.this,action);

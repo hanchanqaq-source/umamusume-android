@@ -19,6 +19,19 @@ final class DailyLegend {
     boolean needsLeftClear() {
         return race.sorting() || stage==LEGEND_LINEUP || stage==LEGEND_STANDING;
     }
+    // Detail identity sufficient only for the white Cancel button, never for spending a ticket.
+    static boolean preview(DailyPanels p) throws Exception {
+        return p.at(180,61,0x80cd0a) && p.at(586,61,0x80cd0a) &&
+                p.at(340,508,0x77c90b) && p.at(340,678,0x77c90b) && p.at(340,831,0x77c90b) &&
+                p.at(61,1180,0x625d7d) && p.at(93,1182,0xf2f0f5) && p.at(289,1183,0xf4f3f6) &&
+                p.at(424,1180,0x88d10a) && p.at(599,1180,0x75c103) &&
+                p.label(272,42,449,89).equals("競賽詳情") && p.label(277,158,445,189).equals("LEGENDRACE") &&
+                p.label(268,269,420,316).equals("HARD") && p.label(27,656,121,688).equals("主要報酬") &&
+                p.label(27,818,150,847).equals("首次第1報酬") &&
+                p.label(146,1156,260,1205).equals("取消") && p.label(464,1157,570,1210).matches("參賽[!！]");
+    }
+    static Step cancelPreview() {return new Step(LEGEND_CANCEL,LEGEND,204,1180,0,"取消传奇预览");}
+
     static int gap(int grade,String line) {
         if (grade<1 || grade>4) return 0;
         String prefix="距離★"+(grade+1)+"還有";
