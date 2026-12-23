@@ -1,0 +1,37 @@
+package io.github.umafarm.local;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/** The entry set contains only factor rows on the result page, never a learnt-skill list. */
+final class UraReview {
+    private static String key(String s) {return SkillGroups.key(s).replaceAll("[〇○◎]$","");}
+    static String evaluate(Set<String> factors,boolean incomplete) {
+        Set<String> wanted=new HashSet<>(),matched=new HashSet<>();
+        for (String s : SkillPlan.parse(SkillPlan.recommended(1,2)).values()) wanted.add(key(s));
+        int blues=0;String blue="";
+        boolean rareRed=false,rareGreen=false;
+        for(String s:factors) {
+            if (!s.matches("[蓝红绿白].+[123]★")) {incomplete=true;continue;}
+            String name=s.substring(1,s.length()-2);
+            boolean three=s.endsWith("3★");
+            switch(s.charAt(0)) {
+                case '蓝': blues++;blue=s;break;
+                case '红': rareRed|=three;break;
+                case '绿': rareGreen|=three;break;
+                case '白':
+                    if (wanted.contains(key(name))) {
+                        int group=SkillGroups.group(name);
+                        matched.add(SkillGroups.key(group<0 && SkillGroups.group(name+"○")>=0 ? name+"○" :name));
+                    }
+            }
+        }
+        String hits=" · 前列一哩目标白 "+matched.size()+" 项";
+        if(incomplete || blues!=1) return "识别未齐，保留复核"+hits;
+        if(blue.endsWith("3★")) return (matched.isEmpty()?"三星蓝备用":"三星蓝与目标技能白，优先复核")+hits;
+        if(rareRed && rareGreen) return "红绿双三星，复核用途"+hits;
+        if(StableFilter.compatible(matched)>=3) return "技能备用，复核稀缺性"+hits;
+        return "清理候选，未做转籍。稀缺目标可另留"+hits;
+    }
+    private UraReview() {}
+}

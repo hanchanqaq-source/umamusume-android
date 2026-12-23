@@ -1,0 +1,348 @@
+package io.github.umafarm.local;
+
+import static io.github.umafarm.local.UraWeights.*;
+
+/**
+ * Ordinary URA pilot. Race, skill and global interruption handlers run before this one.
+ * No Bitmap or game OCR text escapes the current task. Only the caller can dispatch a gesture.
+ */
+final class UraTraining {
+    private UraWeights round;
+    private int[] hud, lastCommitted, pendingMenu, pendingEvent, sentEvent;
+    private int requested=-1, confirming=-1, misses;
+    private long changedAt, committedAt, eventAt;
+    private boolean opening, returning, summerSent;
+
+    private static int r(int p) {return p>>16 & 255;}
+    private static int g(int p) {return p>>8 & 255;}
+    private static int b(int p) {return p & 255;}
+    private static int lo(int p) {return Math.min(r(p),Math.min(g(p),b(p)));}
+    private static boolean close(int p,int q,int tolerance) {
+        return Math.abs(r(p)-r(q))<=tolerance && Math.abs(g(p)-g(q))<=tolerance && Math.abs(b(p)-b(q))<=tolerance;
+    }
+    private static boolean near(int[] before,int[] after) {
+        if (before==null || after==null || before.length!=after.length) return false;
+        int budget=after.length/100;
+        for (int i=0;i<after.length;i++) if (!close(before[i],after[i],34) && --budget<0) return false;
+        return true;
+    }
+    // Ignore moving characters, projected energy, seasonal background and transient notifications.
+    private static int[] hud(UraFrame f) {
+        int[] out=new int[276*10+64*30];
+        int n=0;
+        for (int y=856;y<886;y+=3) for (int x=30;x<582;x+=2) out[n++]=f.pixel(x,y);
+        for (int y=88;y<178;y+=3) for (int x=14;x<142;x+=2) out[n++]=f.pixel(x,y);
+        return out;
+    }
+    private static boolean header(UraFrame f) throws Exception {
+        int count=0;
+        for (int x:new int[]{44,317,421,580}) if (close(f.pixel(x,829),0x5992df,30)) count++;
+        if (count<3 || lo(f.pixel(480,898))<203) return false;
+        return f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08 ||
+                f.alt(166,146,224,176).matches("[體体]力") && f.alt(45,155,111,181).matches("回合");
+    }
+    private static boolean menu(UraFrame f) throws Exception {
+        if (!close(f.pixel(291,1034),0x2978ce,38) || !close(f.pixel(530,1021),0x29c2d6,45)) return false;
+        return f.diff("ot40",8,10,62,29)<.11 && f.diff("ot40",317,995,396,1031)<.14 &&
+                f.diff("ot40",557,999,644,1031)<.13 ||
+                f.text(319,990,399,1036).matches("[訓训][練练]") && f.alt(555,990,650,1042).equals("技能");
+    }
+    private static boolean rest(UraFrame f) throws Exception {
+        return f.diff("ot40",79,993,151,1032)<.105 || f.diff("usumRest",65,947,155,1036)<.075 ||
+                f.alt(72,991,169,1040).equals("休息") ||
+                TrainingHud.summer(f.alt(69,987,149,1014),f.alt(102,1012,159,1040));
+    }
+    private static int selected(UraFrame f) throws Exception {
+        int selected=-1;
+        for (int i=0;i<5;i++) {
+            int x=X[i],blue=0;
+            for (int y=918;y<947;y+=2) for (int u=x-43;u<x+43;u+=2) {
+                int p=f.pixel(u,y);
+                if (b(p)>225 && g(p)>108 && g(p)<207 && r(p)<58) blue++;
+            }
+            if (blue<380) continue;
+            if (selected>=0) return -1;
+            selected=i;
+        }
+        if (selected<0) return -1;
+        if (!(f.diff("ot33",49,1213,120,1255)<.1 && f.diff("ot33",11,9,61,30)<.1) &&
+                !f.alt(48,1212,122,1254).equals("返回")) return -1;
+        int x=X[selected];
+        if (!TrainingHud.decision(f.alt(x-37,1120,x+36,1152)) &&
+                !TrainingHud.decision(f.text(x-37,1120,x+36,1152))) return -1;
+        return selected;
+    }
+    private static int energy(UraFrame f,boolean preview) {
+        int min=101,max=-1;
+        for (int y=159;y<=163;y+=2) {
+            int end=228;
+            while (end<568 && lo(f.pixel(end,y))<=185) end++;
+            if (end<=498 || end>=567) return -1;
+            int[] bar=new int[end-228];
+            for (int i=0;i<bar.length;i++) bar[i]=f.pixel(228+i,y);
+            int fill=TrainingHud.fill(bar,preview);
+            if (fill<0) return -1;
+            int pct=(int)Math.rint(fill*100.0/bar.length);
+            min=Math.min(min,pct); max=Math.max(max,pct);
+        }
+        return max-min<=2?min:-1;
+    }
+    private static int[] stats(UraFrame f) throws Exception {
+        int[] stats=new int[5];
+        for (int i=0;i<5;i++) {
+            int x=82+113*i;
+            String s=f.alt(x-6,855,x+54,882);
+            String t=f.alt(x-7,854,x+55,883);
+            if (!s.equals(t) || !s.matches("[1-9][0-9]{0,3}")) {
+                String u=f.text(x-6,855,x+54,882);
+                if (!u.matches("[1-9][0-9]{0,3}") || !u.equals(s) && !u.equals(t)) return null;
+                s=u;
+            }
+            stats[i]=Integer.parseInt(s);
+            if (stats[i]>1700) return null;
+        }
+        return stats;
+    }
+    private static int risk(UraFrame f,int x) throws Exception {
+        int risk=Rules.risk(f.alt(x-60,912,x+66,950));
+        if (risk<0) risk=Rules.risk(f.alt(x-72,913,x+72,950));
+        if (risk<0) risk=Rules.risk(f.text(x-72,913,x+72,950));
+        if (risk<0) risk=Rules.risk(f.text(x-64,916,x+63,950));
+        return risk;
+    }
+    private static int[] gains(UraFrame f) throws Exception {
+        int[] out=new int[6];
+        for (int i=0;i<6;i++) {
+            int u=i==5?648:82+113*i;
+            int ink=0;
+            for (int y=779;y<820;y+=2) for (int x=u-32;x<u+32;x+=2) {
+                int p=f.pixel(x,y);
+                if (r(p)>225 && g(p)>75 && g(p)<216 && b(p)<115) ink++;
+            }
+            if (ink<22) continue;
+            String s=f.alt(u-39,775,u+39,824);
+            if (!s.matches("\\+[1-9][0-9]?")) s=f.text(u-39,775,u+39,824);
+            if (s.matches("\\+[1-9][0-9]?")) out[i]=Integer.parseInt(s.substring(1));
+        }
+        return out;
+    }
+    private UraStep delay(UraFrame f,String reason) {
+        if (changedAt==0) changedAt=f.now;
+        if (f.now-changedAt>13000) return UraStep.stop("URA · "+reason+"，已暂停");
+        return UraStep.waitFor(reason,190);
+    }
+    private void clearPreview() {
+        round=null;hud=null;requested=confirming=-1;opening=false;misses=0;
+    }
+    private UraStep commit(UraFrame f,int x,int y,String msg) {
+        lastCommitted=hud;committedAt=f.now;clearPreview();returning=false;
+        return UraStep.tap(x,y,msg,1900);
+    }
+    private UraStep home(UraFrame f,int[] now) throws Exception {
+        if (opening && near(hud,now)) return delay(f,"等待训练预览打开");
+        if (!near(pendingMenu,now)) {
+            pendingMenu=now;changedAt=f.now;
+            return UraStep.waitFor("核对回合与五维",110);
+        }
+        int energy=energy(f,false);
+        int[] values=stats(f);
+        if (energy<0 || values==null) return delay(f,"核对体力和属性");
+        hud=now;round=new UraWeights(energy,values);
+        if (returning || energy<MIN_ENERGY) {
+            if (!rest(f)) return delay(f,"核对休息入口");
+            pendingMenu=null;
+            return commit(f,118,1016,"休息 "+round.state());
+        }
+        pendingMenu=null;requested=confirming=-1;misses=0;opening=true;changedAt=f.now;
+        return UraStep.tap(363,1011,"查看 "+round.state(),400);
+    }
+    private UraStep closePreview(UraFrame f,String msg) {
+        returning=true;changedAt=f.now;
+        return UraStep.tap(80,1232,msg,460);
+    }
+    private UraStep switchTo(UraFrame f,int i) {
+        requested=i;changedAt=f.now;misses=0;
+        return UraStep.tap(X[i],1081,"预览 "+LABEL[i],265);
+    }
+    private UraStep preview(UraFrame f,int[] now,int i) throws Exception {
+        if (returning) return delay(f,"等待返回休息");
+        if (round==null) {
+            int energy=energy(f,true);
+            int[] values=stats(f);
+            if (energy<0 || values==null) return delay(f,"核对当前训练预览");
+            hud=now;round=new UraWeights(energy,values);changedAt=f.now;
+            if (energy<MIN_ENERGY) return closePreview(f,"预览体力低，返回休息");
+        }
+        if (!near(hud,now)) return delay(f,"预览与回合不符");
+        if (requested>=0 && i!=requested) return delay(f,"等待切至"+LABEL[requested]);
+        opening=false;requested=-1;
+        int risk=risk(f,X[i]);
+        int[] gain=risk>=0 && risk<=MAX_RISK ? gains(f) : new int[6];
+        if ((risk<0 || risk<=MAX_RISK && gain[i]<=0) && ++misses<=2)
+            return delay(f,"复核"+LABEL[i]+"训练与失败率");
+        if (confirming==i) {
+            if (risk<0 || risk>MAX_RISK || gain[i]<=0 || !round.same(i,risk,gain))
+                return delay(f,"训练收益或失败率变化");
+            return commit(f,X[i],1047,"训练 "+LABEL[i]+" "+round.summary());
+        }
+        round.observe(i,risk,gain);
+        int next=round.next();
+        if (next>=0) return switchTo(f,next);
+        int best=round.best();
+        if (best<0) {
+            if (round.energy>60) return UraStep.stop("URA · 所有训练收益或风险未达要求");
+            return closePreview(f,"没有合格训练，返回休息");
+        }
+        confirming=best;
+        if (best!=i) return switchTo(f,best);
+        changedAt=f.now;
+        return UraStep.waitFor("确认"+LABEL[best]+"收益与失败率",110);
+    }
+
+    private static boolean summer(UraFrame f) throws Exception {
+        if (!close(f.pixel(64,419),0x7dce08,36) || !close(f.pixel(580,829),0x66b801,35)) return false;
+        return f.diff("usum1",253,393,461,433)<.065 && f.diff("usum1",232,624,479,654)<.065 &&
+                f.diff("usum1",314,492,426,549)<.065 && f.diff("usum1",490,814,546,852)<.065 ||
+                f.text(231,389,489,435).matches("[確确][認认]休息&外出") &&
+                f.text(219,614,506,660).matches("[確确]定要休息[並并]且外出[嗎吗]\\?") &&
+                f.text(480,812,558,854).equals("OK");
+    }
+    private static boolean option(UraFrame f,int y,int color) {
+        int mark=0,white=0;
+        for (int x=32;x<71;x+=2) for (int v=y-21;v<y+19;v+=2)
+            if (close(f.pixel(x,v),color,36)) mark++;
+        if (mark<103 || mark>202) return false;
+        for (int x=88;x<609;x+=6) for (int v=y-22;v<y+23;v+=5)
+            if (lo(f.pixel(x,v))>235) white++;
+        // The longer single-line translations occupy up to 42% of this band.
+        return white>410;
+    }
+    private static int options(UraFrame f) throws Exception {
+        int count;
+        if (option(f,718,0x98dc2e) && option(f,830,0xffcc17)) count=2;
+        else if (option(f,606,0x98dc2e) && option(f,718,0xffcc17) && option(f,830,0xff83b7)) count=3;
+        else return 0;
+        if (f.diff("ot39",578,907,680,937)<.055 && f.diff("ot39",172,150,211,171)<.055 &&
+                f.diff("ot39",358,1227,484,1264)<.055) return count;
+        return f.text(572,905,684,942).matches("[選选][項项]效果") &&
+                f.alt(166,146,224,176).matches("[體体]力") ? count : 0;
+    }
+    private static int[] eventKey(UraFrame f,int count) {
+        int[] key=new int[225*12*(count+1)];
+        int n=0;
+        for (int i=0;i<=count;i++) {
+            int y=i==0 ? 260 : 830-112*(count-i);
+            for (int v=y-18;v<y+18;v+=3) for (int x=80;x<530;x+=2) key[n++]=f.pixel(x,v);
+        }
+        return key;
+    }
+    private static boolean has(String s,String... words) {
+        for (String word:words) if (s.contains(word)) return true;
+        return false;
+    }
+    private static int duel(UraFrame f,String[] lines) {
+        int chosen=-1,best=0;
+        for (int i=0;i<3;i++) {
+            if (!has(lines[i],"對","对")) return -1;
+            int y=605+112*i,ink=0;
+            for (int v=y-13;v<y+13;v++) for (int x=637;x<663;x++) if (b(f.pixel(x,v))<130) ink++;
+            int score=(ink>330?2000:ink>280?1000:0)+
+                    (has(lines[i],"速度")?7:has(lines[i],"持久")?5:has(lines[i],"智力")?4:3);
+            if (score>best) {chosen=i;best=score;}
+        }
+        return chosen;
+    }
+    private static int pickEvent(String title,String[] rows,int energy) {
+        String first=rows[0],second=rows[1];
+        if (rows.length==3) {
+            if (has(first,"健康") && has(rows[2],"技術","技术")) return energy>=0 && energy<80?0:2;
+            if (has(second,"大吃特吃") && has(rows[2],"擅長","擅长")) return energy>=0 && energy<80?1:2;
+            return 0;
+        }
+        if (has(first,"休息","量力而為","吃飽","回去吧","不要緊","早點回")) return 0;
+        if (has(second,"休息","早點睡","早點回","量力而為","吃飽","算了吧")) return 1;
+        return has(title+first+second,"自主訓","自主训","附近人家","不要被其他人","跳過","不聽說明","不需要說明")?1:0;
+    }
+    // The second option in this support event is four symbols and an ellipsis.
+    // Keep the chain alive only when both the full first option and the symbol layout match.
+    private static boolean symbolChoice(UraFrame f,String title,String first) {
+        if(!title.matches("宇宙大冒[險险]\\([當当]天[來来]回\\)") ||
+                !first.matches("[應应][該该][.…]+是一趟不[錯错]的旅行吧\\?")) return false;
+        int[] centers={100,130,159,188,208,218,228,238,247,257};
+        int spans=0,start=-1;
+        for(int x=80;x<=550;x++) {
+            boolean ink=false;
+            for(int y=811;y<=847;y++) if(g(f.pixel(x,y))<126) {ink=true;break;}
+            if (ink && start<0) start=x;
+            if (!ink && start>=0) {
+                if(spans>=centers.length || Math.abs((x+start)/2-centers[spans])>3 ||
+                        (spans<4 ? x-start<16 || x-start>28 : x-start>6)) return false;
+                spans++;start=-1;
+            }
+        }
+        return spans==centers.length && start<0;
+    }
+    private UraStep event(UraFrame f,int count) throws Exception {
+        int[] key=eventKey(f,count);
+        if (near(key,sentEvent))
+            return f.now-eventAt<13000 ? UraStep.waitFor("等候事件结束",410)
+                    : UraStep.stop("URA · 事件选项没有变化，未重复提交");
+        if (!near(pendingEvent,key)) {
+            pendingEvent=key;changedAt=f.now;
+            return UraStep.waitFor("核对事件选项",125);
+        }
+        String[] rows=new String[count];
+        boolean duel=count==3 && f.diff("ur1a",111,243,297,277)<.045;
+        String title=f.text(109,243,535,278);
+        if (title.isEmpty()) title=f.alt(109,243,535,278);
+        if (count==3 && has(title,"對決","对决")) duel=true;
+        String all=title;
+        for (int i=0;i<count;i++) {
+            int y=829-112*(count-1-i),right=duel?322:631;
+            String row=f.text(80,y-21,right,y+21);
+            if (row.isEmpty()) row=f.alt(80,y-21,right,y+21);
+            if (row.isEmpty()) {
+                int end=right;
+                while (end>100) {
+                    int y1=y-15;
+                    while (y1<y+16 && g(f.pixel(end,y1))>135) y1++;
+                    if (y1<y+16) break;
+                    end--;
+                }
+                if (end>100) row=f.text(80,y-21,Math.min(right,end+10),y+21);
+            }
+            if (row.isEmpty() && count==2 && i==1 && symbolChoice(f,title,rows[0])) row="符号选项";
+            if (row.isEmpty()) return delay(f,"核对事件选项文字");
+            rows[i]=row;
+            all+=row;
+        }
+        if (has(all,"寶石","宝石","購買","购买","鬧鐘","闹钟","轉籍","转籍","TP","靈藥","灵药","道具","放棄培育","放弃培育"))
+            return UraStep.stop("URA · 事件涉及消耗或退出，已暂停");
+        int pick=duel?duel(f,rows):pickEvent(title,rows,energy(f,false));
+        if (pick<0) return delay(f,"复核对决项目");
+        sentEvent=key;eventAt=f.now;pendingEvent=null;
+        return UraStep.tap(duel?217:287,829-112*(count-1-pick),(duel?"对决":count==2?"二选":"三选")+" 第"+(pick+1)+"项",1520);
+    }
+
+    UraStep read(UraFrame f) throws Exception {
+        if (summer(f)) {
+            if (summerSent) return delay(f,"等待合宿休息完成");
+            summerSent=true;changedAt=f.now;
+            return UraStep.tap(521,828,"确认合宿休息和外出",1800);
+        }
+        int count=options(f);
+        if (count>0) return event(f,count);
+        pendingEvent=null;
+        if (!header(f)) return null;
+        boolean menu=menu(f);
+        int tab=menu ? -1 : selected(f);
+        if (!menu && tab<0) return null;
+        int[] now=hud(f);
+        if (near(lastCommitted,now)) {
+            if (f.now-committedAt>18000) return UraStep.stop("URA · 回合没有变化，未重复提交");
+            return UraStep.waitFor("等待回合推进",400);
+        }
+        summerSent=false;sentEvent=null;
+        return menu ? home(f,now) : preview(f,now,tab);
+    }
+}

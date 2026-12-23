@@ -68,6 +68,15 @@ public final class LegendTargetTest {
             check(LegendTarget.compare(bound, other, sample()) == UNCERTAIN);
             check(LegendTarget.compare(null, sample(), other) == UNCERTAIN);
         }
+        long reset=21*3600000L;
+        String label=NAME+"［试用］";
+        check(LegendTarget.reviewable(1000,reset-1,label,label,sample(),FACE));
+        check(!LegendTarget.reviewable(1000,reset,label,label,sample(),FACE));
+        check(!LegendTarget.reviewable(1000,999,label,label,sample(),FACE));
+        check(!LegendTarget.reviewable(1000,1000,label+"1",label,sample(),FACE));
+        check(!LegendTarget.reviewable(1000,1000,label,label,null,FACE));
+        check(!LegendTarget.reviewable(1000,1000,label,label,sample(),""));
+        check(!LegendTarget.reviewable(1000,1000,"乙［试用］","乙［试用］",sample(),FACE));
         check(LegendTarget.fresh(1000,1000));
         check(LegendTarget.fresh(1000,120999));
         check(!LegendTarget.fresh(1000,121000));

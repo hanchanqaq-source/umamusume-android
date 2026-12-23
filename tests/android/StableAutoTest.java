@@ -16,9 +16,9 @@ public final class StableAutoTest {
         check(r.rows.get(0).points==263 && r.rows.get(0).tag==7,"skills first");
         check(r.rows.get(1).points==193 && r.rows.get(1).tag==6,"nine");
         check(r.rows.get(2).points==193 && r.rows.get(2).skill==-2,"no style pooling");
-        check(r.rows.get(3).points==132 && r.rows.get(3).tag==8 && r.rows.get(3).group==2,"reserve");
-        check(r.rows.get(4).points==103 && r.rows.get(4).blue==0,"unknown attribute");
-        check(r.counts[StableFilter.HOLD]==2 && r.counts[3]==1,"protected");
+        check(r.rows.get(3).points==103 && r.rows.get(3).blue==0,"unknown attribute");
+        check(r.rows.get(4).points==132 && r.rows.get(4).tag==-1 && r.rows.get(4).group==3,"one ordinary skill is insufficient");
+        check(r.counts[StableFilter.HOLD]==2 && r.counts[3]==2,"protected");
         boolean race=false;
         for (StableFilter.Row row:r.rows) if (row.raceIcon==3) race=row.reason.contains("中距离");
         check(race,"purpose");
@@ -28,5 +28,19 @@ public final class StableAutoTest {
         check(r.counts[StableFilter.HOLD]==2,"duplicate IDs");
         r=StableFilter.automatic("1|甲|3耐|9耐|2|先鋒",0,"",-1);
         check(r.counts[StableFilter.HOLD]==1,"incomplete");
+        String goals=SkillPlan.inheritance(1,2,false,"");
+        r=StableFilter.automatic("1|甲|1耐|7耐|1|豎起尾巴\n2|乙|1力|7力|1|先鋒",1,goals,-1);
+        check(r.counts[3]==2 && r.rows.get(0).hits==1 && r.rows.get(1).hits==0,"one common factor or wrong style");
+        for(StableFilter.Row row:r.rows) check(row.tag==-1,"no cleanup marker");
+        r=StableFilter.automatic("1|甲|1耐|7耐|3|前列直線○、一哩彎道○、豎起尾巴",1,goals,-1);
+        check(r.counts[2]==1 && r.rows.get(0).tag==7 && r.rows.get(0).hits==3,"three compatible skills");
+        r=StableFilter.automatic("1|甲|1耐|7耐|3|先鋒、前列直線○、豎起尾巴",4,goals,-1);
+        check(r.counts[3]==1 && r.rows.get(0).hits==2,"separate incompatible styles");
+        r=StableFilter.automatic("1|甲|1耐|7耐|3|集中力、彎道回復○、豎起尾巴",1,goals,-1);
+        check(r.counts[3]==1 && r.rows.get(0).hits==3,"no style or distance");
+        r=StableFilter.automatic("1|甲|1耐|7耐|1|前列直線○|稀缺技能白|前列直線○\n"
+                +"2|乙|1力|7力|0|无|目标红绿双三星",1,goals,-1);
+        check(r.counts[2]==2,"verified exceptions");
+        System.out.println("Automatic stable filter OK");
     }
 }

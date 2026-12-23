@@ -70,7 +70,8 @@ public final class MainActivity extends Activity {
         }
     }
     private ImageView planPortrait;
-    private TextView planStars;
+    private TextView planStars,uraLast,uraScope;
+    private Button uraGo,uraHistory;
     private String shownRunner;
     private TextView title, subtitle, state, hint, log, planSummary, eventTarget;
     private Button settings, calibration, ordinaryButton, pause, resumeGame, planToggle, moreToggle, logToggle;
@@ -308,6 +309,32 @@ public final class MainActivity extends Activity {
         return copy;
     }
 
+    private void openUraHistory() {
+        android.content.SharedPreferences history=getSharedPreferences(UraSession.HISTORY,0);
+        java.util.List<String> labels=new java.util.ArrayList<>(),traces=new java.util.ArrayList<>();
+        String active=history.getString("trace","");
+        if (!active.isEmpty() && history.getBoolean("started",false)) {
+            labels.add("本局 · 尚未结算");traces.add(active);
+        }
+        int count=history.getInt("finished",0);
+        for(int i=count-1;i>=Math.max(0,count-5);i--) {
+            String item=history.getString("round"+(i%5),"");
+            if(item.isEmpty()) continue;
+            labels.add(item.split("\\n",2)[0]);traces.add(item);
+        }
+        if(labels.isEmpty()) {message("较早版本仅保存结算摘要");return;}
+        new android.app.AlertDialog.Builder(this).setTitle("小栗帽 · 最近五局")
+                .setItems(labels.toArray(new String[0]),(dialog,id)->{
+                    TextView detail=text("五维依次为速、耐、力、毅、智。训练分数后的百分比为失败率，括号内依次为五维与技能点增量。补看只记录，未参与本次选择。长按可复制。\n\n"+traces.get(id),14,INK,false);
+                    detail.setPadding(dp(16),dp(12),dp(16),dp(12));
+                    detail.setTextIsSelectable(true);
+                    android.widget.ScrollView scroll=new android.widget.ScrollView(this);
+                    scroll.addView(detail);
+                    new android.app.AlertDialog.Builder(this).setTitle("训练与赛程记录")
+                            .setView(scroll).setPositiveButton("关闭",null).show();
+                }).setPositiveButton("关闭",null).show();
+    }
+
     private void buildControls(LinearLayout page) {
         LinearLayout guide = featureCard(page);
         LinearLayout top = row(guide, 0);
@@ -373,6 +400,29 @@ public final class MainActivity extends Activity {
         nativeButton = button("", 0xff694004, 0xffffe6b7, v -> confirmNative());
         moreActions.addView(nativeButton, full(8));
         label(moreActions, "仅限 URA，由游戏自己的功能跑一局，沿用游戏内编组。消耗 15 点自然 TP，不用下面的训练参数。", 13, MUTED, false, 8);
+        LinearLayout trial=card(page,0xfffff8e9);
+        label(trial,"独立试跑 · 普通 URA",17,0xff744301,true,0);
+        uraScope=label(trial,"",14,0xff744301,true,6);
+        label(trial,"小栗帽［星光躍動］ · 草地一哩前列种马，主耐副智。自动核对双亲和牌组，完成训练、比赛、学技能和因子结算。",14,MUTED,false,6);
+        label(trial,"从游戏主页开始，限一局。只用自然 TP，不做日常、不补体、不用闹钟、不重抽。",13,MUTED,false,6);
+        uraGo=button("试跑普通 URA · 15 TP",WHITE,0xff885113,v -> {
+            if (!canEditScenario()) return;
+            android.content.SharedPreferences history=getSharedPreferences(UraSession.HISTORY,0);
+            if (!history.getBoolean("started",false)) {requestProjection(DailyFrames.URA);return;}
+            new android.app.AlertDialog.Builder(this).setTitle("上次普通 URA 尚未核实结算")
+                    .setMessage("在同一局的训练或比赛画面点「继续本局」，不会再次开局。仅在游戏确认没有未完成存档，且准备使用 15 自然 TP 时，才可解除保护并开新局。")
+                    .setPositiveButton("继续本局",(d,w)->requestProjection(DailyFrames.URA))
+                    .setNegativeButton("取消",null)
+                    .setNeutralButton("已核实无存档",(d,w)->{
+                        if (canEditScenario() && history.edit().putBoolean("started",false).commit())
+                            requestProjection(DailyFrames.URA);
+                    }).show();
+        });
+        trial.addView(uraGo,full(10));
+        uraLast=label(trial,"",13,GREEN,false,8);
+        uraHistory=button("查看本机复盘",GREEN,PALE,v -> openUraHistory());
+        trial.addView(uraHistory,full(8));
+
         buildPlan(page);
         LinearLayout reference=row(page,8);
         reference.addView(button("技能与事件资料",GREEN,PALE,v->ReferenceDialog.open(this)),weighted(0));
@@ -380,7 +430,7 @@ public final class MainActivity extends Activity {
         page.addView(button("竞技场选马 · 适合的距离与技能",GREEN,PALE,v->{
             if (canEditScenario()) ArenaTeams.show(this);
         }),full(8));
-        label(page, "请先在游戏内编组并开局。助手核对画面后执行训练，遇到未知页面会停下。", 13, MUTED, false, 10);
+        label(page, "使用保存的计划时，请先在游戏里按计划编组并开局。遇到未知页面，助手会停下。", 13, MUTED, false, 10);
     }
 
     private void launchSelected() {
@@ -525,6 +575,8 @@ public final class MainActivity extends Activity {
         String pair=plan.getString("planParents","");
         update(scenarioState, idle ? caption+(pair.isEmpty() ? "" : "\n双亲"+pair) : "计划已锁定");
         update(scenarioTitle, book == null ? "先选角色和用途" : "climax".equals(book.id) ? "巅峰杯" : book.name);
+        update(uraScope, book==null ? "固定角色和剧本，独立运行。" :
+                "本次不使用已保存的「"+scenarioTitle.getText()+"」计划。");
         update(chooseScenario, book == null ? "制定培育计划" : "调整培育计划");
         chooseScenario.setEnabled(idle);
         chooseScenario.setAlpha(idle ? 1f : 0.48f);
@@ -730,7 +782,7 @@ public final class MainActivity extends Activity {
                 String mode=request==DailyFrames.ADVICE ? "observe" : request==DailyFrames.OBSERVE ? "daily_probe_stream" : !action.isEmpty() ? action : !DailyScanDialog.mode(request).isEmpty() ? DailyScanDialog.mode(request) :
                         request==CLUB_DISPLAY ? "club_stream" : request==SHOP_DISPLAY ? "shop_stream" :
                         request==ROSTER_DISPLAY ? "roster_stream" : "stream";
-                if (!action.isEmpty() && !plan.getBoolean("dailyProjection",true)) {
+                if (request!=DailyFrames.URA && !action.isEmpty() && !plan.getBoolean("dailyProjection",true)) {
                     message("取图方式已变，请重新启动");return;
                 }
                 startForegroundService(new Intent(this,ProjectionProbe.class).putExtra("grant",intent)
@@ -1072,6 +1124,16 @@ public final class MainActivity extends Activity {
         update(ordinaryButton, session == null ? "逐步核对一局 · 测试用" : "继续核对 / 报告失败 / 取消本局");
         pause.setVisibility(active && session != null ? View.VISIBLE : View.GONE);
         boolean choosing = !active && session == null;
+        android.content.SharedPreferences historyUra=getSharedPreferences(UraSession.HISTORY,0);
+        boolean runningUra=active && UraSession.MODE.equals(mode);
+        boolean startedUra=historyUra.getBoolean("started",false);
+        uraGo.setEnabled(choosing && connected);
+        update(uraGo,runningUra ? "普通 URA · "+actions+" 次操作" :
+                startedUra ? "接续普通 URA · 不另开局" : "试跑普通 URA · 15 TP");
+        String lastUra=runningUra ? plan.getString("status","") : historyUra.getString("result","");
+        uraLast.setVisibility(lastUra.isEmpty() ? View.GONE : View.VISIBLE);
+        uraHistory.setVisibility(historyUra.contains("trace") || historyUra.contains("round0") ? View.VISIBLE : View.GONE);
+        update(uraLast,runningUra || lastUra.isEmpty() ? lastUra : "上次 URA　"+lastUra);
         boolean jobs = daily.isChecked() && !dailyStarted() && jobsEditor.hasStart();
         daily.setVisibility(choosing ? View.VISIBLE : View.GONE);
         DailyChecklist tasks = jobsEditor.read();
@@ -1082,7 +1144,7 @@ public final class MainActivity extends Activity {
         tpBudget.setEnabled(choosing);
         tpBudget.setAlpha(choosing ? 1f : .5f);
         launch.setVisibility(choosing ? View.VISIBLE : View.GONE);
-        update(launch, jobs ? "先启动日常" : daily.isChecked() && dailyStarted() ? "继续培育" : "启动培育");
+        update(launch, jobs ? "先启动日常" : "接手已开局的培育");
         launch.setEnabled((connected || jobs) && choosing);
         launch.setAlpha(launch.isEnabled() ? 1f : 0.5f);
         readyActions.setVisibility(connected && choosing && !jobs ? View.VISIBLE : View.GONE);
@@ -1107,8 +1169,11 @@ public final class MainActivity extends Activity {
             update(hint, plan.getString("status", "") + (active ? "" : "\n上次记录（换页后请重新核对） · " + session.status()));
         } else if (!active) {
             update(state, jobs ? "日常完成后再培育" : "接手当前培育");
-            update(hint, jobs ? "先执行已开启的日常。回到助手点「继续培育」，接手已开局的训练页。" :
+            update(hint, jobs ? "日常结束后回到助手，点「接手已开局的培育」。" :
                     "从已开局的训练页继续。请在游戏中自行处理比赛和技能。");
+        } else if (UraSession.MODE.equals(mode)) {
+            update(state,"独立试跑 · 普通 URA");
+            update(hint,"本局使用小栗帽固定方案。点悬浮窗暂停。");
         } else if (DailyFrames.observe(mode)) {
             update(state,"日常 · 只识别");
             update(hint,"只看页面与可用按钮，不点击、不滑动。");

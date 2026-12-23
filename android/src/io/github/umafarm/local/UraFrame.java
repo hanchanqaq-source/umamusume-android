@@ -1,0 +1,64 @@
+package io.github.umafarm.local;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import java.io.*;
+import java.text.Normalizer;
+import java.util.HashMap;
+import java.util.Map;
+
+final class UraFrame {
+    final Context context;
+    final Bitmap b;
+    final Ocr ocr;
+    final long now;
+    private final Map<String,byte[]> patches;
+    UraFrame(Context context,Bitmap b,Ocr ocr,long now,Map<String,byte[]> patches) {
+        this.context=context;this.b=b;this.ocr=ocr;this.now=now;this.patches=patches;
+    }
+    int pixel(int x,int y) {return b.getPixel(x,y);}
+    private static String clean(String s) {
+        return s==null?"":Normalizer.normalize(s,Normalizer.Form.NFKC).replaceAll("\\s+","");
+    }
+    String text(int x,int y,int r,int t) throws Exception {return clean(ocr.readCaption(b,x,y,r,t));}
+    String alt(int x,int y,int r,int t) throws Exception {return clean(ocr.read(b,x,y,r,t));}
+
+    // Optional device-local 2px colour samples. Missing samples always fail closed.
+    static Map<String,byte[]> load(Context context) {
+        Map<String,byte[]> out=new HashMap<>();
+        File dir=context.getExternalFilesDir(null);
+        if (dir==null) return out;
+        try (DataInputStream in=new DataInputStream(new BufferedInputStream(
+                new FileInputStream(new File(dir,"ura-colors.bin"))))) {
+            if(in.readInt()!=0x55524131) return out;
+            int count=in.readUnsignedShort();
+            if (count>100) return out;
+            for(int j=0;j<count;j++) {
+                String key=in.readUTF();
+                int size=in.readInt();
+                if(size<1 || size>65536) throw new IOException();
+                byte[] raw=new byte[size];
+                in.readFully(raw);
+                out.put(key,raw);
+            }
+        } catch(IOException ignored) {out.clear();}
+        return out;
+    }
+    double diff(String key,int x,int y,int r,int t) {
+        byte[] raw=patches.get(key+"_"+x+"_"+y+"_"+r+"_"+t);
+        if(raw==null || raw.length!=((r-x+1)/2)*((t-y+1)/2)*3) return 1;
+        int n=0,bad=0;
+        for (int j=y;j<t;j+=2) for(int i=x;i<r;i+=2) {
+            int c=pixel(i,j);
+            if (Math.abs((c>>16&255)-(raw[n]&255))>34 ||
+                    Math.abs((c>>8&255)-(raw[n+1]&255))>34 ||
+                    Math.abs((c&255)-(raw[n+2]&255))>34) bad++;
+            n+=3;
+        }
+        return 3.0*bad/n;
+    }
+    boolean green(int x,int y) {
+        int c=pixel(x,y),g=c>>8&255;
+        return g>=140 && g>(c>>16&255)+17 && g>(c&255)+65;
+    }
+}

@@ -1,0 +1,276 @@
+package io.github.umafarm.local;
+
+import java.util.regex.Pattern;
+
+/**
+ * Normal URA, Oguri's target schedule. Observe the current page on every frame.
+ * Enter only a selected red target row or one of the three checked turf G1s.
+ * A race costs a turn. Never dispatch its confirmation twice, even if the
+ * previous list reappears before the network response.
+ */
+final class UraRaces {
+    private static final Pattern COURSE=Pattern.compile("(?:阪神|東京|中山|京都|中京|新潟|札幌|函館|小倉|福島)草地[1-3][0-9]{3}m");
+    private static final String HANS="新手級12月前半", OSAKA="資深級3月後半", VICTORIA="資深級5月前半";
+    private static final String HANSHIN_MILE="阪神草地1600m", HANSHIN_2000="阪神草地2000m", TOKYO_MILE="東京草地1600m";
+
+    private String last="", candidate="", course="", event="", date="";
+    private long lastAt, candidateAt, submittedAt=-1;
+    private int frame, candidateFrame;
+
+    private enum Ink {
+        GREEN, PINK, GOLD, BLUE, RED, DIM;
+        boolean matches(int p) {
+            int r=p>>16&255,g=p>>8&255,b=p&255;
+            switch(this) {
+                case GREEN: return g>160 && g-r>17 && g-b>68;
+                case PINK: return r>214 && r-g>58 && b-g>26;
+                case GOLD: return r>213 && g>83 && r-b>98;
+                case BLUE: return b>200 && b-r>65 && g>92;
+                case RED: return r>220 && r-g>126 && r-b>126;
+                case DIM: return r>=111 && r<=139 && Math.abs(r-g)<7 && Math.abs(r-b)<7;
+                default: return false;
+            }
+        }
+    }
+
+    private static boolean ink(UraFrame f,Ink color,int x,int y,int r,int t,int minimum) {
+        int n=0,hit=0;
+        for(int j=y;j<t;j+=5) for(int i=x;i<r;i+=5) {
+            n++;
+            if(color.matches(f.pixel(i,j)))hit++;
+        }
+        return 100*hit>=minimum*n;
+    }
+    private static boolean green(UraFrame f,int x,int y,int r,int t,int min) {
+        return ink(f,Ink.GREEN,x,y,r,t,min);
+    }
+    private static String normal(String s) {
+        return s.replace(" ","").replace('！','!').replace('？','?')
+                .replace('级','級').replace('资','資').replace('后','後').replace('东','東').replace('经','經')
+                .replace('场','場').replace('参','參').replace('赛','賽').replace('竞','競')
+                .replace('确','確').replace('认','認').replace('标','標').replace('达','達')
+                .replace('继','繼').replace('续','續').replace('战','戰').replace('数','數')
+                .replace('还','還').replace('决','決').replace('丝','絲')
+                .replace('荐','薦').replace('条','條').replace('内','內').replace('吗','嗎');
+    }
+    private static String read(UraFrame f,int x,int y,int r,int t) throws Exception {
+        String s=f.text(x,y,r,t);
+        return normal(s.isEmpty()?f.alt(x,y,r,t):s);
+    }
+    private static boolean is(UraFrame f,int x,int y,int r,int t,String label) throws Exception {
+        return label.equals(normal(f.text(x,y,r,t))) || label.equals(normal(f.alt(x,y,r,t)));
+    }
+    private static String track(UraFrame f,int left,int top,int right,int bottom) throws Exception {
+        String s=normal(f.text(left,top,right,bottom));
+        if(COURSE.matcher(s).matches())return s;
+        s=normal(f.alt(left,top,right,bottom));
+        return COURSE.matcher(s).matches()?s:"";
+    }
+
+    // A repeated result after a tap only waits. Confirmations also require
+    // two separately observed frames containing the same course and controls.
+    private UraStep act(UraFrame f,int x,int y,String label,int delay,boolean verify) {
+        if(last.equals(label))
+            return f.now-lastAt<35000 ? UraStep.waitFor("等待回执 · "+label,350)
+                    : UraStep.stop("未见回执，已暂停 · "+label);
+        if(verify) {
+            boolean consecutive=frame==candidateFrame+1;
+            candidateFrame=frame;
+            if(!consecutive || !label.equals(candidate) || f.now-candidateAt>5000) {
+                candidate=label;
+                candidateAt=f.now;
+                return UraStep.waitFor("复核 · "+label,175);
+            }
+            if(f.now-candidateAt<90)return UraStep.waitFor("等待下一帧 · "+label,120);
+        }
+        candidate="";
+        last=label;
+        lastAt=f.now;
+        return UraStep.tap(x,y,label,delay);
+    }
+
+    private UraStep inFlight(UraFrame f) {
+        if(submittedAt<0)return null;
+        if(f.now-submittedAt>65000)return UraStep.stop("参赛已确认，未见赛果，未再次报名");
+        return UraStep.waitFor("已确认参赛，等待比赛画面",400);
+    }
+
+    private UraStep popup(UraFrame f) throws Exception {
+        String header=read(f,191,303,538,354);
+        if(header.startsWith("目標") && header.endsWith("不足")) {
+            if(!is(f,441,895,600,943,"前往競賽") || !is(f,145,892,260,944,"取消"))return null;
+            String remaining=read(f,161,378,558,434);
+            if(header.equals("目標粉絲數不足")) {
+                if(remaining.endsWith("還剩3回合"))
+                    return act(f,197,919,"粉丝不足，留到阪神赛期",750,true);
+                if(remaining.endsWith("還剩2回合"))
+                    return act(f,518,916,"粉丝不足，前往阪神",1050,true);
+            }
+            if(header.equals("目標達成次數不足") && remaining.endsWith("還剩4回合"))
+                return act(f,516,916,"GⅠ目标不足，前往维多利亚一哩赛",1050,true);
+            return UraStep.waitFor("目标提醒，核对剩余回合与参赛条件",420);
+        }
+        if(!is(f,276,303,446,354,"確認參賽"))return null;
+        if(!is(f,275,825,449,864,"要參加競賽嗎?") || !is(f,145,892,260,944,"取消")
+                || !is(f,451,892,582,944,"參賽"))return UraStep.waitFor("核对参赛确认页",300);
+        String actual=track(f,37,663,254,705);
+        if(actual.isEmpty())return UraStep.waitFor("确认页未读到草地赛场及米数",300);
+        if(course.isEmpty() || f.now-lastAt>20000) {
+            // Cold resume on a modal. Re-check the target, date and selected
+            // row first. The course alone does not uniquely identify a race.
+            return act(f,201,919,"返回核对赛事列表 · "+actual,850,true);
+        }
+        if(!actual.equals(course))return UraStep.stop("确认页与报名赛场不一致，未参赛");
+        String dates=read(f,311,712,572,744);
+        if(dates.isEmpty())return UraStep.waitFor("复核参赛日期",350);
+        if(!date.equals(dates) && !((date.startsWith("經典級") || date.startsWith("資深級"))
+                && dates.equals("經典級·資深級"+date.substring(3))))
+            return UraStep.stop("确认页与报名日期不一致，未参赛");
+        String label="确认参赛 · "+event+" "+course;
+        UraStep result=act(f,516,918,label,1980,true);
+        if(result.kind==UraStep.TAP)submittedAt=f.now;
+        return result;
+    }
+
+    private static boolean selected(UraFrame f,boolean second) {
+        int top=second?861:705, bottom=second?963:816;
+        return green(f,18,top,53,top+30,10) && green(f,666,top,700,top+34,10)
+                && green(f,18,bottom,53,bottom+38,10) && green(f,666,bottom,700,bottom+38,8);
+    }
+
+    private UraStep list(UraFrame f) throws Exception {
+        if(!is(f,307,1055,418,1105,"參賽"))return null;
+        boolean first=selected(f,false), second=selected(f,true);
+        if(first==second)return UraStep.waitFor("等待唯一选中赛事",300);
+        String day=read(f,207,610,527,677);
+        if(day.isEmpty())return UraStep.waitFor("重读赛期",350);
+        String category="自选赛";
+        String place;
+        if(first && is(f,101,706,189,735,"目標") && is(f,13,98,143,171,"上場")) {
+            category="目标赛";
+            place=track(f,320,724,504,757);
+        } else if(HANS.equals(day) && read(f,230,73,478,102).contains("3000名粉絲")) {
+            // The recommended first race grants only 1,000 fans. Choose
+            // the second row and wait for its selection corners to move.
+            place=track(f,317,876,510,910);
+            if(!HANSHIN_MILE.equals(place))return UraStep.waitFor("未找到阪神草地一哩赛",300);
+            if(!second)return act(f,301,930,"改选阪神新手级赛",900,true);
+        } else if(first && (OSAKA.equals(day) || VICTORIA.equals(day)) && missingWins(f)) {
+            place=track(f,315,719,504,758);
+            if(!(OSAKA.equals(day)?HANSHIN_2000:TOKYO_MILE).equals(place))
+                return UraStep.waitFor("核对自选赛日期及草地距离",350);
+        } else return UraStep.waitFor("未匹配目标赛或计划内自选赛",400);
+        if(place.isEmpty())return UraStep.waitFor("赛事列表未读到场地及米数",350);
+        String label="报名 · "+category+" "+day+" "+place;
+        UraStep step=act(f,362,1082,label,750,true);
+        if(step.kind==UraStep.TAP) {
+            event=category+" "+day;
+            date=day;
+            course=place;
+        }
+        return step;
+    }
+
+    private static boolean missingWins(UraFrame f) throws Exception {
+        return read(f,230,73,478,102).contains("上榜2次前3名")
+            && read(f,391,104,615,135).matches("達成條件還剩[12]次");
+    }
+
+    private UraStep schedule(UraFrame f) throws Exception {
+        if(ink(f,Ink.PINK,419,1110,578,1130,38) && is(f,13,98,143,171,"上場")
+                && is(f,8,4,76,33,"培育") && is(f,446,976,581,1032,"上場"))
+            return act(f,511,1107,"目标日 · 打开比赛",850,true);
+        if(!ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
+        String date=read(f,6,30,205,70);
+        if(!HANS.equals(date) && !OSAKA.equals(date) && !VICTORIA.equals(date))return null;
+        if(!is(f,8,4,76,33,"培育"))return null;
+        if(HANS.equals(date)) {
+            if(!read(f,230,73,478,102).contains("3000名粉絲") || !read(f,391,104,615,135).contains("還剩"))return null;
+            return act(f,554,1130,"补粉丝 · 阪神",1050,true);
+        }
+        if(missingWins(f))return act(f,554,1130,OSAKA.equals(date)?"选择大阪杯":"选择维多利亚一哩赛",1050,true);
+        return null;
+    }
+
+    private UraStep afterGoal(UraFrame f) throws Exception {
+        if(!is(f,307,1087,414,1135,"繼續"))return null;
+        if(is(f,43,975,165,1005,"目標達成數") && read(f,138,162,480,200).contains("下一個目標"))
+            return act(f,361,1112,"下一目标",1250,false);
+        if(is(f,196,682,532,735,"已達成所有目標!"))
+            return act(f,355,1110,"角色目标完成",1650,false);
+        // Confetti occasionally covers the first glyph. Verify the red CLEAR
+        // stamp too before accepting the remaining three characters.
+        if(ink(f,Ink.RED,28,677,89,735,18) && (read(f,147,277,566,403).contains("標達成")
+                || read(f,147,281,590,394).contains("標達成") || read(f,173,296,512,391).contains("標達成")))
+            return act(f,360,1112,"目标达成",1400,true);
+        return null;
+    }
+
+    private UraStep raceResult(UraFrame f) throws Exception {
+        RacePageReader.Page page=RacePageReader.read(720,1280,f::pixel);
+        switch(page) {
+            case WATCH:
+                if(submittedAt<0)submittedAt=f.now;
+                return act(f,249,1174,"观看结果",2950,true);
+            case FIRST:
+                return act(f,410,804,"赛果 · 第1名",2120,true);
+            case RIVAL:
+                return act(f,318,758,"对手赛果",1500,true);
+            case SCORE:
+                return act(f,360,830,"关闭比赛成绩",1250,true);
+            case NEXT:
+                return act(f,511,1176,"排名表 · 继续",2100,true);
+            case REWARD:
+                return act(f,510,1225,"比赛奖励 · 继续",2100,true);
+            default:break;
+        }
+        // Rank other than first. The dark results overlay must say both
+        // TAP and a placement. No gesture below ever touches the clock.
+        if(ink(f,Ink.DIM,162,33,227,58,85) && is(f,307,1031,418,1087,"TAP")) {
+            String rank=read(f,211,692,498,867);
+            if(rank.matches("第(?:[1-9]|1[0-8])"))return act(f,410,804,"赛果 · "+rank+"名",2000,true);
+        }
+        // The title length on the final differs from the normal winner header.
+        if(green(f,470,1148,630,1176,68) && is(f,139,1148,304,1203,"繼續挑戰")
+                && is(f,469,1152,554,1196,"繼續"))
+            return act(f,511,1176,"排名表 · 继续",2100,true);
+        if((green(f,454,1222,579,1245,60)||green(f,244,1226,429,1245,70))
+                && read(f,193,1076,532,1113).contains("上限的報酬將送至禮物盒")) {
+            if(green(f,244,1226,429,1245,70) && is(f,310,1199,411,1249,"繼續"))
+                return act(f,358,1222,"系列赛奖励 · 继续",2200,false);
+            if(green(f,454,1222,579,1245,60) && is(f,460,1199,570,1249,"繼續"))
+                return act(f,510,1225,"比赛奖励 · 继续",2100,false);
+        }
+        return null;
+    }
+
+    UraStep read(UraFrame f) throws Exception {
+        frame++;
+        UraStep route=raceResult(f);
+        if(route!=null) {
+            if(route.kind==UraStep.TAP && !route.msg.equals("观看结果")) {
+                course=event="";
+                submittedAt=-1;
+            }
+            return route;
+        }
+        if(submittedAt>=0)return inFlight(f);
+        if(!course.isEmpty() && !last.startsWith("报名 · "))course=event=date="";
+        if(green(f,32,303,198,348,80) && green(f,406,892,630,946,63))return popup(f);
+        if(green(f,243,1156,478,1205,76) && is(f,215,30,513,102,"競賽推薦功能")
+                && is(f,302,1151,420,1204,"決定"))
+            return act(f,365,1181,"保留竞赛推荐设置",980,true);
+        if(green(f,254,1055,479,1100,80)) {
+            UraStep registration=list(f);
+            if(registration!=null)return registration;
+        }
+        if(green(f,284,1087,439,1137,75)) {
+            UraStep completion=afterGoal(f);
+            if(completion!=null)return completion;
+        }
+        if(ink(f,Ink.GOLD,303,995,411,1017,65) && ink(f,Ink.GOLD,284,1087,439,1137,65)
+                && read(f,250,1010,474,1084).startsWith("因子繼承"))
+            return act(f,357,1048,"因子继承",3220,false);
+        return schedule(f);
+    }
+}

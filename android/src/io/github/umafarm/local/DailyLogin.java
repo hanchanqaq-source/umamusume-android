@@ -29,6 +29,31 @@ final class DailyLogin {
     static boolean verifiedTwin(boolean shared,boolean sameSurface,boolean sameGame,boolean notSigningIn) {
         return shared && sameSurface && sameGame && notSigningIn;
     }
+    // The task id is not part of the public window API on all supported versions.
+    // Only use a positive, unambiguous id from both system descriptions as corroboration.
+    private static int task(String s) {
+        if (s==null) return -1;
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile(", taskId=([0-9]{1,9}), type=TYPE_APPLICATION,?").matcher(s);
+        if (!m.find()) return -1;
+        int n=Integer.parseInt(m.group(1));
+        return m.find() ? -1 : n;
+    }
+    static boolean sameTask(String app,String other) {
+        int n=task(app);
+        return n>0 && n==task(other);
+    }
+    static final class Mirror {
+        private int active=-1,shadow=-1;
+        private long since;
+        void reset(){active=shadow=-1;}
+        boolean accept(long now,int game,int other) {
+            if (game<0 || other<0 || game==other) {reset();return false;}
+            if (active!=game || shadow!=other) {
+                active=game;shadow=other;since=now;return false;
+            }
+            return now-since>=2400;
+        }
+    }
     boolean accountWindow(int id) {return id>=0 && id==login;}
     private int original,main=-1,login=-1,candidate=-1;
     private long began,missingSince=-1,stableSince;

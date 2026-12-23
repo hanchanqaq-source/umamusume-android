@@ -10,7 +10,9 @@ import java.util.Set;
 
 /** Offline review of a manually transcribed stable. Never acts on the result. */
 final class StableFilter {
-    static final String[] GROUPS = {"优先保留", "三蓝待看", "技能待看", "淘汰候选", "保护与待核对"};
+    static final String[] GROUPS = {"优先保留", "三蓝待看", "例外复核", "清理候选", "保护与待核对"};
+    static final String RARE = "稀缺技能白", PAIR = "目标红绿双三星";
+    static final String RULE = "先看本体蓝因子。未满 3 星时，至少命中 3 项能一起用的目标技能白因子，且含跑法或距离专属，才进入例外复核。手动确认的稀缺目标技能白、目标红绿双三星也可复核。";
     static final String[] SORTS = {"目标命中数", "白因子总数", "家族蓝星数","命中后比速度","命中后比耐力","命中后比力量","命中后比毅力","命中后比智力"};
     static final int HOLD = 4;
 
@@ -23,7 +25,8 @@ final class StableFilter {
         Set<String> inherited;
         int points, blue, tag = -1;
         boolean auto, snapshot, protectedMark;
-        String factor = "";
+        String factor = "", rare = "";
+        boolean pair;
         boolean tied;
         String reason = "";
 
@@ -79,19 +82,53 @@ final class StableFilter {
         return fields[0].trim().toUpperCase(Locale.ROOT);
     }
 
+    // A sprint and a long-distance skill, or two exclusive running styles, cannot form one set.
+    static int compatible(Set<String> hits) {
+        int common=0, bestStyle=0, bestDistance=0;
+        int[] styles=new int[4], distances=new int[4];
+        for (String name:hits) {
+            int style=SkillGroups.group(name);
+            if (style>=0 && style<4) bestStyle=Math.max(bestStyle,++styles[style]);
+            else if (style==4) common++;
+            else for (int i=0;i<4;i++) if (name.startsWith(SkillGroups.key(SkillPlan.DIST[i]))) {
+                bestDistance=Math.max(bestDistance,++distances[i]);
+                break;
+            }
+        }
+        return bestStyle+bestDistance==0 ? 0 : bestStyle+bestDistance+common;
+    }
+
+    private static String decide(Row row, Set<String> hits, int minimum) {
+        if (row.self==3) {
+            row.group=hits.size()>=minimum ? 0 : 1;
+            return row.group==0 ? "本体三星蓝，达到目标" : "本体三星蓝，白因子未达目标";
+        }
+        row.group=2;
+        if (row.pair) return "已手动确认目标红绿双三星";
+        if (hits.contains(row.rare)) return "已手动确认稀缺目标技能白 · "+row.rare;
+        int together=compatible(hits);
+        if (together>=Math.max(minimum,3)) return "可搭配的目标技能白 "+together+" 项";
+        if (row.protectedMark) {
+            row.group=HOLD;
+            return "保留原标记或核对状态";
+        }
+        row.group=3;
+        return "本体蓝未满三星，未达到例外条件";
+    }
+
     private static void classify(Row row, String[] f, Set<String> duplicates, Set<String> targets,
                                  int minimum, String warning) {
         if (duplicates.contains(key(f))) {
             row.reason = "编号重复，请核对同编号的所有行";
         } else if ((f.length != 6 && f.length != 7 && !(f.length == 8 &&
-                f[6].matches("大赛主力|大赛替补") && valid(f[7]))) || !valid(f[0]) || !valid(f[1])) {
+                (f[6].matches("大赛主力|大赛替补") || RARE.equals(f[6])) && valid(f[7]))) || !valid(f[0]) || !valid(f[1])) {
             row.reason = "请检查编号、名称和列数";
         } else if (f.length == 7 && f[6].matches("锁定|鎖定|已锁定|已鎖定|已标记|已標記|标记|標記")) {
             row.reason = f[6] + "保护，不参与筛选";
         } else if (f.length >= 7 && f[6].matches("大赛主力|大赛替补")) {
             row.raceIcon = "大赛主力".equals(f[6]) ? 3 : 4;
             row.reason = f[6] + (f.length == 8 ? " · " + f[7] : "") + " · 不按种马条件淘汰";
-        } else if (f.length == 7 && !"已核对".equals(f[6]) && !"已核對".equals(f[6])) {
+        } else if (f.length == 7 && !"已核对".equals(f[6]) && !"已核對".equals(f[6]) && !PAIR.equals(f[6])) {
             row.reason = "尚未确认资料完整";
         } else if (!warning.isEmpty()) {
             row.reason = "请先核对筛选条件";
@@ -104,7 +141,11 @@ final class StableFilter {
                 row.reason = "请核对蓝因子。家族须含本体和双亲，每匹 1–3 星且只有一种属性";
             } else if (actual == null || actual.size() != row.whites) {
                 row.reason = "请核对全部白因子，去重后应与总数一致";
+            } else if (f.length==8 && !actual.contains(SkillGroups.key(f[7]))) {
+                row.reason = "请在结算白因子中核对稀缺技能名称";
             } else {
+                if (f.length==8) row.rare=SkillGroups.key(f[7]);
+                row.pair=f.length==7 && PAIR.equals(f[6]);
                 row.self = self.total;
                 row.family = row.blues.total;
                 row.factor = "家族 " + row.blues.label() + (row.blues.values == null ? "（属性未录）" : " · 共 " + row.family + " 蓝")
@@ -119,8 +160,7 @@ final class StableFilter {
                     row.skill = style;
                 }
                 row.hits = actual.size();
-                row.group = (row.self == 3 ? 0 : 2) + (row.hits >= minimum ? 0 : 1);
-                row.reason = (row.skill >= 0 ? SkillGroups.NAMES[row.skill] : row.skill == -2 ? "多跑法" : "技能")
+                row.reason = decide(row,actual,minimum)+"\n"+(row.skill >= 0 ? SkillGroups.NAMES[row.skill] : row.skill == -2 ? "多跑法" : "技能白")
                         + " · 命中 " + row.hits + " 项" + (row.hits == 0 ? "" : "　" + String.join("、", actual))
                         + "\n白因子 " + row.whites + " 项";
             }
@@ -171,11 +211,15 @@ final class StableFilter {
         return report;
     }
 
-    static final String[] AUTO = {"技能种马", "蓝因子备用", "技能备用", "暂不标记", "大赛马与保护项"};
+    static final String[] AUTO = {"技能种马", "蓝因子备用", "例外复核", "清理候选", "大赛马与保护项"};
     static final String[] TAGS = {"9 星", "6–8 星", "3–5 星"};
 
     /** Use the best single style. Never pool mutually exclusive styles for extra points. */
     static Report automatic(String raw, int style, String wanted, int attribute) {
+        return automatic(raw,style,wanted,attribute,java.util.Collections.emptySet());
+    }
+
+    static Report automatic(String raw, int style, String wanted, int attribute, Set<Integer> protectedLines) {
         String custom = wanted == null ? "" : wanted.trim();
         boolean fixed = style >= 0 && style < 4;
         String defaults=SkillPlan.join(SkillPlan.join(SkillPlan.CORE),SkillPlan.COMMON,SkillGroups.EXAMPLES[4]);
@@ -183,6 +227,7 @@ final class StableFilter {
         java.util.Arrays.fill(r.counts,0);
         for (Row row : r.rows) {
             row.auto = true;
+            row.protectedMark=protectedLines.contains(row.line);
             if (row.inherited != null && row.group != HOLD) {
                 Set<String> best = new LinkedHashSet<>();
                 int match = -1;
@@ -195,7 +240,7 @@ final class StableFilter {
                         int type = SkillGroups.group(name);
                         return type >= 0 && type < 4 && type != current;
                     });
-                    if (group.size() > best.size()) {
+                    if (group.size() > best.size() || group.size()==best.size() && group.contains(row.rare) && !best.contains(row.rare)) {
                         best = group;
                         match = i;
                     } else if (group.size() == best.size() && !best.isEmpty() && !group.equals(best)) match = -2;
@@ -211,11 +256,11 @@ final class StableFilter {
                 }
                 row.blue = stars;
                 row.points = row.hits * 100 + stars * 10 + row.self;
-                row.tag = row.hits == 0 || stars < 3 ? -1 : stars == 9 ? 6 : stars >= 6 ? 7 : 8;
-                row.group = row.hits > 0 ? (stars >= 6 ? 0 : 2) : row.self == 3 || stars >= 6 ? 1 : 3;
+                String decision=decide(row,best,1);
+                row.tag = row.group>=3 || row.hits == 0 || stars < 3 ? -1 : stars == 9 ? 6 : stars >= 6 ? 7 : 8;
                 String kind = row.skill == -2 ? "多跑法同分" : row.skill < 0 ? "未命中" : SkillGroups.NAMES[row.skill];
-                row.reason = kind + " · " + row.hits + " 项" + (best.isEmpty() ? "" : "　" + String.join("、",best))
-                        + "\n技能 " + row.hits*100 + " ＋ 蓝星 " + stars*10 + " ＋ 本体 " + row.self + " ＝ " + row.points + " 分"
+                row.reason = decision+"\n"+kind + " · 目标技能白 " + row.hits + " 项" + (best.isEmpty() ? "" : "　" + String.join("、",best))
+                        + "\n技能白 " + row.hits*100 + " ＋ 蓝星 " + stars*10 + " ＋ 本体 " + row.self + " ＝ " + row.points + " 分"
                         + (row.blues.values == null ? "\n只有合计星数，未计同属性分。" : "");
             }
             r.counts[row.group]++;
@@ -228,10 +273,10 @@ final class StableFilter {
         int rank=0;
         Row last=null;
         for (Row row : r.rows) {
-            if (row.group==HOLD) continue;
             row.tied=false;
+            if (row.group==HOLD) {row.rank=0;continue;}
             row.rank=++rank;
-            if (last != null && last.points == row.points) {
+            if (last != null && last.group==row.group && last.points == row.points) {
                 row.rank=last.rank;
                 row.tied=last.tied=true;
             }
@@ -241,7 +286,7 @@ final class StableFilter {
     }
 
     private static int autoOrder(int group) {
-        return group == HOLD ? 2 : group == 0 || group == 2 ? 0 : 1;
+        return group == 1 ? 2 : group == 2 ? 1 : group;
     }
 
     private StableFilter() {}

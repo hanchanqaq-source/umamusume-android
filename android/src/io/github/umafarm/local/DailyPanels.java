@@ -140,6 +140,38 @@ final class DailyPanels {
     static Step cancelUnread(int job) {
         return new Step(UNREAD_CANCEL,job,202,834,0,"取消用户中心邮件提醒");
     }
+    boolean datedNotice() throws Exception {
+        return label(279,36,436,94).equals("公告") && label(65,106,232,151).matches("更新公告|最新公告")
+                && label(302,1157,424,1204).equals("關閉");
+    }
+    static Step loginGift(int job) {
+        return new Step(LOGIN_GIFT,job,656,1214,0,"已获得登录奖励");
+    }
+    static Step loginCalendar(int job) {
+        return new Step(LOGIN_GIFT,job,656,1214,1,"今日登录奖励");
+    }
+    boolean loginCalendar() throws Exception {
+        return hasFastForward() && label(89,757,302,801).contains("今天的登入獎勵");
+    }
+    private boolean hasFastForward() {
+        int white=0,ink=0;
+        for (int y=1181;y<1252;y+=2) for (int x=621;x<692;x+=2) {
+            int c=pixels.getPixel(x,y),r=c>>16&255,g=c>>8&255,b=c&255;
+            if (r>236 && g>236 && b>236) white++;
+            if (r>110 && b<117 && g<170 && r>g+20) ink++;
+        }
+        return white>=555 && ink>=28;
+    }
+    boolean loginReceipt() throws Exception {
+        if (!hasFastForward()) return false;
+        for(int x:new int[]{83,625}) {
+            int c=pixels.getPixel(x,697);
+            if ((c>>16&255)<194 || (c>>8&255)<194 || (c&255)<194) return false;
+        }
+        String s=label(181,694,546,733);
+        if(!s.matches("已[獲获]得以上[內内]容")) return false;
+        return label(184,669,547,709).length()>=2;
+    }
     Step unread(int job) throws Exception {
         if (!at(96,405,0x84d00a) || !at(553,411,0x7fcd0a) || !at(100,824,0xf8f7fa) ||
                 !at(283,840,0xf2f1f4) || !at(425,828,0x8dd408) || !at(605,820,0x76c203) ||

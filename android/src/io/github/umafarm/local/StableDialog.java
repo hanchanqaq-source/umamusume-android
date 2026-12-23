@@ -16,11 +16,12 @@ import static io.github.umafarm.local.StableFilter.*;
 /** The example and the unsaved preview have no persistence controls. */
 final class StableDialog {
     private static final int MINT_BG = 0xffe8f6ef, SAND = 0xfffff4df;
-    private static final String[] STATES = {"种马", "锁定", "已标记", "待核对", "大赛主力", "大赛替补"};
+    private static final String[] STATES = {"种马", "锁定", "已标记", "待核对", "大赛主力", "大赛替补",RARE,PAIR};
     private static final String EXAMPLE = "01|示例甲|3速|6耐3速|2|直線一口氣、後追彎道○\n"
             + "02|示例甲|3耐|9耐|1|先鋒\n03|示例乙|2速|3耐2速|1|直線一口氣\n"
             + "04|示例丙|2|7|1|快速\n05|示例丁|1|5|0|无|已标记\n"
-            + "06|示例戊|1|4|0|无|大赛主力|草地 · 中距离 · 前列\n07|示例己|2|9|0|无";
+            + "06|示例戊|1|4|0|无|大赛主力|草地 · 中距离 · 前列\n07|示例己|2|9|0|无"
+            + "\n08|示例庚|1速|7速|3|前列彎道○、前列直線○、豎起尾巴";
     private final MainActivity host;
     private final SharedPreferences prefs;
     private LinearLayout main;
@@ -77,7 +78,8 @@ final class StableDialog {
                     style = i==0 ? -1 : i==1 ? 4 : i-2;
                     render();
                 })),host.full(4));
-        hint(main, "目标技能每项 100 分，同属性蓝星每星 10 分，本体蓝每星再加 1 分。本次看" + blue + "。");
+        hint(main,"只看结算出的技能白因子。已学技能用于比赛配队，不计入遗传。家族蓝星看" + blue + "。");
+        hint(main,RULE);
         if (!skills.isEmpty()) hint(main,"培育计划 · " + SkillPlan.summary(skills));
         else if (chosen) hint(main, SkillPlan.CORE[current] + "、" + SkillPlan.COMMON);
         main.addView(host.button("录入马库与自定条件", WHITE, GREEN, v -> edit()),host.full(8));
@@ -104,9 +106,9 @@ final class StableDialog {
             return;
         }
         if (!r.warning.isEmpty()) hint(list,r.warning);
-        host.label(list,"共 " + r.rows.size() + " 匹 · 技能命中 " + (r.counts[0]+r.counts[2]) +
-                " · 保护 " + r.protectedCount(),16,GREEN,true,14);
-        hint(list,"保护包括游戏原标记、手动保护和待核对，可同时命中技能。点图标看含义。未标记不代表可删除。");
+        host.label(list,"共 " + r.rows.size() + " 匹 · 例外复核 " + r.counts[2] +
+                " · 清理候选 " + r.counts[3] + " · 保护 " + r.protectedCount(),16,GREEN,true,14);
+        hint(list,"原标记、大赛马和待核对项受保护。候选只供本人复查，助手不会删除或转籍。");
         LinearLayout cards = new LinearLayout(host);
         cards.setOrientation(LinearLayout.VERTICAL);
         list.addView(cards,host.full(0));
@@ -117,13 +119,14 @@ final class StableDialog {
         ScrollView scroll = new ScrollView(host);
         LinearLayout list = form(scroll);
         host.label(list,"按结算白因子逐项匹配",16,GREEN,true,4);
-        hint(list,"一、二、三项各得 100、200、300 分。自动比较时每匹取最高的一种跑法，不把不同跑法加在一起。已保存的目标技能优先。");
+        hint(list,RULE);
+        hint(list,"每档按得分排。目标技能白每项 100 分，同属性家族蓝每星 10 分，本体蓝每星再加 1 分。自动比较时只取命中最多的一种跑法。");
         for (int i=0;i<SkillGroups.NAMES.length;i++) {
             LinearLayout card = ScenarioDialog.tile(host,list,MINT_BG,false);
             host.label(card,new String[]{"领头（逃）","前列（先）","居中（差）","后追（追）","通用"}[i] + " · " + SkillGroups.EXAMPLES[i],15,INK,true,0);
             hint(card,SkillGroups.NOTES[i]);
         }
-        hint(list,"同属性 9 蓝用白饭，6–8 蓝用饮料，3–5 蓝用巧克力。低蓝有技能的仍会保留。已自定义的图标优先。");
+        hint(list,"同属性 9 蓝用白饭，6–8 蓝用饮料，3–5 蓝用巧克力。家族蓝星不能代替本体三星蓝。已自定义的图标优先。");
         list.addView(host.button("看全部图标",GREEN,MINT_BG,v -> BreedingDialog.legend(host)),host.full(10));
         new AlertDialog.Builder(host).setTitle("怎么筛种马").setView(scroll).setNegativeButton("返回",null).show();
     }
@@ -140,17 +143,17 @@ final class StableDialog {
         if (report.rows.isEmpty()) {
             LinearLayout card = ScenarioDialog.tile(host, box, MINT_BG, false);
             host.label(card, "尚未录入马匹", 16, GREEN, true, 0);
-            hint(card, "种马按技能和蓝因子挑。大赛主力、替补请单独注明，避免被列为淘汰候选。");
+            hint(card, "种马按技能白和蓝因子挑。大赛主力、替补请单独注明，避免被列为清理候选。");
             if (!targets.isEmpty()) hint(card, "目标 · " + targets + "  最少 " + minimum + " 项");
             return;
         }
         LinearLayout header = ScenarioDialog.tile(host, box, MINT_BG, false);
-        host.label(header, "共 " + report.rows.size() + " 匹 · 淘汰候选 " + report.counts[3]
+        host.label(header, "共 " + report.rows.size() + " 匹 · 清理候选 " + report.counts[3]
                 + " · 保护与待核对 " + report.counts[HOLD], 15, INK, true, 0);
         hint(header, report.warning.isEmpty() ? "种马 · 本体蓝 3 星，目标技能至少命中 " + minimum + " 项\n" + targets : report.warning);
-        hint(header, "两项都不达标才列为淘汰候选。大赛马、锁定、已标记和资料不全均受保护。");
+        hint(header, RULE+" 大赛马、锁定、已标记和资料不全均受保护。");
         CheckBox filter = new CheckBox(host);
-        filter.setText("只看淘汰候选");
+        filter.setText("只看清理候选");
         filter.setTextColor(GREEN);
         filter.setMinHeight(host.dp(48));
         filter.setChecked(only);
@@ -165,7 +168,7 @@ final class StableDialog {
 
     private void display(LinearLayout list, Report report, boolean only) {
         list.removeAllViews();
-        if (only && report.counts[3] == 0) hint(list, "没有淘汰候选。取消勾选可查看全部记录。");
+        if (only && report.counts[3] == 0) hint(list, "没有清理候选。取消勾选可查看全部记录。");
         int[] icons = BreedingDialog.currentIcons(host);
         int previous = -1;
         for (Row row : report.rows) {
@@ -181,7 +184,7 @@ final class StableDialog {
             int icon = MarkLegend.suggested(host,row,icons);
             String advice = row.snapshot && icon>=0 ? "本机 · "+MarkLegend.ICONS[icon]+(row.protectedMark ? " · 原标记保留" : "") :
                     icon >= 0 ? (row.raceIcon >= 0 ? "大赛马" : "种马") + " · 建议用" + MarkLegend.ICONS[icon]
-                    : row.group == HOLD ? "保护 · 保留原标记" : "不改标记";
+                    : row.group == HOLD || row.protectedMark ? "保护 · 保留原标记" : "不改标记";
             android.widget.TextView tag = host.label(card, advice, 14, row.group < 3 ? GREEN : MUTED, true, 4);
             if (row.auto && row.group==3) tag.setVisibility(android.view.View.GONE);
             if (icon >= 0) {
@@ -236,7 +239,7 @@ final class StableDialog {
             });
         }),host.full(6));
         EditText minimum = field(rule, "最低命中数", String.valueOf(prefs.getInt("minimum", 1)), true);
-        hint(rule, "只想要一项就只勾那项。按结算白因子原名核对，○ 和 ◎ 分开。");
+        hint(rule, "只按结算白因子原名核对，○ 和 ◎ 分开。低蓝多项复核门槛取 3 与最低命中数中较高者。");
         int[] sort = {order()};
         Button order = host.button("档内排序 · " + SORTS[sort[0]], GREEN, 0xffffffff,
                 v -> ScenarioDialog.pickCards(host, "档内从高到低", SORTS, sort[0], i -> {
@@ -255,6 +258,7 @@ final class StableDialog {
         host.label(form, "批量编辑 · 每行一匹", 15, INK, true, 10);
         hint(form, "编号|名称|本体蓝|家族蓝|白总数|全部白因子\n如 3速 和 6耐3速，旧记录可只写星数。零个白因子写「无」。");
         hint(form,"用途可追加 |已标记、|锁定 或 |待核对。大赛马可写 |大赛主力|草地·中距离·前列 或 |大赛替补。");
+        hint(form,"手动核对后可追加 |稀缺技能白|直線一口氣 或 |目标红绿双三星。前者须同时出现在本匹白因子和目标中，后者须确认目标红、绿因子各 3 星。");
         rows.setHint("01|示例甲|3|8|2|前列彎道○、快速\n02|示例乙|2|6|0|无|锁定");
         form.addView(rows, host.full(4));
         hint(form, "预览不写入。保存会替换本机马库及筛选条件，不改培育计划。");
@@ -322,7 +326,7 @@ final class StableDialog {
                             fields[4].setText(String.valueOf(chosen.size()));
                     }).show();
         }),host.full(6));
-        hint(box,"先列培育计划里的目标，再列各跑法常用项。其他白因子请补全并核对总数。");
+        hint(box,"只录结算出的白因子。即使已经学会，没出白因子的技能也不要填。");
         boolean race = ScenarioGuide.fromStorage(plan.getInt("scenarioGoal",0)) == ScenarioGuide.RACE;
         String note = "";
         if (race) {
@@ -331,14 +335,25 @@ final class StableDialog {
                     (distance>=0 && distance<4 ? " · " + ScenarioGuide.DISTANCE[distance] : "") +
                     (running>=0 && running<4 ? " · " + SkillGroups.NAMES[running] : "");
         }
-        EditText event = field(box,"大赛马备注 · 场地、距离、跑法或比赛",note,false);
+        LinearLayout raceInfo=new LinearLayout(host), rareInfo=new LinearLayout(host);
+        raceInfo.setOrientation(LinearLayout.VERTICAL);
+        rareInfo.setOrientation(LinearLayout.VERTICAL);
+        EditText event = field(raceInfo,"大赛马备注 · 场地、距离、跑法或比赛",note,false);
+        EditText rare = field(rareInfo,"已核实的稀缺技能白 · 填结算原名","",false);
+        raceInfo.setVisibility(race ? android.view.View.VISIBLE : android.view.View.GONE);
+        rareInfo.setVisibility(android.view.View.GONE);
         int[] state = {race ? 4 : 0};
         box.addView(host.button("用途与状态 · " + STATES[state[0]], GREEN, MINT_BG,
                 v -> ScenarioDialog.pickCards(host, "用途与保护状态", STATES, state[0], i -> {
                     state[0] = i;
                     ((Button)v).setText("用途与状态 · " + STATES[i]);
+                    raceInfo.setVisibility(i==4 || i==5 ? android.view.View.VISIBLE : android.view.View.GONE);
+                    rareInfo.setVisibility(i==6 ? android.view.View.VISIBLE : android.view.View.GONE);
                 })), host.full(8));
+        box.addView(raceInfo,host.full(2));
+        box.addView(rareInfo,host.full(2));
         hint(box, "已标记或锁定的马匹优先选保护状态。大赛马只需编号、名称和用途。");
+        hint(box, "仅在已核实后选「稀缺技能白」或「目标红绿双三星」。后者表示目标红、绿因子各 3 星。");
         AlertDialog add = new AlertDialog.Builder(host).setTitle("添加一匹").setView(scroll)
                 .setPositiveButton("加入草稿", null).setNegativeButton("取消", null).show();
         add.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -353,7 +368,15 @@ final class StableDialog {
             }
             if (parts[4].equals("0") && parts[5].isEmpty()) parts[5] = "无";
             String line = String.join("|", parts) + (state[0] == 0 ? "" : "|" + STATES[state[0]]);
-            if (state[0] >= 4 && !event.getText().toString().trim().isEmpty()) {
+            if (state[0]==6) {
+                String name=rare.getText().toString().trim();
+                if (name.isEmpty() || name.matches("(?s).*[|｜\\r\\n].*") ||
+                        !SkillPlan.parse(parts[5]).containsKey(SkillGroups.key(name))) {
+                    rare.setError("请填本匹已出的一个稀缺技能白原名"); return;
+                }
+                line+="|"+name;
+            }
+            if ((state[0]==4 || state[0]==5) && !event.getText().toString().trim().isEmpty()) {
                 String value = event.getText().toString().trim();
                 if (value.length()>100 || value.matches("(?s).*[|｜\\r\\n].*")) {
                     event.setError("最多 100 字，不可含竖线、换行"); return;

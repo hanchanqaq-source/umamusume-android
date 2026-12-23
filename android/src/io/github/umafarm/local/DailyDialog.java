@@ -242,7 +242,7 @@ final class DailyDialog {
         host.label(list,"登录最多等 90 秒，账号和条款由你确认。登录时暂停取图，回到游戏后沿用原共享。首项开始前遇到断帧会尝试重新连接一次。看不清时悬浮条会尝试换边，重新核对两张新图。联网和加载会延长等待，未确认结果不会重复消费。",14,MUTED,false,3);
         String[] help={
             "核对鞋或锦旗后每天最多发一次。自动读取自己的请求卡，未读清时保留待核对记录，能确认大厅就继续后续项目。",
-            "按可见角色名和升星提示找对手。首次请在 2 分钟内回助手核对版本。已授权的版本会核对头像、碎片和赛道，按每日竞赛的选手设置出赛，只用 1 张传奇券，不带道具。",
+            "按可见角色名和升星提示找对手。首次预览保留至次日 05:00，请在每日传奇核对版本。已授权的版本会核对头像、碎片和赛道，按每日竞赛的选手设置出赛，只用 1 张传奇券，不带道具。",
             "从主页进入队伍竞技场，沿用原队，按你选的第 1、2 或 3 位匹配对手。默认不带道具，每轮核对消耗 1 RP。默认开启缩短版，查看五场总表，回到竞技场才计一轮。",
             "按需选购时请滑动商品列表，助手只勾可识别的目标，由你结账。全部购买会查找主页「限定」标志，进入限时特卖后自动全选和兑换，含屏外商品，可能用完普通金币。",
             "勾选后从主页进入任务，查看限定活动和进度，最多打开 5 组、滑动 4 次。识别结果在「查看活动」。不会直接挑战、开局或领取。",
@@ -373,7 +373,7 @@ final class DailyDialog {
             icons[i].setVisibility(i==CLUB && ClubRequestDialog.selected(host).isEmpty() ? 8 : 0);
             if (i==LEGEND) {
                 legendCheck.setEnabled(idle);
-                update(legendCheck,LegendTargetDialog.needsReview(host) ? "核对刚才的角色和报酬" :
+                update(legendCheck,LegendTargetDialog.needsReview(host) ? "核对版本 · 预览保留至 05:00" :
                         LegendTargetDialog.approved(host)!=null ? "已记住版本 · 管理自动参赛" : "首次核对 · 怎么记住角色");
                 host.runners.dailyPortrait(LegendTargetDialog.selected(host),icons[i]);
                 icons[i].setEnabled(idle);

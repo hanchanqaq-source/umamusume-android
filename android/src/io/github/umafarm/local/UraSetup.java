@@ -1,0 +1,158 @@
+package io.github.umafarm.local;
+
+/** One ordinary URA run. Validate the account's pair and deck before arming the TP confirmation. */
+final class UraSetup {
+    static final String SUBMIT="小栗帽 · 普通 URA · 使用 15 自然 TP";
+    private boolean autoPair,shortened,skippedIntro;
+    private String confirmation="";
+    String confirmation() {return confirmation;}
+    private UraTeam.Pair parents;
+    private UraTeam.Deck deck;
+    private int origin=-1,best=-1,bestScore,goingBack=-1,lastPage=-1;
+    private long pageAt;
+    private int turns,guide;
+    private String last="",candidate="";
+    private long sent,seen;
+    private UraStep tap(UraFrame f,int x,int y,String label,int delay) {
+        if(last.equals(label) && (label.contains("登录") || label.contains("标题") || f.now-sent<15000)) return UraStep.waitFor("等待 · "+label,350);
+        if (!label.equals(candidate) || f.now-seen>5500) {
+            candidate=label;seen=f.now;
+            return UraStep.waitFor("复核 · "+label,145);
+        }
+        candidate="";last=label;sent=f.now;
+        return UraStep.tap(x,y,label,delay);
+    }
+    private UraStep cards(UraFrame f) throws Exception {
+        int slot=UraTeam.slot(f);
+        if (!UraTeam.deckPage(f)) return UraStep.waitFor("等待读取牌组分页",340);
+        if (slot==lastPage && f.now-pageAt<3000) return UraStep.waitFor("等待读取下一套支援卡",300);
+        if (origin<0) origin=slot;
+        UraTeam.Deck team=UraTeam.deck(f);
+        boolean allowed=team!=null && team.suitable() && f.text(289,1046,441,1103).equals("開始培育") && f.green(292,1082);
+        if (allowed && team.score>bestScore) {bestScore=team.score;best=slot;}
+        if (turns>=10 && goingBack<0) goingBack=best<0 ? origin : best;
+        if (allowed && (team.score==100 || goingBack==slot && team.score==bestScore)) {
+            if (!team.same(deck)) candidate="";
+            deck=team;
+            return tap(f,365,1076,"牌组 "+slot+" · "+team.summary(),1290);
+        }
+        if (slot==goingBack || turns>21)
+            return UraStep.stop("未找到符合要求的完整牌组，未开局");
+        // Browse existing sets. Auto-build would overwrite one of the user's decks.
+        UraStep step=tap(f,693,571,"查看第 "+slot+" 套后的牌组",1150);
+        if (step.kind==UraStep.TAP) {turns++;lastPage=slot;pageAt=f.now;}
+        return step;
+    }
+    private UraStep pair(UraFrame f) throws Exception {
+        UraTeam.Pair active=UraTeam.pair(f);
+        if (active!=null && f.green(250,1070) && f.text(315,1050,402,1100).equals("繼續") &&
+                f.text(36,683,153,724).equals("第1人") && f.text(368,683,477,724).equals("第2人")) {
+            if(!active.same(parents)) candidate="";
+            parents=active;
+            return tap(f,356,1078,autoPair?"自动双亲 · 相性◎":"当前双亲 · 相性◎",1200);
+        }
+        if(!autoPair && f.text(502,932,665,975).equals("自動選擇")) {
+            UraStep step=tap(f,586,955,"按游戏相性自动选择双亲",1490);
+            if(step.kind==UraStep.TAP) autoPair=true;
+            return step;
+        }
+        return UraStep.waitFor("请核对双亲相性和租借状态",450);
+    }
+    private UraStep confirm(UraFrame f) throws Exception {
+        String title=f.text(122,119,421,174),mode=f.text(119,184,246,240);
+        if (!UraEntry.matches(title,mode,f.green(83,211),f.text(166,363,309,410),f.text(169,326,304,370))) {
+            candidate="";
+            return UraStep.waitFor(!UraEntry.TITLE.equals(title) ? "未核实普通 URA 剧本，未开局" :
+                    "核对一般培育和小栗帽［星光躍動］，未开局",390);
+        }
+        if (parents==null || deck==null) return UraStep.stop("还未核对编组，请返回双亲页再启动，未扣 TP");
+        if (!parents.matches(f) || !deck.matches(f))
+            return UraStep.waitFor("复核确认页双亲和支援卡是否改变",400);
+        String style=f.text(510,362,576,414);
+        if (!style.equals("前列")) {
+            if (style.matches("居中|後追|領頭") && f.text(567,360,679,404).equals("變更"))
+                return tap(f,631,383,"调整作战为前列",750);
+            return UraStep.waitFor("核对本局作战",360);
+        }
+        String a=f.text(312,1084,405,1125),b=f.text(419,1085,494,1127);
+        if (UraEntry.naturalOnly(a,b,f.text(147,1036,554,1080)) &&
+                f.green(405,1180) && f.text(416,1154,616,1205).startsWith("開始培育")) {
+            confirmation="最后确认 · "+title+" · "+mode+" · "+style+"\n"+
+                    (autoPair?"游戏自选双亲":"沿用当前双亲")+" · 相性◎ · 牌组 "+best+" · "+deck.summary()+"\n";
+            return tap(f,510,1181,SUBMIT,1700);
+        }
+        candidate="";
+        return UraStep.waitFor("仅允许 15 自然 TP，请核对费用、余额和道具",420);
+    }
+    UraStep read(UraFrame f) throws Exception {
+        if (DailyNavigation.START.equals(DailyNavigation.title(720,1280,f.b::getPixel,f::alt)))
+            return tap(f,360,1125,"游戏标题 · 进入",1500);
+        DailyPanels panels=DailyRoutine.panels(f.b,f.ocr);
+        if (panels.datedNotice()) return tap(f,360,1180,"关闭游戏公告",1350);
+        if (panels.loginCalendar()) return tap(f,656,1214,"今日登录奖励 · 继续",1500);
+        if (panels.loginReceipt()) return tap(f,656,1214,"登录奖励已到账 · 继续",1210);
+        if (f.green(24,74) && f.text(264,36,462,88).equals("最後確認")) return confirm(f);
+        if (f.green(390,917) && f.text(291,302,425,356).equals("作戰") &&
+                f.text(405,749,490,804).equals("前列A") && f.text(451,895,591,944).equals("決定")) {
+            if (f.green(378,735) && f.text(298,362,412,405).equals("前列"))
+                return tap(f,510,920,"确认前列 A",820);
+            return tap(f,437,780,"选择前列",500);
+        }
+        if (f.text(139,807,265,860).equals("不使用") && f.text(192,383,521,438).contains("引導使用確認"))
+            return tap(f,203,836,"不启用训练员引导",1100);
+        if (f.text(138,801,266,860).equals("取消") && f.text(167,679,564,718).contains("未讀郵件"))
+            return tap(f,196,828,"稍后查看邮件",1000);
+        if (f.text(6,148,151,197).equals("編組支援")) return cards(f);
+        if (f.text(3,148,188,198).contains("選擇繼承")) return pair(f);
+        if (f.text(14,149,184,197).contains("選擇培育")) {
+            if (f.text(40,408,154,442).equals("小栗帽") && f.text(42,386,155,415).contains("星光躍動")
+                    && f.green(255,1072) && f.text(304,1049,410,1106).equals("繼續"))
+                return tap(f,360,1079,"小栗帽［星光躍動］",1110);
+            if (f.diff("oguri",53,688,130,748)<.18) return tap(f,87,720,"选择小栗帽头像",780);
+            return UraStep.waitFor("未找到小栗帽［星光躍動］，未开局",500);
+        }
+        if (f.text(12,150,158,194).equals("選擇劇本")) {
+            if ((f.diff("uraIcon",189,600,494,786)<.28 || f.alt(318,997,407,1028).matches("1/[0-9]+")) &&
+                    f.green(237,1079) && f.text(308,1049,419,1102).equals("繼續"))
+                return tap(f,360,1079,"选择首个剧本 · 确认页再核对 URA",1190);
+            if(guide>=11) return UraStep.stop("未见普通 URA，未开局");
+            UraStep step=tap(f,26,582,"查找 URA · "+(guide+1),1050);
+            if(step.kind==UraStep.TAP) guide++;
+            return step;
+        }
+        if(f.text(474,1067,611,1131).equals("培育") && f.text(584,45,711,107).equals("選單"))
+            return tap(f,543,1098,"主页进入培育",1180);
+        return null;
+    }
+    UraStep intro(UraFrame f,boolean fresh) throws Exception {
+        if (f.green(255,922) && f.text(241,302,494,352).equals("事件縮短設定")
+                && f.text(140,555,395,599).equals("縮短所有事件長度")) {
+            if (!f.green(64,576)) return tap(f,64,576,"缩短所有事件",500);
+            if (f.text(302,891,412,942).equals("決定")) {
+                UraStep step=tap(f,360,916,"确认事件缩短",1250);
+                if(step.kind==UraStep.TAP) shortened=true;
+                return step;
+            }
+        }
+        if (f.green(25,326) && f.text(285,300,446,355).equals("選單")
+                && f.text(136,532,330,585).equals("保存後中斷") && f.text(298,887,417,950).equals("關閉"))
+            return tap(f,360,918,"关闭暂停菜单",950);
+        if (!fresh || shortened || skippedIntro) return null;
+        int white=0,ink=0;
+        for(int y=1181;y<1252;y+=2) for(int x=621;x<692;x+=2) {
+            int c=f.pixel(x,y),r=c>>16&255,g=c>>8&255,b=c&255;
+            if (r>236 && g>236 && b>236) white++;
+            if (r>110 && b<117 && g<170 && r>g+20) ink++;
+        }
+        if (white<555 || ink<24) return null;
+        int n=0;
+        for(int y=1199;y<=1229;y+=2) for(int x=632;x<681;x+=2) {
+            int c=f.pixel(x,y);
+            if ((c>>16&255)>100 && (c&255)<105 && (c>>8&255)<150) n++;
+        }
+        if (n<93) return null;
+        UraStep step=tap(f,656,1214,"跳过开场演出",1300);
+        if(step.kind==UraStep.TAP) skippedIntro=true;
+        return step;
+    }
+}

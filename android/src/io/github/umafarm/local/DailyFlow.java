@@ -22,7 +22,7 @@ final class DailyFlow {
             TASK_TAB=65,REWARD_CLOSE=66,MAIL_HOME=67,MAIL_OPEN=68,NO_EVENT_TAB=69,
             SHOP_LIST=70, SHOP_SCROLL=71, SHOP_OPEN=72, SHOP_CLOSE=73, SHOP_RETURN=74, NO_SALE=75, MAIL_EMPTY=76,
             LEGEND_GRID=77, LEGEND_LINEUP=78, LEGEND_TICKET=79, LEGEND_TAP=80, LEGEND_STANDING=81, LEGEND_BONUS=82, UNREAD_CANCEL=83,
-            OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86,STORY_CLOSE=87,LEGEND_CANCEL=88;
+            OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86,STORY_CLOSE=87,LEGEND_CANCEL=88,LOGIN_GIFT=89;
     static boolean roster(int type) {return type>=PICK_RUNNER && type<=SORT_DESC;}
     static final class Step {
         final int type,job,x,y,value;
@@ -38,7 +38,7 @@ final class DailyFlow {
 
     private boolean submittedAny,noticeClosed,unreadClosed,taskStarted;
     boolean beforeFirstJob() {return !taskStarted && completed==0;}
-    boolean titleSent;
+    boolean titleSent,giftClosed,calendarClosed;
     boolean canStart(int job) {
         return !submittedAny && completed==0 && canReturn(job) && !race.active();
     }
@@ -191,6 +191,9 @@ final class DailyFlow {
         boolean racing=race.active() && (completed & 1<<RACE)==0;
         if (racing && s.job!=RACE) return false;
         if (s.type==OFFER_OPEN || s.type==OFFER_CANCEL) return s.same(offer(s.job,s.value));
+        if (s.type==LOGIN_GIFT) return beforeFirstJob() && !racing && canReturn(s.job)
+                && pendingClaim==0 && (!giftClosed && DailyPanels.loginGift(s.job).same(s) ||
+                !calendarClosed && DailyPanels.loginCalendar(s.job).same(s));
         if (s.type==UNREAD_CANCEL) return !unreadClosed && pendingClaim==0 && attempted==0 &&
                 !choosingItem && !legendEntered && legendCourse.isEmpty() && gridVenue.isEmpty() &&
                 !racing && !arena.inProgress() && !saleVerified && shopStep==0 &&
@@ -280,6 +283,7 @@ final class DailyFlow {
 
     void submitted(Step s) {
         submittedAny=true;
+        if (s.type==LOGIN_GIFT) {if(s.value==1)calendarClosed=true;else giftClosed=true;entry=null;return;}
         if (s.type==UNREAD_CANCEL) {unreadClosed=true;entry=null;return;}
         if (s.type==OFFER_CANCEL || s.type==OFFER_OPEN) {
             lastOffer=s.value;

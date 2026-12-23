@@ -19,6 +19,14 @@ public final class HallBookTest {
         r.rows.get(0).group=StableFilter.HOLD;
         if(r.protectedCount()!=1) throw new AssertionError("double counted protection");
         HallBook recovery=HallBook.read(new StringReader(A.replace("打好基礎","777")));
+        HallBook marks=HallBook.read(new StringReader(C.replace("无标记","已有标记")+"\n"
+                +C.replace("003","004").replace("无标记","待核对")+"\n"+C.replace("003","005")));
+        StableFilter.Report safe=marks.rank("",1,"前列直線○、一哩彎道○",0);
+        if(safe.counts[3]!=1 || safe.protectedCount()!=2 || safe.counts[StableFilter.HOLD]!=2)
+            throw new AssertionError("snapshot marker protection");
+        for (StableFilter.Row row:safe.rows)
+            if(row.hits!=0 || row.protectedMark && (row.tag!=-1 || row.group==3))
+                throw new AssertionError("learned skills counted or marker lost");
         if (recovery.rank("",0,"先鋒",0).rows.get(0).hits!=1)
             throw new AssertionError("numeric recovery skill invalidated a verified record");
         ArenaLineup.Pick[] team=ArenaLineup.arrange(h.pool());

@@ -22,7 +22,7 @@ public final class StableFilterTest {
         check(review(" \n\r\n", TARGET, 2, 0).rows.isEmpty());
         String plain = "01|样本|1|3|0|无";
         String rows = "A|同名|3|7|2|前列弯道◯，良好场地○\nB|同名|3|9|1|前列彎道○\r\n"
-                + "C|同名|2|8|2|前列彎道○、良好場地○|已核对\n" + plain + "\nD|样本|2|8|1|其他|锁定";
+                + "C|同名|2|8|2|前列彎道○、良好場地○|稀缺技能白|前列彎道○\n" + plain + "\nD|样本|2|8|1|其他|锁定";
         Report r = review(rows, TARGET, 2, 0);
         for (int g = 0; g < 5; g++) check(r.counts[g] == 1 && r.rows.get(g).group == g);
         check(r.rows.get(0).hits == 2 && r.rows.get(1).hits == 1);
@@ -30,6 +30,19 @@ public final class StableFilterTest {
         check(review("1|甲|2|6|1|前列彎道○、前列弯道◯", TARGET, 2, 0).rows.get(0).hits == 1);
         check(review("1|甲|2|6|1|前列彎道◎", TARGET, 1, 0).rows.get(0).hits == 0);
         check(review(plain + "|已核對", TARGET, 1, 0).counts[3] == 1);
+        check(review("1|例|2|8|2|前列彎道○、良好場地○|已核对",TARGET,2,0).counts[3]==1);
+        check(review(plain+"|目标红绿双三星",TARGET,1,0).counts[2]==1);
+        check(review("1|例|1|7|1|前列弯道○|稀缺技能白|前列彎道○",TARGET,1,0).counts[2]==1);
+        check(review("1|例|1|7|1|先鋒|稀缺技能白|先鋒",TARGET,1,0).counts[3]==1);
+        protectedRows(review("1|例|1|7|1|先鋒|稀缺技能白|前列彎道○",TARGET,1,0));
+        protectedRows(review(plain+"|稀缺技能白",TARGET,1,0));
+        String mixed="先鋒、前列彎道○、豎起尾巴";
+        check(review("1|例|1|7|3|"+mixed,mixed,1,0).counts[3]==1);
+        String pool="一哩彎道○、中距離彎道○、豎起尾巴";
+        check(review("1|例|1|7|3|"+pool,pool,1,0).counts[3]==1);
+        String fit="一哩彎道○、前列直線○、豎起尾巴";
+        check(review("1|例|1|7|3|"+fit,fit,3,0).counts[2]==1);
+        check(review("1|例|1|7|3|"+fit,fit+"、一哩直線○",4,0).counts[3]==1);
         protectedRows(review(plain + "\n０１|同名|2|6|1|其他|锁定", TARGET, 1, 0));
         protectedRows(review(plain + "\n" + plain, TARGET, 1, 0));
         protectedRows(review(plain + "\n01|缺列", TARGET, 1, 0));

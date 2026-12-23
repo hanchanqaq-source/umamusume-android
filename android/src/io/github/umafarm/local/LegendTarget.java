@@ -53,6 +53,13 @@ final class LegendTarget {
         return captured >= 0 && now >= captured && now - captured < FRESH_MS;
     }
 
+    // Local first-time comparison only. A preview never authorises a race.
+    static boolean reviewable(long at,long now,String selected,String label,Frame frame,String button) {
+        return at>0 && now>=at && DailyChecklist.day(at)==DailyChecklist.day(now) &&
+                selected!=null && selected.equals(label) && frame!=null && frame.valid() &&
+                selected.startsWith(frame.name+"［") && button!=null && button.matches("[0-9a-f]{64}");
+    }
+
     // The capture service separately verifies increasing frame times and foreground.
     static Verdict compare(LegendTarget target, Frame first, Frame second) {
         if (first == null || second == null || first == second || !first.valid() || !second.valid() ||

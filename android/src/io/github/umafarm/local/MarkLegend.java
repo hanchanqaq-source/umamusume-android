@@ -45,10 +45,11 @@ final class MarkLegend {
             "保留能传目标技能的亲本。", "这匹直接上场。看赛道、跑法、五维和已经学会的技能，不按三蓝淘汰。",
             "备用阵容或不同赛道需要的成品。同样从种马淘汰候选中排除。", "",
             "白因子命中且同属性合计 9 星。6 耐 3 速的最高单项是 6 星。", "命中技能，同属性合计 6 至 8 星。",
-            "命中技能，同属性 3 至 5 星。留作技能备用。", "想保留指定比赛的白因子时，可以按赛事整理。",
+            "目标技能白命中，同属性 3 至 5 星。低蓝要再核对例外条件。", "想保留指定比赛的白因子时，可以按赛事整理。",
             "", "", "", "", "挑好一位亲本后，把另一侧的备选放在一起比较。"
     };
     static int suggested(MainActivity host, StableFilter.Row row, int[] icons) {
+        if (row.protectedMark || row.group==3) return -1;
         int fallback = row.group < 3 ? icons[row.group] : -1;
         int icon = row.raceIcon;
         if (row.auto && row.tag >= 0 && icons[row.group] == row.group) icon = row.tag;
@@ -82,7 +83,7 @@ final class MarkLegend {
     private void open() {
         ScrollView scroll = new ScrollView(host);
         LinearLayout list = form(scroll);
-        host.label(list, "黑桃代表大赛主力。种马命中技能后，白饭、饮料、巧克力分别表示同属性 9、6–8、3–5 蓝。跑法另列。点图标看说明或写备注。", 14, MUTED, false, 0);
+        host.label(list, "黑桃代表大赛主力。种马命中技能白后，白饭、饮料、巧克力分别表示同属性 9、6–8、3–5 蓝。仅学会的技能不计入遗传。点图标看说明或写备注。", 14, MUTED, false, 0);
         host.label(list, "种马 · 本局结算", 16, INK, true, 14).setAccessibilityHeading(true);
         for (int i = 0; i < USES.length; i++) {
             for (int icon = 0; icon < uses.length; icon++)

@@ -57,14 +57,18 @@ final class HallBook {
 
     StableFilter.Report rank(String manual,int style,String targets,int attribute) {
         StringBuilder rows=new StringBuilder();
-        for (Entry e:entries) rows.append(e.row()).append('\n');
+        Set<Integer> protectedLines=new HashSet<>();
+        for (int i=0;i<entries.size();i++) {
+            Entry e=entries.get(i);
+            rows.append(e.row()).append('\n');
+            if (!"无标记".equals(e.mark)) protectedLines.add(i+1);
+        }
         rows.append(manual);
-        StableFilter.Report result=StableFilter.automatic(rows.toString(),style,targets,attribute);
+        StableFilter.Report result=StableFilter.automatic(rows.toString(),style,targets,attribute,protectedLines);
         for (StableFilter.Row row:result.rows) if (row.line<=entries.size()) {
             Entry e=entries.get(row.line-1);
             row.reason=e.mark+" · "+(e.family.isEmpty() ? "因子待核对" : "已识别因子 "+e.family)+"\n"+row.reason;
             row.snapshot=true;
-            row.protectedMark=!"无标记".equals(e.mark);
         }
         return result;
     }

@@ -1,0 +1,194 @@
+package io.github.umafarm.local;
+
+/**
+ * Local observations for the 720 x 1280 TW formation screens. The caller checks
+ * the page title and action button. No account template or screenshot is needed.
+ * Small colour grids live only for this run. Portraits identify artwork, not a
+ * unique horse, its inherited factors or its rental cost.
+ */
+final class UraTeam {
+    private UraTeam() {}
+
+    private static int red(int c) {return c>>16&255;}
+    private static int green(int c) {return c>>8&255;}
+    private static int blue(int c) {return c&255;}
+    private static int difference(int a,int b) {
+        return Math.max(Math.abs(red(a)-red(b)),Math.max(Math.abs(green(a)-green(b)),
+                Math.abs(blue(a)-blue(b))));
+    }
+
+    // Two gold annuli separated by a crimson gap. Coordinates are doubled so
+    // that each ring is centered between pixels. A single circle must fail.
+    static boolean excellent(UraFrame f) {
+        int inner=0,gap=0,outer=0,ni=0,ng=0,no=0;
+        for(int y=153;y<=192;y+=2) for(int x=528;x<=567;x+=2) {
+            int dx=x*2-1095,dy=y*2-345,d=dx*dx+dy*dy;
+            int c=f.pixel(x,y),r=red(c),g=green(c),b=blue(c);
+            boolean gold=r>224 && g>166 && g-b>12;
+            if(d>=14*14 && d<=20*20) {ni++;if(gold)inner++;}
+            if(d>=24*24 && d<=28*28) {ng++;if(r>145 && r-g>90 && b<160)gap++;}
+            if(d>=32*32 && d<=38*38) {no++;if(gold)outer++;}
+        }
+        return inner*5>=ni*4 && gap*5>=ng*4 && outer*5>=no*4;
+    }
+
+    // Average 2x2 samples. The confirmation screen resizes the same art, so
+    // compare corresponding areas and ignore moving highlights and edges.
+    private static final int GRID=12;
+    private static int[] sample(UraFrame f,int left,int top,int w,int h) {
+        int[] out=new int[GRID*GRID];
+        int sum=0,squares=0;
+        for(int j=0;j<GRID;j++) for(int i=0;i<GRID;i++) {
+            int x=left+((2*i+1)*w+GRID)/(2*GRID);
+            int y=top+((2*j+1)*h+GRID)/(2*GRID);
+            int r=0,g=0,b=0;
+            for (int k=0;k<4;k++) {
+                int c=f.pixel(x+(k&1),y+(k>>1));
+                r+=red(c);g+=green(c);b+=blue(c);
+            }
+            int l=(r+g+b)/12;
+            sum+=l;squares+=l*l;
+            out[j*GRID+i]=(r/4<<16)|(g/4<<8)|b/4;
+        }
+        int n=out.length;
+        // Reject empty slots and flat loading placeholders.
+        return squares*n-sum*sum>=n*n*16*16 ? out : null;
+    }
+
+    private static boolean similar(int[] a,int[] b,int limit) {
+        if(a==null || b==null)return false;
+        int bad=0;
+        for(int i=0;i<a.length;i++) if(difference(a[i],b[i])>55)bad++;
+        return 100*bad<=limit*a.length;
+    }
+
+    static final class Pair {
+        private final int[] first,second;
+        private Pair(int[] first,int[] second){this.first=first;this.second=second;}
+        boolean same(Pair other) {
+            return other!=null && similar(first,other.first,12) && similar(second,other.second,12);
+        }
+        boolean matches(UraFrame f) {
+            return similar(first,sample(f,81,564,80,80),26)
+                    && similar(second,sample(f,419,562,80,80),26);
+        }
+    }
+
+    static Pair pair(UraFrame f) {
+        int a=f.pixel(38,690),b=f.pixel(377,695);
+        if(red(a)>100 || green(a)<130 || blue(a)<204 || red(b)<210 || green(b)>158
+                || blue(b)<128 || !excellent(f))return null;
+        int[] first=sample(f,63,744,64,64),second=sample(f,403,744,64,64);
+        return first==null || second==null ? null : new Pair(first,second);
+    }
+
+    // The highlighted dot identifies a saved page, independently of its name.
+    static int slot(UraFrame f) {
+        int selected=-1;
+        for(int i=0;i<11;i++) {
+            int c=f.pixel(280+i*16,984);
+            if(green(c)>180 && green(c)>red(c)+30 && blue(c)<80) {
+                if(selected!=-1)return -1;
+                selected=i+1;
+            } else if(red(c)<85 || red(c)>155 || green(c)<35 || green(c)>97 || blue(c)>56)
+                return -1;
+        }
+        return selected;
+    }
+
+    static boolean deckPage(UraFrame f) {
+        // Sample the top of the ribbon above any custom deck name.
+        for(int x=145;x<=445;x+=60) {
+            int c=f.pixel(x,213);
+            if(green(c)<160 || red(c)>128 || blue(c)>128 || Math.abs(red(c)-blue(c))>30)
+                return false;
+        }
+        return slot(f)>0;
+    }
+
+    // The legend at the bottom is a live reference for the six corner badges.
+    // Compare icon shapes and colours, including types with similar orange fills.
+    private static final int[] LEGEND={201,254,307,360,412,465,518};
+    private static int[] badge(UraFrame f,int x,int y) {
+        int[] p=new int[169];
+        int n=0,white=0;
+        for(int dy=-12;dy<=12;dy+=2)for(int dx=-12;dx<=12;dx+=2) {
+            int c=f.pixel(x+dx,y+dy);
+            p[n++]=c;
+            if(red(c)>223 && green(c)>223 && blue(c)>223)white++;
+        }
+        return white>=20 && white<=128 ? p : null;
+    }
+    private static int type(int[][] legend,int[] card) {
+        if(card==null)return -1;
+        int found=-1;
+        for(int i=0;i<legend.length;i++) {
+            if(!similar(card,legend[i],26))continue;
+            if(found>=0)return -1;
+            found=i;
+        }
+        return found;
+    }
+
+    static final class Deck {
+        final int speed,stamina,power,guts,wisdom,friend,group,total,score;
+        private final int[][] art;
+        private static final int[] FINAL_X={54,162,271,380,488,597};
+        private static final int[] FINAL_W={68,69,68,68,69,68};
+        private Deck(int[] counts,int total,int[][] art) {
+            speed=counts[0];stamina=counts[1];power=counts[2];guts=counts[3];
+            wisdom=counts[4];friend=counts[5];group=counts[6];
+            this.total=total;this.art=art;
+            // Heuristic for the mile parent route. Two speed cards support
+            // mile races, stamina covers the mandatory longer goals. This is
+            // a fit score, not a prediction of inheritance or race success.
+            score=15*Math.min(2,speed)+9*Math.min(2,stamina)+12*Math.min(1,power)
+                    +16*Math.min(1,wisdom)+24*total/300;
+        }
+        boolean suitable() {
+            return total>=280 && speed>=2 && stamina>=1 && power>=1 && wisdom>=1;
+        }
+        String summary() {
+            return "速"+speed+"耐"+stamina+"力"+power+(guts>0?"根"+guts:"")+"智"+wisdom
+                    +(friend>0?"友"+friend:"")+(group>0?"团"+group:"")
+                    +" · 总等级 "+total+" · 一哩适配 "+score+"/100";
+        }
+        boolean same(Deck other) {
+            if(other==null || total!=other.total || speed!=other.speed || stamina!=other.stamina
+                    || power!=other.power || guts!=other.guts || wisdom!=other.wisdom
+                    || friend!=other.friend || group!=other.group)return false;
+            for(int i=0;i<6;i++)if(!similar(art[i],other.art[i],14))return false;
+            return true;
+        }
+        boolean matches(UraFrame f) {
+            for(int i=0;i<6;i++) {
+                if(!similar(art[i],sample(f,FINAL_X[i],814,FINAL_W[i],71),33))return false;
+            }
+            return true;
+        }
+    }
+
+    static Deck deck(UraFrame f) throws Exception {
+        if(!deckPage(f))return null;
+        int[][] legend=new int[7][],art=new int[6][];
+        int[] counts=new int[7];
+        for(int i=0;i<7;i++)legend[i]=badge(f,LEGEND[i],840);
+        for(int i=0;i<6;i++) {
+            int dx=212*(i%3),dy=274*(i/3);
+            int category=type(legend,badge(f,225+dx,284+dy));
+            if(category<0)return null;
+            counts[category]++;
+            art[i]=sample(f,77+dx,311+dy,140,146);
+            if(art[i]==null)return null;
+        }
+        for(int i=0;i<7;i++)if((legend[i]!=null)!=(counts[i]>0))return null;
+        int total=0;
+        for(int i=0;i<6;i++) {
+            int x=132+213*(i%3),y=479+272*(i/3);
+            String level=f.text(x,y,x+103,y+39).toUpperCase(java.util.Locale.ROOT);
+            if(!level.matches("LV(?:[1-4][0-9]|50)"))return null;
+            total+=Integer.parseInt(level.substring(2));
+        }
+        return new Deck(counts,total,art);
+    }
+}

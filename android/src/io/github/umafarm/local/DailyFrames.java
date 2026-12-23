@@ -73,7 +73,7 @@ final class DailyFrames {
         void reset() {firstMiss=-1;intervalRetries=0;}
     }
 
-    static final int FLOW=613, PAGES=614, BEFORE_TRAIN=615, OBSERVE=616, TRAIN=617, ADVICE=618;
+    static final int FLOW=613, PAGES=614, BEFORE_TRAIN=615, OBSERVE=616, TRAIN=617, ADVICE=618, URA=619;
     static final int ONE=640;
     private static final String PREFIX="daily_only_";
     private static boolean single(int job) {
@@ -94,11 +94,12 @@ final class DailyFrames {
     }
     static String action(int request) {
         if (single(request-ONE)) return PREFIX+(request-ONE);
+        if (request==URA) return "ura_full";
         if (request==TRAIN) return "run";
         return request==FLOW || request==BEFORE_TRAIN ? "daily_flow" : request==PAGES ? "mission_pages" : "";
     }
     static boolean supported(String mode) {
-        return "run".equals(mode) || batch(mode) || "mission_pages".equals(mode);
+        return "ura_full".equals(mode) || "run".equals(mode) || batch(mode) || "mission_pages".equals(mode);
     }
 
     static String prompt(boolean projection,int misses,String issue) {

@@ -133,7 +133,8 @@ public final class DailyFramesTest {
         check(DailyFrames.observe("daily_probe") && DailyFrames.observe("daily_probe_stream"));
         check(!DailyFrames.observe("daily_flow") && !DailyFrames.observe("mission_pages"));
         for (int n=600;n<=620;n++)
-            check(DailyFrames.supported(DailyFrames.action(n))==(n==613 || n==614 || n==615 || n==617));
+            check(DailyFrames.supported(DailyFrames.action(n))==(n==613 || n==614 || n==615 || n==617 || n==619));
+        check("ura_full".equals(DailyFrames.action(619)) && !DailyFrames.batch(DailyFrames.action(619)));
         check("run".equals(DailyFrames.action(617)) && !DailyFrames.supported("native"));
         check(!DailyFrames.supported("observe") && DailyFrames.action(618).isEmpty());
         DailyFlow f=new DailyFlow();

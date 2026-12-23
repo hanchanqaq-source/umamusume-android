@@ -163,6 +163,25 @@ public final class DailyLoginTest {
         check(!sameSurface("game","other",true,true,false,false));
         check(!sameSurface(null,null,true,true,false,false));
         check(!sameSurface("game","game",false,true,false,false));
+        String game="AccessibilityWindowInfo[title=game, displayId=0, id=7, taskId=136, type=TYPE_APPLICATION]";
+        check(sameTask(game,game.replace("id=7","id=15")));
+        check(!sameTask(game,game.replace("136","137")));
+        check(!sameTask(game,""));
+        check(!sameTask(game.replace("136","-1"),game.replace("136","-1")));
+        DailyLogin.Mirror m=new DailyLogin.Mirror();
+        check(!m.accept(0,7,15) && !m.accept(2100,7,15));
+        check(m.accept(2600,7,15));
+        check(!m.accept(2700,7,16) && !m.accept(5000,8,16));
+        m.reset();check(!m.accept(8000,8,16));
+        flow=new DailyFlow();
+        Step gift=DailyPanels.loginGift(ARENA);
+        check(flow.eligible(gift,new DailyChecklist(255,4,0,0,0,0),15));
+        flow.submitted(gift);
+        check(flow.beforeFirstJob() && !flow.eligible(gift,new DailyChecklist(255,4,0,0,0,0),15));
+        Step calendar=DailyPanels.loginCalendar(ARENA);
+        check(flow.eligible(calendar,new DailyChecklist(255,4,0,0,0,0),15));
+        flow.submitted(calendar);
+        check(!flow.eligible(calendar,new DailyChecklist(255,4,0,0,0,0),15) && flow.beforeFirstJob());
         System.out.println("Login window replay and foreign focus guards OK");
     }
 }

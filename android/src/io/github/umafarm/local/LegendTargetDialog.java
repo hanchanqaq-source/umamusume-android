@@ -4,7 +4,6 @@ import android.widget.Button;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.SystemClock;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -16,16 +15,39 @@ import android.widget.Toast;
 final class LegendTargetDialog {
     private static final int INK = 0xff15352f, MUTED = 0xff516761, GREEN = 0xff00765e;
     private static LegendTarget.Frame pending;
-    private static long captured;
     private static String pendingButton="", pendingFor="";
-    static void remember(String label,LegendTarget.Frame sample,String button) {
+    private static SharedPreferences preview(Context c) {
+        return c.getSharedPreferences("legend_preview",Context.MODE_PRIVATE);
+    }
+    private static void clearPreview(Context c) {
+        pending=null;pendingButton="";pendingFor="";
+        preview(c).edit().clear().apply();
+    }
+    static void remember(Context c,String label,LegendTarget.Frame sample,String button) {
+        long now=System.currentTimeMillis();
+        if(!LegendTarget.reviewable(now,now,selected(c),label,sample,button)) return;
+        // Only store the name, course and fingerprints in a separate unapproved record.
+        preview(c).edit().putLong("at",now).putString("for",label).putString("button",button)
+                .putString("name",sample.name).putString("course",sample.course)
+                .putString("portrait",sample.portrait).putString("fragment",sample.fragment).apply();
         pendingFor=label;
         pending=sample;
         pendingButton=button;
-        captured=SystemClock.elapsedRealtime();
     }
     static boolean needsReview(Context c) {
-        return recent()!=null && pendingFor.equals(selected(c)) && !pendingButton.isEmpty();
+        SharedPreferences record=preview(c);
+        long at=record.getLong("at",0);
+        if(at<=0) return false;
+        String label=record.getString("for",""),button=record.getString("button","");
+        if (pending==null || !label.equals(pendingFor) || !button.equals(pendingButton)) {
+            pending=new LegendTarget.Frame(record.getString("name",""),record.getString("course",""),
+                    record.getString("portrait",""),record.getString("fragment",""));
+            pendingFor=label;pendingButton=button;
+        }
+        if(!LegendTarget.reviewable(at,System.currentTimeMillis(),selected(c),label,pending,button)) {
+            clearPreview(c);return false;
+        }
+        return true;
     }
     static LegendTarget approved(Context c) {
         SharedPreferences p=prefs(c);
@@ -58,11 +80,8 @@ final class LegendTargetDialog {
         LegendTarget.Verdict result = LegendTarget.compare(target, first, second);
         if (result == LegendTarget.Verdict.UNCERTAIN)
             return "详情识别不完整或两帧不同，保留机会。请停在每日传奇的竞赛详情。";
-        if (bind) {
-            pending = second;
-            captured = SystemClock.elapsedRealtime();
-            return "已读取「" + second.name + "」。请在 2 分钟内回到「核对样本」确认版本，未参赛。";
-        }
+        if (bind)
+            return "已读到「" + second.name + "」。请用「只做一项」读取每日传奇的对手和参赛按钮，再核对版本。";
         if (result == LegendTarget.Verdict.UNBOUND)
             return "请先读取样本并确认新目标，保留机会。";
         if (result == LegendTarget.Verdict.MATCH)
@@ -70,10 +89,6 @@ final class LegendTargetDialog {
         return "与「" + RunnerCatalog.title(target.label) + "」的样本不一致，保留机会。";
     }
 
-    private static LegendTarget.Frame recent() {
-        if (!LegendTarget.fresh(captured, SystemClock.elapsedRealtime())) pending = null;
-        return pending;
-    }
 
     static String selected(Context context) {
         SharedPreferences p = prefs(context);
@@ -91,7 +106,7 @@ final class LegendTargetDialog {
         host.runners.openLegend(selected(host), label -> {
             if (!host.canEditScenario()) return;
             SharedPreferences p = prefs(host);
-            if (!label.equals(selected(host))) pending=null;
+            if (!label.equals(selected(host))) clearPreview(host);
             LegendTarget bound = saved(p);
             boolean same = bound != null && RunnerCatalog.title(bound.label).equals(label);
             p.edit().putString("draft",same ? "" : label).remove("draftFull").remove("draftAlias").apply();
@@ -104,7 +119,7 @@ final class LegendTargetDialog {
     static void show(MainActivity host) {
         SharedPreferences p = prefs(host);
         String label = selected(host);
-        LegendTarget.Frame sample = needsReview(host) ? recent() : null;
+        LegendTarget.Frame sample = needsReview(host) ? pending : null;
         ScrollView scroll = new ScrollView(host);
         LinearLayout form = new LinearLayout(host);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -112,7 +127,7 @@ final class LegendTargetDialog {
         scroll.addView(form);
         host.label(form, label.isEmpty() ? "还没有选择碎片" : label,17,GREEN,true,8);
         host.label(form, approved(host)!=null ? "已记住此版本。下次启动日常可沿用，点下方可关闭自动参赛。" :
-                "第一次请在每日传奇打开目标角色。启动日常，读到详情后 2 分钟内回来核对。未确认不参赛。",14,MUTED,false,6);
+                "首次启动时先核对对手，保留传奇券。预览保留至次日 05:00，确认后可点「只做一项」运行每日传奇。",14,MUTED,false,6);
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle("核对传奇样本")
                 .setView(scroll).setNegativeButton("返回",null).setNeutralButton("关闭自动参赛",null)
                 .setPositiveButton("记住并允许参赛",null).show();
@@ -125,7 +140,7 @@ final class LegendTargetDialog {
                 (available ? "" : "\n与所选目标不符，请重新核对。"),14,INK,true,10);
         CheckBox check = new CheckBox(host);
         if (available) {
-            check.setText("刚才看到的是所选版本的碎片和「參賽！」按钮");
+            check.setText("我核对过该版本的碎片和「參賽！」按钮");
             check.setTextColor(INK);
             form.addView(check);
         }
@@ -134,7 +149,7 @@ final class LegendTargetDialog {
         ok.setEnabled(false);
         check.setOnCheckedChangeListener((button,on) -> ok.setEnabled(on && available));
         ok.setOnClickListener(v -> {
-            if (!available || !check.isChecked() || sample != recent() || !label.equals(selected(host)) ||
+            if (!available || !check.isChecked() || !needsReview(host) || sample != pending || !label.equals(selected(host)) ||
                     !host.canEditScenario()) {
                 Toast.makeText(host,"样本过期或目标已变更，请重新核对",Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
@@ -146,13 +161,14 @@ final class LegendTargetDialog {
                     .putString("label",target.label).putString("name",sample.name)
                     .putString("course",sample.course).putString("portrait",sample.portrait)
                     .putString("fragment",sample.fragment).apply();
-            pending=null;
+            clearPreview(host);
             host.render();
             dialog.dismiss();
         });
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(approved(host)!=null);
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
             if (!host.canEditScenario()) return;
+            clearPreview(host);
             p.edit().remove("approvedButton").apply();
             host.render();
             dialog.dismiss();

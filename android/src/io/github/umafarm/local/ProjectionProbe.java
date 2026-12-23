@@ -42,7 +42,7 @@ public final class ProjectionProbe extends Service {
             dailyRun=request!=null && request.getBooleanExtra("dailyRun",false);
             String mode=request==null ? "" : request.getStringExtra("mode");
             if (dailyRun && !DailyFrames.supported(mode)) {release();return START_NOT_STICKY;}
-            boolean paging="mission_pages".equals(mode), training="run".equals(mode);
+            boolean paging="mission_pages".equals(mode), training="run".equals(mode) || UraSession.MODE.equals(mode);
             String channel=dailyRun ? "daily_visible_capture" : CHANNEL;
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(new NotificationChannel(channel,
@@ -63,7 +63,7 @@ public final class ProjectionProbe extends Service {
                     if (images != null && (w != images.getWidth() || h != images.getHeight())) release();
                 }
             },main);
-            main.postDelayed(this::release,dailyRun && !paging ? 600000 : 30000);
+            main.postDelayed(this::release,UraSession.MODE.equals(mode) ? 65*60*1000 : dailyRun && !paging ? 600000 : 30000);
         } catch (RuntimeException e) { release(); }
         return START_NOT_STICKY;
     }

@@ -230,7 +230,7 @@ final class DailyRoutine {
     }
     boolean awaitingHome() {return flow.awaitingHome()>=0;}
     void delivered(Step s,long now) {
-        if (s.type!=START_TITLE && s.type!=CLOSE_NOTICE && s.type!=UNREAD_CANCEL && s.type!=OFFER_CANCEL) started|=1<<s.job;
+        if (s.type!=LOGIN_GIFT && s.type!=START_TITLE && s.type!=CLOSE_NOTICE && s.type!=UNREAD_CANCEL && s.type!=OFFER_CANCEL) started|=1<<s.job;
         flow.entryDelivered(s,now);
     }
     boolean arenaActive() {return enabled(ARENA) && flow.arena.inProgress();}
@@ -403,6 +403,20 @@ final class DailyRoutine {
             return result;
         }
         DailyPanels panels=panels(image,reader);
+        if (job>=0 && flow.beforeFirstJob() && light(image,265,1180) && light(image,454,1180) && panels.datedNotice()) {
+            result.checked=true;
+            Step notice=new Step(CLOSE_NOTICE,job,360,1180,0,"公告");
+            if (flow.eligible(notice,DailyDialog.read(p),allowed())) result.step=notice;
+            return result;
+        }
+        boolean loginReceipt=job>=0 && flow.beforeFirstJob() && panels.loginReceipt();
+        if (loginReceipt || job>=0 && flow.beforeFirstJob() && panels.loginCalendar()) {
+            result.checked=true;
+            Step gift=loginReceipt ? DailyPanels.loginGift(job) : DailyPanels.loginCalendar(job);
+            if (flow.eligible(gift,DailyDialog.read(p),allowed())) result.step=gift;
+            else result.reason="已点登录快进，等待游戏响应，未重复点击";
+            return result;
+        }
         if (panels.storyPanel()) {
             result.checked=true;
             Step close=DailyPanels.closeStory();
@@ -817,7 +831,7 @@ final class DailyRoutine {
         if (step.type>=EVENT_LIMITED && step.type<=EVENT_EXIT && (!step.same(missions.next(screen.page)) ||
                 !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==HOME) {leavingMissions=false;leavePreview="";previewCancelled=false;}
-        if ((step.type==UNREAD_CANCEL || step.type==START_TITLE || step.type==CLOSE_NOTICE || step.type==RETURN_HOME || step.type==HOME) &&
+        if ((step.type==LOGIN_GIFT || step.type==UNREAD_CANCEL || step.type==START_TITLE || step.type==CLOSE_NOTICE || step.type==RETURN_HOME || step.type==HOME) &&
                 (step.job!=routeJob() || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if ((step.type==OFFER_OPEN || step.type==OFFER_CANCEL) &&
                 (!enabled(step) || !step.same(flow.offer(routeJob(),step.value)) ||
@@ -933,10 +947,10 @@ final class DailyRoutine {
             if ((flow.emptyPages & allowed())!=allowed()) return;
             if (flow.missingTabs!=0) {complete(REWARD);return;}
         } else if (step.type==LEGEND_SAMPLE) {
-            LegendTargetDialog.remember(legend,pendingLegend,pendingButton);
+            LegendTargetDialog.remember(context,legend,pendingLegend,pendingButton);
             if (step.x!=0) leavePreview=step.key;
             complete(LEGEND);
-            last="已读到 "+legend+" 的同名对手，2 分钟内回来核对版本，未参赛";
+            last="已读到 "+legend+" 的同名对手，次日 05:00 前可核对版本，未参赛";
             return;
         } else if (step.type==SHARDS) {
             context.getSharedPreferences("legend_shards",0).edit().putInt("have."+legend,step.value).putInt("atStars."+legend,grade).apply();
