@@ -106,6 +106,29 @@ final class UraTeam {
         return slot(f)>0;
     }
 
+    // The right chevron shifts horizontally. Require both sides of the green
+    // outline and the white middle at the same offset before browsing.
+    static boolean nextArrow(UraFrame f) {
+        for(int x=669;x<=680;x++) {
+            int matches=0;
+            for(int i=0;i<5;i++) {
+                int y=552+10*i, left=x+8*Math.min(i,4-i);
+                int c=f.pixel(left+9,y);
+                if(red(c)>218 && green(c)>218 && blue(c)>218
+                        && edge(f,left,y) && edge(f,left+18,y))matches++;
+            }
+            if(matches>=4)return true;
+        }
+        return false;
+    }
+    private static boolean edge(UraFrame f,int x,int y) {
+        for(int i=x-2;i<=x+2;i++) {
+            int c=f.pixel(i,y);
+            if(green(c)>120 && green(c)-red(c)>35 && green(c)-blue(c)>70)return true;
+        }
+        return false;
+    }
+
     // The legend at the bottom is a live reference for the six corner badges.
     // Compare icon shapes and colours, including types with similar orange fills.
     private static final int[] LEGEND={201,254,307,360,412,465,518};
@@ -132,13 +155,17 @@ final class UraTeam {
 
     static final class Deck {
         final int speed,stamina,power,guts,wisdom,friend,group,total,score;
+        private final int[] levels;
         private final int[][] art;
         private static final int[] FINAL_X={54,162,271,380,488,597};
         private static final int[] FINAL_W={68,69,68,68,69,68};
-        private Deck(int[] counts,int total,int[][] art) {
+        private Deck(int[] counts,int[] levels,int[][] art) {
             speed=counts[0];stamina=counts[1];power=counts[2];guts=counts[3];
             wisdom=counts[4];friend=counts[5];group=counts[6];
-            this.total=total;this.art=art;
+            this.levels=levels;this.art=art;
+            int sum=0;
+            for(int level:levels)sum+=level;
+            total=sum;
             // Heuristic for the mile parent route. Two speed cards support
             // mile races, stamina covers the mandatory longer goals. This is
             // a fit score, not a prediction of inheritance or race success.
@@ -154,7 +181,7 @@ final class UraTeam {
                     +" · 总等级 "+total+" · 一哩适配 "+score+"/100";
         }
         boolean same(Deck other) {
-            if(other==null || total!=other.total || speed!=other.speed || stamina!=other.stamina
+            if(other==null || !java.util.Arrays.equals(levels,other.levels) || speed!=other.speed || stamina!=other.stamina
                     || power!=other.power || guts!=other.guts || wisdom!=other.wisdom
                     || friend!=other.friend || group!=other.group)return false;
             for(int i=0;i<6;i++)if(!similar(art[i],other.art[i],14))return false;
@@ -182,13 +209,13 @@ final class UraTeam {
             if(art[i]==null)return null;
         }
         for(int i=0;i<7;i++)if((legend[i]!=null)!=(counts[i]>0))return null;
-        int total=0;
+        int[] levels=new int[6];
         for(int i=0;i<6;i++) {
             int x=132+213*(i%3),y=479+272*(i/3);
             String level=f.text(x,y,x+103,y+39).toUpperCase(java.util.Locale.ROOT);
             if(!level.matches("LV(?:[1-4][0-9]|50)"))return null;
-            total+=Integer.parseInt(level.substring(2));
+            levels[i]=Integer.parseInt(level.substring(2));
         }
-        return new Deck(counts,total,art);
+        return new Deck(counts,levels,art);
     }
 }

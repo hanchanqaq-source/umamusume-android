@@ -10,6 +10,7 @@ final class UraFinish {
             RANK=5, KEEP=6, DETAILS=7, REWARDS=8, HOME=9;
     private long homeSince;
     private int homeReads,homeAttempts;
+    boolean returningHome() {return stage==HOME;}
     private int stage=END, scrolls, blueStars, evolutionChecks;
     private boolean movieDone,infoRequested, titleDone, recordDone, summaryDone, intimacyDone, cardsDone;
     private String score="待核对", stats="待核对", races="待核对", evolution="";

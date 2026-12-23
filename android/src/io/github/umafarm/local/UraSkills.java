@@ -21,6 +21,8 @@ final class UraSkills {
     private final UraFinish finish=new UraFinish();
     private final Set<String> wanted=new LinkedHashSet<>(), learned=new LinkedHashSet<>();
     private final Map<String,Item> seen=new LinkedHashMap<>(), chosen=new LinkedHashMap<>();
+    private final Map<String,String> overBudget=new LinkedHashMap<>(), unpriced=new LinkedHashMap<>();
+    private String notes="";
     private final Set<String> marked=new LinkedHashSet<>();
     private boolean finalPass,midOpened,restoreOff,restoring;
     private boolean finalSent,sawReceipt,uncertain;
@@ -58,7 +60,9 @@ final class UraSkills {
     }
 
     String result() {return finish.result();}
+    String planNotes() {return notes;}
     boolean active() {return phase!=Phase.IDLE;}
+    boolean returningHome() {return phase==Phase.END && finish.returningHome();}
 
     private static String id(String name) {
         return key(name).replace("〇","○").replaceAll("[○◎]$","");
@@ -81,6 +85,9 @@ final class UraSkills {
         pending=null;
         seen.clear();
         chosen.clear();
+        overBudget.clear();
+        unpriced.clear();
+        notes="";
         marked.clear();
         phase=Phase.OPEN;
         return end ? UraStep.tap(192,1057,"检查最终技能",995)
@@ -301,9 +308,17 @@ final class UraSkills {
             for (int y:rows) {
                 String name=name(f,y);
                 int rank=priority(name);
-                if (rank<=0 || seen.containsKey(id(name))) continue;
+                String token=id(name);
+                if (rank<=0 || seen.containsKey(token)) continue;
                 int price=price(f,y);
-                if (price>0 && price<=budget) seen.put(id(name),new Item(name,price,rank));
+                if (price>0 && price<=budget) seen.put(token,new Item(name,price,rank));
+                if (isTarget(token)) {
+                    // Overlapping pages may give us a verified price on a later frame.
+                    if (price>0) unpriced.remove(token);
+                    if (price>budget) overBudget.put(token,name);
+                    else if (price>0) overBudget.remove(token);
+                    else if (!overBudget.containsKey(token)) unpriced.put(token,name);
+                }
             }
             if (bottom>=top && bottom<1007) return scroll(top,true);
             plan();
@@ -460,8 +475,7 @@ final class UraSkills {
         String token=id(name);
         for (String skill:learned) if (id(skill).equals(token)) return 0;
         if (token.equals("贪吃鬼")) return finalPass?0:500;
-        boolean target=wanted.contains(token) || wanted.contains(token+"○");
-        if (target) {
+        if (isTarget(token)) {
             int g=SkillGroups.group(token);
             if (g<0) g=SkillGroups.group(token+"○");
             if (g==style) return 420;
@@ -491,6 +505,14 @@ final class UraSkills {
         }
     }
 
+    private boolean isTarget(String token) {
+        return wanted.contains(token) || wanted.contains(token+"○");
+    }
+
+    private static String names(java.util.Collection<String> values) {
+        return values.isEmpty()?"—":String.join("、",values);
+    }
+
     private void plan() {
         List<Item> items=new ArrayList<>(seen.values());
         items.sort(Comparator.comparingInt((Item i)->i.priority).reversed().thenComparingInt(i->i.price));
@@ -499,5 +521,14 @@ final class UraSkills {
             remaining-=i.price;
             chosen.put(i.id,i);
         }
+        // Keep the initial plan separate from the mutable queue and purchase receipts.
+        List<String> available=new ArrayList<>(), planned=new ArrayList<>();
+        for (Item i:items) if (isTarget(i.id)) {
+            available.add(i.name);
+            if (chosen.containsKey(i.id)) planned.add(i.name);
+        }
+        notes=(finalPass?"终局":"赛前")+"目标 · 可学 "+names(available)+
+                " · 超预算 "+names(overBudget.values())+" · 价格待核对 "+names(unpriced.values())+
+                " · 计划学 "+names(planned);
     }
 }

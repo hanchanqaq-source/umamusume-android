@@ -6,42 +6,65 @@ import java.util.Arrays;
 final class UraWeights {
     static final String[] LABEL={"速","耐","力","毅","智"};
     static final int[] X={105,232,359,487,614};
-    private static final int[] GOAL={1100,1100,900,400,1100};
     static final int MIN_ENERGY=40, MAX_RISK=5;
-    final int energy;
+    private final UraPolicy policy;
+    final int energy, progress;
     final int[] stats;
     final boolean watchStamina, bonus;
     private final double[] weights={1.2,1.07,.76,.48,1.07,.55};
+    private final int[] targets=new int[5];
+    private final double[] catchUp=new double[5];
+    private final int priority;
     private final int[] order;
     private final int[][] gains=new int[5][];
     private final int[] risks=new int[5];
     private final double[] scores=new double[5];
     private int count, best=-1;
-    private boolean enough, extra;
+    private boolean enough, extra, checkPower;
 
     UraWeights(int energy,int[] stats) {
+        this(energy,stats,UraPolicy.DEFAULT);
+    }
+
+    UraWeights(int energy,int[] stats,UraPolicy policy) {
+        this(energy,stats,policy,0);
+    }
+
+    UraWeights(int energy,int[] stats,UraPolicy policy,int decisions) {
+        this.policy=policy;
         this.energy=energy;
         this.stats=stats.clone();
+        progress=UraPolicy.progress(decisions);
         int speed=stats[0],stamina=stats[1],wisdom=stats[4];
-        watchStamina=energy>=62 && speed>stamina+105;
+        watchStamina=energy>=62 && speed>stamina+105 && stamina<policy.goal(1);
         bonus=watchStamina && stamina<=wisdom+100;
-        for (int i=0;i<5;i++)
-            weights[i]*=Math.max(.3,Math.min(1.2,1.2-.6*stats[i]/GOAL[i]));
+        int behind=-1;
+        double largest=.08;
+        for (int i=0;i<5;i++) {
+            int goal=policy.goal(i);
+            targets[i]=policy.target(i,progress);
+            weights[i]*=Math.max(.3,Math.min(1.2,1.2-.6*stats[i]/goal));
+            double gap=Math.max(0,targets[i]-stats[i])/(double)goal;
+            catchUp[i]=Math.min(.20,.7*gap);
+            if (gap>largest) {behind=i;largest=gap;}
+        }
+        priority=behind;
         if (speed<Math.min(990,stamina*1.18)) weights[0]*=1.28;
         if (Math.abs(stamina-wisdom)>=220) weights[stamina<wisdom?1:4]*=1.5;
-        for (int i=0;i<5;i++) if (stats[i]>=GOAL[i]) weights[i]=.08;
         if (speed>stamina+105) weights[1]*=1.34;
         if (speed>770 && stamina<620) weights[1]*=1.38;
-        if (speed>=1010) weights[0]*=.59;
+        boolean speedNearlyDone=speed>=policy.goal(0)-90;
+        if (speedNearlyDone) weights[0]*=.59;
         if (speed>=910 && stamina<755) weights[1]*=1.35;
-        order=speed>=1010 ? new int[]{1,4,2,3} : energy<=54 ? new int[]{4,1,0} : new int[]{1,0,4,2};
+        for (int i=0;i<5;i++) if (stats[i]>=policy.goal(i)) weights[i]=.08;
+        order=speedNearlyDone ? new int[]{1,4,2,3} : energy<=54 ? new int[]{4,1,0} : new int[]{1,0,4,2};
     }
 
     private double baseScore(int i,int risk,int[] gain) {
-        if (risk<0 || risk>MAX_RISK || gain[i]<=0) return -999;
+        if (energy<policy.rest || risk<0 || risk>policy.risk || gain[i]<=0) return -999;
         double v=0;
         for (int j=0;j<6;j++) v+=weights[j]*gain[j];
-        if (i==4) v+=energy<62?14:energy<86?4:0;
+        if (i==4 && stats[4]<policy.goal(4)) v+=energy<62?14:energy<86?4:0;
         return Math.rint((v-risk*2)*10)/10;
     }
 
@@ -52,17 +75,40 @@ final class UraWeights {
     void observe(int i,int risk,int[] gain) {
         if (seen(i)) return;
         gains[i]=gain.clone(); risks[i]=risk;
-        double base=baseScore(i,risk,gain);
-        double s=scores[i]=bonus && i==1 && base>0 ? Math.rint((base+.2*gain[1])*10)/10 : base;
+        // Only the optional extra power preview must show a stamina gain.
+        // A normal power preview remains eligible on its own merits.
+        double base=checkPower && i==2 && gain[1]<=0 ? -999 : baseScore(i,risk,gain);
+        double s=base;
+        if (base>0) {
+            // Include secondary gains. An attribute already above its curve gets no catch-up boost.
+            for (int j=0;j<5;j++) s+=catchUp[j]*weights[j]*gain[j];
+            int focus=policy.focus==1 ? 1 : 4;
+            if (policy.focus!=0 && stats[focus]<policy.goal(focus))
+                s+=.08*weights[focus]*gain[focus];
+            s=Math.rint(s*10)/10;
+        }
+        if (bonus && i==1 && base>0) s=Math.rint((s+.2*gain[1])*10)/10;
+        scores[i]=s;
         ++count;
         // An extra stamina preview measures missed opportunities without modifying this trial.
         if (extra) return;
         if (s>0 && (best<0 || s>scores[best])) best=i;
-        // The stamina adjustment can win a comparison but cannot trigger an early 59-point cutoff.
-        enough=base>=59 || i==4 && energy<=49 && s>=32 || (count>=3 && best>=0 && scores[best]>=36);
+        // A preference can win the comparison but cannot trigger the 59-point cutoff.
+        enough|=base>=59 || i==4 && energy<=49 && s>=32 || (count>=3 && best>=0 && scores[best]>=36);
     }
     int next() {
+        // Cover the largest material deficit once, even when the original order omits this stat.
+        if (priority>=0 && !seen(priority)) return priority;
         if (!enough) for (int i:order) if (!seen(i)) return i;
+        // Power training can also give stamina. Only pay for the extra preview when
+        // stamina is far behind and the current favourite offers none of it.
+        if (policy.focus==1 && energy>=62 && (targets[1]-stats[1])*100>8*policy.goal(1)) {
+            if (!seen(1)) return 1;
+            if (!seen(2) && best>=0 && gains[best][1]==0 && stats[2]<policy.goal(2)) {
+                checkPower=true;
+                return 2;
+            }
+        }
         if (watchStamina && !seen(1)) { extra=true;return 1; }
         if (best<0) for (int i=0;i<5;i++) if (!seen(i)) return i;
         return -1;
@@ -74,14 +120,17 @@ final class UraWeights {
                 wisdomRisk==0 && wisdom>0 && chosen>=wisdom && chosen-wisdom<=3.0;
     }
     int best() {
-        if(best>=0 && best!=4 && seen(4) && stats[4]<stats[1] &&
+        if(best>=0 && best!=4 && seen(4) && stats[4]<policy.goal(4) && stats[4]<stats[1] &&
                 preferWisdom(energy,risks[best],scores[best],risks[4],scores[4])) return 4;
         return best;
     }
-    String state() {return energy+"% "+Arrays.toString(stats);}
+    String state() {
+        return energy+"% "+Arrays.toString(stats)+" 进度"+progress+"% 阶段目标"+Arrays.toString(targets);
+    }
     String summary() {
         StringBuilder s=new StringBuilder(state());
         if (best()!=best) s.append(" 低体力择智");
+        if (checkPower) s.append(" 耐力落后，比较力量训练");
         if (watchStamina) s.append(bonus?" 耐+0.2":" 耐+0");
         for (int i=0;i<5;i++) if (seen(i)) {
             s.append(" ").append(LABEL[i]);

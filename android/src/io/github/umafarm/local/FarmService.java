@@ -643,7 +643,9 @@ public final class FarmService extends AccessibilityService {
     private void advanceUra(int token,UraSession pilot,UraStep step,long sampled) {
         if (!valid(token) || pilot!=ura || !trainingStream()) return;
         if(step.kind==UraStep.DONE || step.kind==UraStep.STOP) {
-            if(step.kind==UraStep.DONE) pilot.complete(step.msg);
+            if(step.kind==UraStep.DONE && !pilot.complete(step.msg)) {
+                finish("已回主页，记录保存待核对，保留本局保护。");return;
+            }
             finish(step.msg);return;
         }
         if(step.kind==UraStep.WAIT) {

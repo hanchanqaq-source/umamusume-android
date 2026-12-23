@@ -7,11 +7,23 @@ import static io.github.umafarm.local.UraWeights.*;
  * No Bitmap or game OCR text escapes the current task. Only the caller can dispatch a gesture.
  */
 final class UraTraining {
+    private final UraPolicy policy;
+    private volatile int decisions;
+    int decisions() {return decisions;}
+    int decisionCompleted() {return ++decisions;}
     private UraWeights round;
     private int[] hud, lastCommitted, pendingMenu, pendingEvent, sentEvent;
     private int requested=-1, confirming=-1, misses;
     private long changedAt, committedAt, eventAt;
     private boolean opening, returning, summerSent;
+
+    UraTraining() {this(UraPolicy.DEFAULT);}
+    UraTraining(UraPolicy policy) {this(policy,0);}
+    UraTraining(UraPolicy policy,int decisions) {
+        this.policy=policy;
+        // 66 is the end of the planning curve, not a cap on completed gestures.
+        this.decisions=Math.max(0,decisions);
+    }
 
     private static int r(int p) {return p>>16 & 255;}
     private static int g(int p) {return p>>8 & 255;}
@@ -135,6 +147,7 @@ final class UraTraining {
         round=null;hud=null;requested=confirming=-1;opening=false;misses=0;
     }
     private UraStep commit(UraFrame f,int x,int y,String msg) {
+        // Advance the curve only when the gesture callback confirms the tap.
         lastCommitted=hud;committedAt=f.now;clearPreview();returning=false;
         return UraStep.tap(x,y,msg,1900);
     }
@@ -147,8 +160,8 @@ final class UraTraining {
         int energy=energy(f,false);
         int[] values=stats(f);
         if (energy<0 || values==null) return delay(f,"核对体力和属性");
-        hud=now;round=new UraWeights(energy,values);
-        if (returning || energy<MIN_ENERGY) {
+        hud=now;round=new UraWeights(energy,values,policy,decisions);
+        if (returning || energy<policy.rest) {
             if (!rest(f)) return delay(f,"核对休息入口");
             pendingMenu=null;
             return commit(f,118,1016,"休息 "+round.state());
@@ -170,18 +183,18 @@ final class UraTraining {
             int energy=energy(f,true);
             int[] values=stats(f);
             if (energy<0 || values==null) return delay(f,"核对当前训练预览");
-            hud=now;round=new UraWeights(energy,values);changedAt=f.now;
-            if (energy<MIN_ENERGY) return closePreview(f,"预览体力低，返回休息");
+            hud=now;round=new UraWeights(energy,values,policy,decisions);changedAt=f.now;
+            if (energy<policy.rest) return closePreview(f,"预览体力低，返回休息");
         }
         if (!near(hud,now)) return delay(f,"预览与回合不符");
         if (requested>=0 && i!=requested) return delay(f,"等待切至"+LABEL[requested]);
         opening=false;requested=-1;
         int risk=risk(f,X[i]);
-        int[] gain=risk>=0 && risk<=MAX_RISK ? gains(f) : new int[6];
-        if ((risk<0 || risk<=MAX_RISK && gain[i]<=0) && ++misses<=2)
+        int[] gain=risk>=0 && risk<=policy.risk ? gains(f) : new int[6];
+        if ((risk<0 || risk<=policy.risk && gain[i]<=0) && ++misses<=2)
             return delay(f,"复核"+LABEL[i]+"训练与失败率");
         if (confirming==i) {
-            if (risk<0 || risk>MAX_RISK || gain[i]<=0 || !round.same(i,risk,gain))
+            if (risk<0 || risk>policy.risk || gain[i]<=0 || !round.same(i,risk,gain))
                 return delay(f,"训练收益或失败率变化");
             return commit(f,X[i],1047,"训练 "+LABEL[i]+" "+round.summary());
         }
@@ -221,11 +234,17 @@ final class UraTraining {
         int count;
         if (option(f,718,0x98dc2e) && option(f,830,0xffcc17)) count=2;
         else if (option(f,606,0x98dc2e) && option(f,718,0xffcc17) && option(f,830,0xff83b7)) count=3;
+        else if (option(f,382,0x98dc2e) && option(f,494,0xffcc17) && option(f,606,0xff83b7)
+                && option(f,718,0x56cbfb) && option(f,830,0x919dfb)) count=5;
         else return 0;
         if (f.diff("ot39",578,907,680,937)<.055 && f.diff("ot39",172,150,211,171)<.055 &&
                 f.diff("ot39",358,1227,484,1264)<.055) return count;
-        return f.text(572,905,684,942).matches("[選选][項项]效果") &&
-                f.alt(166,146,224,176).matches("[體体]力") ? count : 0;
+        if (!f.alt(166,146,224,176).matches("[體体]力")) return 0;
+        if (f.text(572,905,684,942).matches("[選选][項项]效果")) return count;
+        // The needle event's follow-up has no effects button. Require its full
+        // title and both labels before treating it as an event at all.
+        return count==2 && UraEvent.confirmDecline(f.text(109,243,535,278),
+                f.text(80,696,631,738),f.text(80,808,631,850)) ? count : 0;
     }
     private static int[] eventKey(UraFrame f,int count) {
         int[] key=new int[225*12*(count+1)];
@@ -318,6 +337,17 @@ final class UraTraining {
         }
         if (has(all,"寶石","宝石","購買","购买","鬧鐘","闹钟","轉籍","转籍","TP","靈藥","灵药","道具","放棄培育","放弃培育"))
             return UraStep.stop("URA · 事件涉及消耗或退出，已暂停");
+        if (count==5) {
+            if (!UraEvent.declineNeedles(title,rows)) return delay(f,"五项事件与竹针师选项不符");
+            sentEvent=key;eventAt=f.now;pendingEvent=null;
+            return UraStep.tap(287,829,"竹针师 · 选择算了，跳过针灸",1520);
+        }
+        if (UraEvent.needles(title)) {
+            if (count!=2 || !UraEvent.confirmDecline(title,rows[0],rows[1]))
+                return delay(f,"核对竹针师的确认选项");
+            sentEvent=key;eventAt=f.now;pendingEvent=null;
+            return UraStep.tap(287,717,"竹针师 · 确认还是算了",1520);
+        }
         int pick=duel?duel(f,rows):pickEvent(title,rows,energy(f,false));
         if (pick<0) return delay(f,"复核对决项目");
         sentEvent=key;eventAt=f.now;pendingEvent=null;

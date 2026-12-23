@@ -29,7 +29,7 @@ final class RacePageReader {
 
     private enum Ink {
         WHITE, GREEN, BROWN, GOLD, AMBER, PINK, CYAN, RED, CREAM, GRAY,
-        DIM_WHITE, DIM_GREEN, PALE_GOLD, LIGHT_GRAY;
+        DIM_WHITE, DIM_GREEN, PALE_GOLD, LIGHT_GRAY, LOCKED_GREEN, LOCKED_LABEL, RIVAL_BLUE;
 
         boolean matches(int pixel) {
             int r = pixel >>> 16 & 255, g = pixel >>> 8 & 255, b = pixel & 255;
@@ -42,12 +42,16 @@ final class RacePageReader {
                 case AMBER: return r >= 135 && r-g > 37 && g-b > 22 && b < 80;
                 case PINK: return r >= 222 && r-g >= 67 && b-g >= 17;
                 case CYAN: return b >= 195 && b-r >= 85 && g-r >= 53;
+                case RIVAL_BLUE: return b>=202 && b-r>=90 && b-g>=63;
                 case RED: return r >= 214 && r-g >= 84 && g-b >= -15;
                 case CREAM: return r >= 245 && g >= 229 && b >= 155 && b <= 220;
                 case GRAY: return r >= 134 && r <= 184
                         && Math.max(Math.max(r, g), b) - Math.min(Math.min(r, g), b) <= 16;
                 case DIM_WHITE: return r >= 111 && r <= 139 && Math.abs(r-g) < 7 && Math.abs(g-b) < 7;
                 case DIM_GREEN: return g >= 81 && g <= 133 && g-r >= 10 && g-b >= 32;
+                case LOCKED_GREEN: return g >= 112 && g <= 167 && g-r >= 16 && g-b >= 49;
+                case LOCKED_LABEL: return g > 130 && g < 175 &&
+                        Math.max(Math.max(r,g),b)-Math.min(Math.min(r,g),b)<23;
                 case PALE_GOLD: return r >= 210 && r-b >= 45 && g >= 164;
                 case LIGHT_GRAY: return r > 157 && g > 157 && b > 157
                         && Math.abs(r-g) < 30 && Math.abs(g-b) < 30;
@@ -156,11 +160,19 @@ final class RacePageReader {
                 && area(Ink.WHITE,257,726,326,742,3,19,37)
                 && area(Ink.BROWN,382,721,417,748,3,20,36)
                 && area(Ink.WHITE,380,715,423,752,5,65,85)
-                && area(Ink.GREEN,325,455,392,476,4,74,94)
-                && area(Ink.WHITE,334,459,386,471,3,20,40)
                 && area(Ink.GREEN,223,85,317,103,5,80,99)
                 && area(Ink.WHITE,330,84,426,104,5,68,91)
-                && area(Ink.WHITE,107,21,156,36,5,95,100);
+                && area(Ink.WHITE,107,21,156,36,5,95,100)
+                && tacticsButton();
+    }
+
+    private boolean tacticsButton() {
+        // A rival's profile disables only 變更作戰. The two race controls must
+        // remain fully lit. Reject missing text and mixed transition frames.
+        return (area(Ink.GREEN,325,455,392,476,4,74,94)
+                && area(Ink.WHITE,334,459,386,471,3,20,40))
+                || (area(Ink.LOCKED_GREEN,325,455,392,476,4,74,94)
+                && area(Ink.LOCKED_LABEL,334,459,386,471,3,20,40));
     }
 
     private boolean first() {
@@ -179,15 +191,23 @@ final class RacePageReader {
     }
 
     private boolean rival() {
-        // Opponent's pink strip, player's blue strip, WIN and the lower gold 1.
+        // The player's cyan strip, WIN and the lower gold 1 are invariant.
         return area(Ink.AMBER,222,544,226,574,2,90,100)
                 && area(Ink.AMBER,207,544,210,574,2,65,100)
                 && area(Ink.GOLD,211,542,221,574,2,78,100)
-                && area(Ink.PINK,227,34,437,77,5,82,100)
-                && area(Ink.WHITE,222,15,280,31,2,31,53)
+                && rivalBanner()
                 && area(Ink.CYAN,12,606,218,650,5,75,100)
                 && area(Ink.RED,12,549,128,580,3,33,51)
                 && area(Ink.GOLD,23,538,110,578,2,31,49);
+    }
+
+    private boolean rivalBanner() {
+        // The URA final can use a blue opponent banner with a short white underline.
+        return (area(Ink.PINK,227,34,437,77,5,82,100)
+                && area(Ink.WHITE,222,15,280,31,2,31,53))
+                || (area(Ink.RIVAL_BLUE,227,34,437,77,5,84,100)
+                && area(Ink.RIVAL_BLUE,222,15,280,31,2,84,100)
+                && area(Ink.WHITE,227,79,290,87,2,42,76));
     }
 
     private boolean score() {
