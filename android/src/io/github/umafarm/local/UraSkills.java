@@ -24,7 +24,9 @@ final class UraSkills {
     private final Set<String> marked=new LinkedHashSet<>();
     private boolean finalPass,midOpened,restoreOff,restoring;
     private boolean finalSent,sawReceipt,uncertain;
-    private long toggleAt;
+    private long toggleAt,closedAt=-1;
+    private boolean closeRetried;
+    private int receiptFrames;
     private int unchanged;
     private boolean retried;
     private int budget,scrolls,position=-1,timeout;
@@ -109,6 +111,29 @@ final class UraSkills {
                 has(f,283,742,438,784,"已获得技能") && has(f,293,812,426,854,"关闭");
     }
 
+    private UraStep closeReceipt(UraFrame f,String text) {
+        closedAt=f.now;
+        receiptFrames=0;
+        closeRetried=false;
+        return UraStep.tap(360,834,text,900);
+    }
+
+    // Only the read-only "obtained" receipt can be dismissed twice. Re-check
+    // its title, body and Close button, never the dialog which spends points.
+    private UraStep closing(UraFrame f) throws Exception {
+        if (closedAt<0) return null;
+        if (!completed(f)) {
+            receiptFrames=0;
+            if (skillPage(f)) closedAt=-1;
+            return null;
+        }
+        if (!closeRetried && f.now-closedAt>=1600 && ++receiptFrames>=2) {
+            closeRetried=true;
+            return UraStep.tap(360,834,"技能已到账 · 再次关闭回执",950);
+        }
+        return waitForPage("技能获得回执关闭");
+    }
+
     // Called only when re-attaching to a previously reserved career. Keep the
     // initial IDLE detector restricted to the two regular training menu entries.
     UraStep recover(UraFrame f) throws Exception {
@@ -142,7 +167,7 @@ final class UraSkills {
         if (!sawReceipt && completed(f)) {
             sawReceipt=true;
             timeout=0;
-            return UraStep.tap(360,834,"接续已获得技能回执，跳过本次学习",830);
+            return closeReceipt(f,"接续已获得技能回执，跳过本次学习");
         }
         if (review(f) || (skillPage(f) && enabled(f,287,1079))) {
             uncertain=true;
@@ -174,6 +199,8 @@ final class UraSkills {
     }
 
     UraStep read(UraFrame f) throws Exception {
+        UraStep closingStep=closing(f);
+        if (closingStep!=null) return closingStep;
         if (phase==Phase.ADOPT) return adopt(f);
         if (phase==Phase.REOPEN) {
             if (skillPage(f)) return waitForPage("接续技能菜单");
@@ -214,7 +241,7 @@ final class UraSkills {
                 learned.addAll(marked);
                 phase=Phase.RETURN;
                 timeout=0;
-                return UraStep.tap(360,834,"已确认习得 · "+String.join("、",marked),830);
+                return closeReceipt(f,"已确认习得 · "+String.join("、",marked));
             }
             return waitForPage("技能扣点回执");
         }

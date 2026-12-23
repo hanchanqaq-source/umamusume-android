@@ -19,6 +19,13 @@ final class UraReviewTest {
         expect("识别未齐",true,"蓝力量2★");
         expect("识别未齐",false,"蓝力量2★","蓝耐力1★");
         expect("识别未齐",false,"白前列直線1★");
+        expect("识别未齐",false,"蓝速度1★","白)未识别2★");
+        String original="评分 9000 · 因子 蓝力量1★、白)未识别2★ · 清理候选\n训练明细";
+        String safe=UraReview.forDisplay(original);
+        if (safe.contains("清理候选") || !safe.contains("保留复核") || !safe.endsWith("训练明细"))
+            throw new AssertionError(safe);
+        String normal="评分 9000 · 因子 蓝力量1★、白彎道回復○2★ · 清理候选";
+        if (!normal.equals(UraReview.forDisplay(normal))) throw new AssertionError("valid factor");
         System.out.println("URA result triage OK");
     }
 }

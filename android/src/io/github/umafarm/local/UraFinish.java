@@ -256,12 +256,16 @@ final class UraFinish {
         int stars=1+(star(f,523,y)?1:0)+(star(f,556,y)?1:0);
         String name=f.text(128,y-19,456,y+23);
         if (name.isEmpty()) name=f.text(130,y-21,418,y+20);
-        if (name.isEmpty()) name=f.alt(128,y-19,456,y+23);
+        // An icon or a trailing circle can lower confidence on the main crop.
+        // Re-center the name before falling back to the general OCR model.
+        if (!UraReview.readable(name)) name=f.text(128,y-19,456,y+20);
+        if (!UraReview.readable(name)) name=f.text(130,y-20,418,y+21);
+        if (!UraReview.readable(name)) name=f.alt(128,y-19,456,y+23);
         int col=f.pixel(433,y);
         String tag=blue(col)>220&&red(col)<170?"蓝":red(col)>220&&green(col)<185?"红":
                 green(col)>190&&blue(col)<125?"绿":"白";
         if ("蓝".equals(tag)) blueStars=stars;
-        if (name.isEmpty()) incomplete=true;
+        if (!UraReview.readable(name)) incomplete=true;
         else factors.add(tag+name+stars+"★");
     }
 

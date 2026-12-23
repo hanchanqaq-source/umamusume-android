@@ -6,6 +6,36 @@ import java.util.Set;
 /** The entry set contains only factor rows on the result page, never a learnt-skill list. */
 final class UraReview {
     private static String key(String s) {return SkillGroups.key(s).replaceAll("[〇○◎]$","");}
+    static boolean readable(String name) {
+        if (name.isEmpty() || name.matches("^[、)）\\]】,，?？:：].*")) return false;
+        return name.codePoints().anyMatch(Character::isLetterOrDigit);
+    }
+
+    // Old history is immutable. Suppress a disposition if a factor row clearly contains OCR noise.
+    static String forDisplay(String text) {
+        if (!text.contains(" · 因子 ")) return text;
+        String[] lines=text.split("\\n",-1);
+        boolean changed=false;
+        for(int i=0;i<lines.length;i++) {
+            String[] pieces=lines[i].split(" · 因子 ",2);
+            if (pieces.length<2) continue;
+            String[] factors=pieces[1].split(" · ",2)[0].split("、");
+            boolean uncertain=false;
+            for(int j=0;j<factors.length;j++) {
+                String row=factors[j];
+                if(row.endsWith("★") && row.length()>=3 && !readable(row.substring(1,row.length()-2))) {
+                    factors[j]=row.charAt(0)+"（名称待核对）"+row.substring(row.length()-2);
+                    uncertain=true;
+                }
+            }
+            if(uncertain) {
+                lines[i]=pieces[0]+" · 因子 "+String.join("、",factors)+" · 名称识别异常，保留复核";
+                changed=true;
+            }
+        }
+        return changed ? String.join("\n",lines) : text;
+    }
+
     static String evaluate(Set<String> factors,boolean incomplete) {
         Set<String> wanted=new HashSet<>(),matched=new HashSet<>();
         for (String s : SkillPlan.parse(SkillPlan.recommended(1,2)).values()) wanted.add(key(s));
@@ -14,6 +44,7 @@ final class UraReview {
         for(String s:factors) {
             if (!s.matches("[蓝红绿白].+[123]★")) {incomplete=true;continue;}
             String name=s.substring(1,s.length()-2);
+            if (!readable(name)) {incomplete=true;continue;}
             boolean three=s.endsWith("3★");
             switch(s.charAt(0)) {
                 case '蓝': blues++;blue=s;break;

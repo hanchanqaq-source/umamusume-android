@@ -318,7 +318,7 @@ public final class MainActivity extends Activity {
         }
         int count=history.getInt("finished",0);
         for(int i=count-1;i>=Math.max(0,count-5);i--) {
-            String item=history.getString("round"+(i%5),"");
+            String item=UraReview.forDisplay(history.getString("round"+(i%5),""));
             if(item.isEmpty()) continue;
             labels.add(item.split("\\n",2)[0]);traces.add(item);
         }
@@ -1130,7 +1130,7 @@ public final class MainActivity extends Activity {
         uraGo.setEnabled(choosing && connected);
         update(uraGo,runningUra ? "普通 URA · "+actions+" 次操作" :
                 startedUra ? "接续普通 URA · 不另开局" : "试跑普通 URA · 15 TP");
-        String lastUra=runningUra ? plan.getString("status","") : historyUra.getString("result","");
+        String lastUra=runningUra ? plan.getString("status","") : UraReview.forDisplay(historyUra.getString("result",""));
         uraLast.setVisibility(lastUra.isEmpty() ? View.GONE : View.VISIBLE);
         uraHistory.setVisibility(historyUra.contains("trace") || historyUra.contains("round0") ? View.VISIBLE : View.GONE);
         update(uraLast,runningUra || lastUra.isEmpty() ? lastUra : "上次 URA　"+lastUra);
