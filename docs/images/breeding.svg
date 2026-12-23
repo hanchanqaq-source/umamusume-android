@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="108" viewBox="0 0 264 108" role="img" aria-label="种马">
+  <title>种马</title>
+  <defs>
+    <linearGradient id="gloss" x2="0" y2="1"><stop stop-color="#ffa7ad"/><stop offset="1" stop-color="#fa587c"/></linearGradient>
+    <pattern id="check" patternUnits="userSpaceOnUse" width="26" height="26" patternTransform="skewX(-15)"><path fill="white" d="M0 0h13v13H0zM13 13h13v13H13z"/></pattern>
+  </defs>
+  <rect x="3" y="7" width="258" height="99" rx="24" fill="#ab2854"/>
+  <rect x="4" y="3" width="256" height="94" rx="23" fill="url(#gloss)" stroke="white" stroke-width="5"/>
+  <path d="M12 65Q125 75 253 30V26Q253 10 232 10H31Q12 10 12 30Z" fill="white" opacity=".16"/>
+  <path fill="url(#check)" opacity=".2" d="M140 91 235 7q19 2 19 25v36q0 23-23 23Z"/>
+  <path fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8" d="M20 24q3-9 14-9h62"/>
+  <g transform="translate(17 15) rotate(-9 38 38)" stroke="#ab2854" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path d="M15 11H30v12h-4l-3 13c-7 32 40 32 33 0l-3-13h-4V11h19l5 27C78 84 1 84 6 38l5-27z" fill="#ffd355"/>
+<path fill="white" stroke="none" d="M14 33h5l-1 9h-5Zm46 0h5l1 9h-5Z"/>
+<path fill="#fffce7" stroke-width="3" d="m39 12 6 11 12 2-9 9 2 12-11-6-11 6 2-12-9-9 12-2Z"/>
+  </g>
+  <g font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif" font-weight="900" font-size="58" fill="white" stroke="#ab2854" stroke-linejoin="round" transform="translate(100 0) skewX(-6)">
+    <text x="4" y="75" stroke-width="10">种马</text>
+    <text x="4" y="72" stroke="none">种马</text>
+  </g>
+  <path d="m233 18 3 8 9 3-9 3-3 9-3-9-8-3 8-3Z" fill="#fffad0"/>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="108" viewBox="0 0 264 108" role="img" aria-label="培育">
+  <title>培育</title>
+  <defs>
+    <linearGradient id="gloss" x2="0" y2="1"><stop stop-color="#46e9c2"/><stop offset="1" stop-color="#00b69a"/></linearGradient>
+    <pattern id="check" patternUnits="userSpaceOnUse" width="26" height="26" patternTransform="skewX(-15)"><path fill="white" d="M0 0h13v13H0zM13 13h13v13H13z"/></pattern>
+  </defs>
+  <rect x="3" y="7" width="258" height="99" rx="24" fill="#006467"/>
+  <rect x="4" y="3" width="256" height="94" rx="23" fill="url(#gloss)" stroke="white" stroke-width="5"/>
+  <path d="M12 65Q125 75 253 30V26Q253 10 232 10H31Q12 10 12 30Z" fill="white" opacity=".16"/>
+  <path fill="url(#check)" opacity=".2" d="M140 91 235 7q19 2 19 25v36q0 23-23 23Z"/>
+  <path fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8" d="M20 24q3-9 14-9h62"/>
+  <g transform="translate(17 15) rotate(-9 38 38)" stroke="#006467" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path fill="#fff" d="M7 50 17 14q6-6 13 7l10 1 17 16q18 3 17 17H6Z"/>
+<path fill="#ffd257" d="M6 51h68v11H7z"/>
+<path d="m47 29-9 5m19 3-9 5" stroke-width="5"/>
+<path d="M9 41h15l8-6 4 5-10 10H8Z" fill="#ff7f8a" stroke-width="3"/>
+<path d="M7 69h34" stroke="#fffbd2" stroke-width="4"/>
+  </g>
+  <g font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif" font-weight="900" font-size="58" fill="white" stroke="#006467" stroke-linejoin="round" transform="translate(100 0) skewX(-6)">
+    <text x="4" y="75" stroke-width="10">培育</text>
+    <text x="4" y="72" stroke="none">培育</text>
+  </g>
+  <path d="m233 18 3 8 9 3-9 3-3 9-3-9-8-3 8-3Z" fill="#fffad0"/>
+</svg>
