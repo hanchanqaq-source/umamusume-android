@@ -117,6 +117,15 @@ final class DailyRoutine {
         day=d.day;
         int available=mask(c,p,d);
         original=DailyFrames.observe(mode) ? available : DailyFrames.scope(mode,available);
+        if ((original & 1<<SHOP)!=0 && !DailyFrames.observe(mode)) {
+            SharedPreferences ledger=c.getSharedPreferences("shop_ledger",Context.MODE_PRIVATE);
+            if(ledger.getLong("day",-1)==day && ledger.getInt("attempts",0)>ledger.getInt("receipts",0)) {
+                // A restart cannot turn a reserved exchange into a new shopping
+                // trip. Keep its review visible and let independent jobs run.
+                review|=1<<SHOP;
+                visited|=1<<SHOP;
+            }
+        }
         loadout=items(p);
         arenaIcons=loadout==0 ? null : DailyDialog.arenaIcons(c,loadout);
         saleMode=SaleDialog.policy(p);
@@ -237,6 +246,7 @@ final class DailyRoutine {
 
     String hint() {
         if (leavingMissions || flow.awaitingHome()>=0) return "游戏主页";
+        if (enabled(SHOP) && flow.leavingSale() && !flow.saleVerified) return "特卖待核对 · 等待兑换完毕和关闭按钮";
         if (flow.routeSale && enabled(SHOP) && flow.shopStep!=0)
             return flow.saleVerified ? "特卖已兑换 · 核对返回" : "限时特卖 · 核对商品和金币";
         if (flow.checkingBill() && (visited & 1<<RACE)==0) return "核对"+flow.race.target+"上次用券回执";
@@ -414,7 +424,9 @@ final class DailyRoutine {
             result.checked=true;
             Step gift=loginReceipt ? DailyPanels.loginGift(job) : DailyPanels.loginCalendar(job);
             if (flow.eligible(gift,DailyDialog.read(p),allowed())) result.step=gift;
-            else result.reason="已点登录快进，等待游戏响应，未重复点击";
+            else result.reason=flow.exhaustedLoginPage(gift.value)
+                    ? "登录奖励快进后仍未离开，若一直无响应请重开游戏再启动日常"
+                    : "已点登录快进，等待游戏响应";
             return result;
         }
         if (panels.storyPanel()) {
@@ -462,10 +474,13 @@ final class DailyRoutine {
             }
             return result;
         }
-        if (flow.routeSale && enabled(SHOP) && (flow.saleVerified || flow.shopStep!=0 ||
+        if (flow.routeSale && enabled(SHOP) && (flow.leavingSale() || flow.shopStep!=0 ||
                 job>=0 && flow.canReturn(SHOP) && flow.pendingClaim==0 && !waitingJelly)) {
             result.step=panels.store(flow);
-            if (result.step!=null || flow.saleVerified) return result;
+            if (result.step!=null || flow.leavingSale()) {
+                if (result.step==null) {result.checked=true;result.reason=hint();}
+                return result;
+            }
             if (flow.shopStep!=0) {
                 if (flow.shopStep==SHOP_OPEN) readSale(result,image,reader);
                 return result;
@@ -897,6 +912,10 @@ final class DailyRoutine {
         started|=1<<step.job;
         if (step.type==REWARD_CLOSE && (step.value==0 || step.value==4)) return;
         if (step.type==NO_SALE || step.type==SHOP_RETURN || step.type==SHOP_SOLD_OUT) {
+            if (step.type==SHOP_RETURN && !flow.saleVerified) {
+                review|=1<<SHOP;
+                last="已离开兑换页，金额或商品待核对，未重复兑换";
+            }
             if (step.type==SHOP_SOLD_OUT) {skipped|=1<<SHOP;last="特卖列表已兑换，本轮未购买";}
             if (step.type==NO_SALE) {skipped|=1<<SHOP;last="商店未见限定标志，本轮跳过";}
             complete(SHOP);

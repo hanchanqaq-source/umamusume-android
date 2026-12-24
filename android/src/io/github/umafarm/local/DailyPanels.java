@@ -230,7 +230,7 @@ final class DailyPanels {
         }
     }
     Step store(DailyFlow f) throws Exception {
-        if (f.saleVerified && f.shopStep!=SHOP_CLOSE) {
+        if (f.leavingSale() && f.shopStep!=SHOP_CLOSE) {
             return popup() && at(238,1185,0xf0eff4) && at(471,1173,0xfdfdfe) &&
                     label(274,40,451,89).matches("[兑兌]換完畢") && label(303,1156,411,1200).equals("關閉") &&
                     label(253,1024,477,1064).matches("已[兑兌]換選擇的道具") ? storeStep(SHOP_CLOSE) : null;
@@ -238,8 +238,8 @@ final class DailyPanels {
         if (!at(150,28,0x615c7d) || !label(12,11,77,48).equals("商店") || !read(44,1059,116,1101).equals("返回")) return null;
         if (DailyNavigation.homeIcon(pixels) && label(265,583,347,620).matches("已[兑兌]換") &&
                 label(265,743,347,780).matches("已[兑兌]換")) {
-            if (f.saleVerified && f.shopStep==SHOP_CLOSE) return storeStep(SHOP_RETURN);
-            if (!f.saleVerified && at(590,948,0x578305) && at(680,945,0x588103) &&
+            if (f.leavingSale() && f.shopStep==SHOP_CLOSE) return storeStep(SHOP_RETURN);
+            if (!f.leavingSale() && at(590,948,0x578305) && at(680,945,0x588103) &&
                     at(245,1070,0x5d8605) && at(471,1082,0x5b8203) &&
                     label(591,930,662,971).equals("全選") && label(154,985,358,1018).equals("0") &&
                     ShopPolicy.saleHeader("商店",label(508,57,683,99),label(525,92,648,131)))

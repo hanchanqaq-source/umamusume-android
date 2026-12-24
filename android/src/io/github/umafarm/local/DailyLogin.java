@@ -33,7 +33,8 @@ final class DailyLogin {
     // Only use a positive, unambiguous id from both system descriptions as corroboration.
     private static int task(String s) {
         if (s==null) return -1;
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile(", taskId=([0-9]{1,9}), type=TYPE_APPLICATION,?").matcher(s);
+        if(!s.contains(", type=TYPE_APPLICATION")) return -1;
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile(", taskId=([0-9]{1,9})(?=,|\\])").matcher(s);
         if (!m.find()) return -1;
         int n=Integer.parseInt(m.group(1));
         return m.find() ? -1 : n;
@@ -41,6 +42,25 @@ final class DailyLogin {
     static boolean sameTask(String app,String other) {
         int n=task(app);
         return n>0 && n==task(other);
+    }
+    // A stale AccessibilityWindowInfo can outlive a login activity. Invalidate
+    // the local cache, then require a new, full foreground check on a later poll.
+    static final class Refresh {
+        private long since=-1;
+        private int attempts;
+        boolean due(long now,boolean overlap) {
+            if (!overlap) {since=-1;return false;}
+            if (since<0 || now<since) {since=now;return false;}
+            if (attempts>=4 || now-since<(1500L<<attempts)) return false;
+            attempts++;
+            since=now;
+            return true;
+        }
+    }
+    final Refresh refresh=new Refresh();
+    static boolean mirrorCandidate(boolean shared,boolean restored,boolean signed,boolean task,
+                                   boolean rootAbsent,boolean gameRoot,boolean pointsToMain) {
+        return shared && restored && signed && task && (rootAbsent || gameRoot && pointsToMain);
     }
     static final class Mirror {
         private int active=-1,shadow=-1;
@@ -54,10 +74,12 @@ final class DailyLogin {
             return now-since>=2400;
         }
     }
-    boolean accountWindow(int id) {return id>=0 && id==login;}
+    private final java.util.Set<Integer> accountIds=new java.util.HashSet<>();
+    boolean accountWindow(int id) {return id>=0 && accountIds.contains(id);}
     private int original,main=-1,login=-1,candidate=-1;
     private long began,missingSince=-1,stableSince;
     void begin(int id,long now) {
+        accountIds.clear();
         original=id;
         began=now;
         main=login=candidate=-1;
@@ -71,6 +93,7 @@ final class DailyLogin {
     // Called only for TYPE_WINDOW_STATE_CHANGED events of the game package.
     boolean window(String name,int id) {
         if (signIn(name)) {
+            if(id>=0)accountIds.add(id);
             candidate=main=-1;
             login=id;
             return true;

@@ -60,6 +60,21 @@ final class LegendTarget {
                 selected.startsWith(frame.name+"［") && button!=null && button.matches("[0-9a-f]{64}");
     }
 
+    // A temporary approval never writes a remembered target. The separate day
+    // ledger still reserves the ticket before any gesture can be dispatched.
+    static final class Today {
+        final long at;
+        final LegendTarget target;
+        final String button;
+        Today(long at,LegendTarget target,String button) {
+            this.at=at;this.target=target;this.button=button;
+        }
+        boolean valid(long now,String label,Frame frame,String currentButton) {
+            return target!=null && reviewable(at,now,label,target.label,frame,currentButton)
+                    && currentButton.equals(button) && target.sample.same(frame);
+        }
+    }
+
     // The capture service separately verifies increasing frame times and foreground.
     static Verdict compare(LegendTarget target, Frame first, Frame second) {
         if (first == null || second == null || first == second || !first.valid() || !second.valid() ||

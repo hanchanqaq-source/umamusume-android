@@ -6,7 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/** Read-only suggestion for the fixed Oguri front-position mile run. No game selection. */
+/** Rank a local snapshot for the fixed Oguri front-position mile run. No game actions. */
 final class UraLineup {
     private UraLineup() {}
 
@@ -23,14 +23,18 @@ final class UraLineup {
         return bits;
     }
 
-    private static final class Option {
+    static String roleKey(String role) {
+        return ParentPair.key(role).replace('駒','驹').replace('雲','云');
+    }
+
+    static final class Option {
         final HallBook.Entry entry;
         final String role,red;
         final BlueFactors body;
         final int hits,redFit;
         Option(HallBook.Entry e,BlueFactors blue,String verifiedRed) {
             entry=e;
-            role=ParentPair.key(e.role).replace('駒','驹').replace('雲','云');
+            role=roleKey(e.role);
             body=blue;
             hits=mask(e.white);
             String value=ParentPair.key(verifiedRed);
@@ -41,6 +45,55 @@ final class UraLineup {
         String label() {
             return entry.role+" "+entry.race.rating+"（"+body.label()+(red.isEmpty()?"":"、红"+red)+"）";
         }
+
+        boolean matchesIdentity(String name,int rating) {
+            return role.equals(roleKey(name)) && entry.race.rating==rating;
+        }
+
+        boolean matchesBlue(String attribute,int stars) {
+            if (stars!=body.total)return false;
+            BlueFactors read=BlueFactors.parse(stars+attribute);
+            return read!=null && read.values!=null && java.util.Arrays.equals(read.values,body.values);
+        }
+
+        boolean specialized() {return (hits&SPECIAL)!=0;}
+
+        // A transcript often omits the trailing circle. The skill's full base
+        // name must still match one of this individual's actual white factors.
+        boolean matchesWhite(String name) {
+            int wanted=specialized()?hits&SPECIAL:hits;
+            int bit=1;
+            String key=SkillGroups.key(name);
+            for(String goal:GOALS.keySet()) {
+                if ((wanted&bit)!=0 && (goal.equals(key) || goal.equals(key+"○")))return true;
+                bit<<=1;
+            }
+            return false;
+        }
+    }
+
+    static final class Plan {
+        final Option first,second;
+        Plan(Option a,Option b) {
+            // Check the scarce front/mile specialist first.
+            boolean swap=!a.specialized() && b.specialized();
+            first=swap?b:a;
+            second=swap?a:b;
+        }
+    }
+
+    static Plan automatic(HallBook hall) {
+        Plan plan=best(hall,Collections.emptyMap());
+        if(plan==null || !plan.first.specialized()
+                || (plan.first.body.values[1]!=3 && plan.second.body.values[1]!=3))return null;
+        // A rating is only a search key. Ambiguity anywhere in this snapshot
+        // disqualifies it even when the duplicated runner was not a candidate.
+        int a=0,b=0;
+        for (HallBook.Entry e:hall.entries) {
+            if (e.race.rating==plan.first.entry.race.rating)a++;
+            if (e.race.rating==plan.second.entry.race.rating)b++;
+        }
+        return a==1 && b==1?plan:null;
     }
 
     static String suggest(HallBook hall) {
@@ -49,7 +102,7 @@ final class UraLineup {
 
     // HallBook has no red column. Any optional verified values must be tied to
     // these exact snapshot entries, never a recycled row number or an aptitude.
-    static String suggest(HallBook hall,Map<HallBook.Entry,String> verifiedRed) {
+    private static Plan best(HallBook hall,Map<HallBook.Entry,String> verifiedRed) {
         List<Option> pool=new ArrayList<>();
         if(hall!=null)for(HallBook.Entry entry:hall.entries) {
             BlueFactors body=BlueFactors.parse(entry.body);
@@ -66,7 +119,8 @@ final class UraLineup {
             Option a=pool.get(i),b=pool.get(j);
             if(a.role.equals(b.role))continue;
             int hits=a.hits|b.hits;
-            rank[0]=(hits&SPECIAL)!=0?1:0;
+            boolean stamina=a.body.values[1]==3 || b.body.values[1]==3;
+            rank[0]=(hits&SPECIAL)==0?0:stamina?2:1;
             rank[1]=a.body.values[1]+b.body.values[1];
             rank[2]=(a.body.total==3?1:0)+(b.body.total==3?1:0);
             rank[3]=Integer.bitCount(hits&SPECIAL);
@@ -80,7 +134,13 @@ final class UraLineup {
                 second=b;
             }
         }
-        if(first==null)return "双亲待核对 · 需要两名不同角色的本体蓝因子记录，排除小栗帽";
+        return first==null?null:new Plan(first,second);
+    }
+
+    static String suggest(HallBook hall,Map<HallBook.Entry,String> verifiedRed) {
+        Plan plan=best(hall,verifiedRed);
+        if(plan==null)return "双亲待核对 · 需要两名不同角色的本体蓝因子记录，排除小栗帽";
+        Option first=plan.first,second=plan.second;
         int hits=first.hits|second.hits;
         List<String> names=new ArrayList<>();
         int bit=1;

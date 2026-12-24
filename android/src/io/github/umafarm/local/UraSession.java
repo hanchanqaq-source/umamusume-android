@@ -10,7 +10,7 @@ final class UraSession {
     static final String MODE="ura_full", HISTORY="ura_history";
     private final Context app;
     private final SharedPreferences prefs;
-    private final UraSetup setup=new UraSetup();
+    private UraSetup setup;
     private final UraTraining training;
     private final UraSettings settings;
     private final UraSkills skills=new UraSkills(SkillPlan.recommended(1,2));
@@ -37,7 +37,7 @@ final class UraSession {
     }
     boolean reserve(UraStep step) {
         if(!UraSetup.SUBMIT.equals(step.msg)) return true;
-        if (entered || prefs.getBoolean("started",false)) return false;
+        if (entered || setup==null || prefs.getBoolean("started",false)) return false;
         String header=setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
                 .putString("trace",header).putInt("runDecisions",0).commit())
@@ -116,7 +116,17 @@ final class UraSession {
         boolean connecting=loading(f);
         UraStep step=unread(f,connecting);
         if (connecting) step=UraStep.waitFor("游戏连接中",430);
-        else if (step==null && !entered) step=setup.read(f);
+        else if (step==null && !entered) {
+            if(setup==null) {
+                HallBook hall;
+                try {hall=HallBook.load(app.getExternalFilesDir(null));}
+                catch(java.io.IOException | IllegalArgumentException | SecurityException invalid) {
+                    hall=new HallBook();
+                }
+                setup=new UraSetup(hall);
+            }
+            step=setup.read(f);
+        }
         else if (step==null) {
             if (!underway && submitted==0) step=skills.recover(f);
             if (!underway && step==null) step=setup.intro(f,submitted!=0 && now-submitted<60000);

@@ -3,6 +3,10 @@ package io.github.umafarm.local;
 /** One ordinary URA run. Validate the account's pair and deck before arming the TP confirmation. */
 final class UraSetup {
     static final String SUBMIT="小栗帽 · 普通 URA · 使用 15 自然 TP";
+    private final UraParents selector;
+    private UraDeckPool pool;
+    UraSetup() {this(null);}
+    UraSetup(HallBook hall) {selector=new UraParents(hall);}
     private boolean autoPair,sawExcellent,shortened,skippedIntro;
     private String confirmation="";
     String confirmation() {return confirmation;}
@@ -33,6 +37,7 @@ final class UraSetup {
             return UraStep.waitFor("等待支援卡分页稳定",340);
         }
         UraTeam.Deck team=UraTeam.deck(f);
+        if(pool==null)pool=UraDeckPool.from(f.context);
         boolean complete=team!=null && f.green(292,1082) && f.text(289,1046,441,1103).equals("開始培育");
         // A page dot can change before the artwork, levels or action button.
         // Never score a single frame or interpret a missing OCR line as empty.
@@ -44,16 +49,17 @@ final class UraSetup {
             ready=complete;
             return UraStep.waitFor("核对第 "+slot+" 套支援卡",200);
         }
-        if (!complete && f.now-reviewAt<2400)
+        if (!complete && (goingBack<0 || slot==goingBack) && f.now-reviewAt<2400)
             return UraStep.waitFor("等待第 "+slot+" 套支援卡完整显示",350);
         if (origin<0) origin=slot;
         if (goingBack<0) {
             visited|=1<<slot;
-            if (complete && team.suitable() && (bestDeck==null || team.score>bestDeck.score)) {
+            if (complete)pool.observe(slot,team);
+            if (complete && pool.better(team,bestDeck)) {
                 best=slot;
                 bestDeck=team;
             }
-            if (Integer.bitCount(visited)==11 || bestDeck!=null && bestDeck.score==100)
+            if (Integer.bitCount(visited)==11 || pool.perfect(bestDeck))
                 goingBack=bestDeck==null ? origin : best;
         }
         if (slot==goingBack) {
@@ -70,7 +76,8 @@ final class UraSetup {
         if (turns>=22)return UraStep.stop("牌组分页与预期不符，未开局");
         // Browse existing sets. Auto-build would overwrite one of the user's decks.
         if (!UraTeam.nextArrow(f)) {
-            candidate="";
+            // A moving chevron can disappear for one frame. Keep a matching
+            // candidate for this page only, still requiring two visible reads.
             return UraStep.waitFor("等待牌组右侧翻页箭头",350);
         }
         UraStep step=tap(f,693,571,(complete?"已核对第 ":"未核实，跳过第 ")+slot+" 套，查看下一套",1150);
@@ -137,8 +144,10 @@ final class UraSetup {
         String a=f.text(312,1084,405,1125),b=f.text(419,1085,494,1127);
         if (UraEntry.naturalOnly(a,b,f.text(147,1036,554,1080)) &&
                 f.green(405,1180) && f.text(416,1154,616,1205).startsWith("開始培育")) {
+            String lineage=selector.summary();
+            if(lineage.isEmpty())lineage=autoPair?"游戏自选双亲":"沿用当前双亲";
             confirmation="最后确认 · "+title+" · "+mode+" · "+style+"\n"+
-                    (autoPair?"游戏自选双亲":"沿用当前双亲")+" · 相性◎ · 牌组 "+best+" · "+deck.summary()+"\n";
+                    lineage+" · 相性◎ · 牌组 "+best+" · "+pool.summary(deck)+"\n";
             return tap(f,510,1181,SUBMIT,1700);
         }
         candidate="";
@@ -160,6 +169,8 @@ final class UraSetup {
         }
         if (f.text(139,807,265,860).equals("不使用") && f.text(192,383,521,438).contains("引導使用確認"))
             return tap(f,203,836,"不启用训练员引导",1100);
+        UraStep choice=selector.read(f);
+        if(choice!=null)return choice;
         if (f.text(6,148,151,197).equals("編組支援")) return cards(f);
         if (f.text(3,148,188,198).contains("選擇繼承")) return pair(f);
         if (f.text(14,149,184,197).contains("選擇培育")) {

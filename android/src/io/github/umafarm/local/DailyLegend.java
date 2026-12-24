@@ -133,13 +133,21 @@ final class DailyLegend {
                 p.label(466,917,571,945).equals("消耗1") && p.label(129,889,286,938).equals("取消");
     }
     boolean viewing() {return stage==LEGEND_TICKET;}
+    boolean runnerCourse(DailyPanels p) throws Exception {
+        if (course.isEmpty()) return false;
+        String primary=p.read(255,95,620,141);
+        if (!primary.isEmpty()) return course.equals(primary);
+        // A portrait change behind the translucent header can push a full crop below the OCR threshold.
+        // Only retry a missing read. Both tighter crops must match the entire bound course.
+        return course.equals(p.read(257,103,620,137)) && course.equals(p.read(257,99,620,137));
+    }
     Step read(DailyPanels p,String view) throws Exception {
         switch(stage) {
             case 0:
                 if (race.sorting()) return asLegend(p.sortDialog(race));
                 if (!p.runnerControls() || !p.label(11,11,183,52).equals("選擇參賽賽馬娘") ||
                         !p.label(94,52,332,102).equals("HARDVS"+name) ||
-                        !course.equals(p.read(255,95,620,141))) return null;
+                        !runnerCourse(p)) return null;
                 return asLegend(p.chooseRunner(race));
             case RUNNER:
                 return p.at(257,1187,0x72c60b) && p.at(468,1170,0x8bd004) &&

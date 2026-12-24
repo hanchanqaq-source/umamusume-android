@@ -109,7 +109,9 @@ final class UraTeam {
     // The right chevron shifts horizontally. Require both sides of the green
     // outline and the white middle at the same offset before browsing.
     static boolean nextArrow(UraFrame f) {
-        for(int x=669;x<=680;x++) {
+        if(!deckPage(f))return false;
+        // At the rightmost offset the middle row checks pixel 719 including tolerance.
+        for(int x=664;x<=683;x++) {
             int matches=0;
             for(int i=0;i<5;i++) {
                 int y=552+10*i, left=x+8*Math.min(i,4-i);
@@ -155,14 +157,15 @@ final class UraTeam {
 
     static final class Deck {
         final int speed,stamina,power,guts,wisdom,friend,group,total,score;
-        private final int[] levels;
+        private final int[] levels,types;
         private final int[][] art;
         private static final int[] FINAL_X={54,162,271,380,488,597};
         private static final int[] FINAL_W={68,69,68,68,69,68};
-        private Deck(int[] counts,int[] levels,int[][] art) {
+        private static final int[] FINAL_LEVEL={113,222,331,439,548,656};
+        private Deck(int[] counts,int[] types,int[] levels,int[][] art) {
             speed=counts[0];stamina=counts[1];power=counts[2];guts=counts[3];
             wisdom=counts[4];friend=counts[5];group=counts[6];
-            this.levels=levels;this.art=art;
+            this.levels=levels;this.types=types;this.art=art;
             int sum=0;
             for(int level:levels)sum+=level;
             total=sum;
@@ -175,21 +178,26 @@ final class UraTeam {
         boolean suitable() {
             return total>=280 && speed>=2 && stamina>=1 && power>=1 && wisdom>=1;
         }
+        int type(int index) {return types[index];}
+        int level(int index) {return levels[index];}
+        int[] portrait(int index) {return art[index].clone();}
         String summary() {
             return "速"+speed+"耐"+stamina+"力"+power+(guts>0?"根"+guts:"")+"智"+wisdom
                     +(friend>0?"友"+friend:"")+(group>0?"团"+group:"")
-                    +" · 总等级 "+total+" · 一哩适配 "+score+"/100";
+                    +" · 总等级 "+total+" · 编成与等级 "+score+"/100";
         }
         boolean same(Deck other) {
-            if(other==null || !java.util.Arrays.equals(levels,other.levels) || speed!=other.speed || stamina!=other.stamina
-                    || power!=other.power || guts!=other.guts || wisdom!=other.wisdom
-                    || friend!=other.friend || group!=other.group)return false;
+            if(other==null || !java.util.Arrays.equals(levels,other.levels)
+                    || !java.util.Arrays.equals(types,other.types))return false;
             for(int i=0;i<6;i++)if(!similar(art[i],other.art[i],14))return false;
             return true;
         }
-        boolean matches(UraFrame f) {
+        boolean matches(UraFrame f) throws Exception {
             for(int i=0;i<6;i++) {
                 if(!similar(art[i],sample(f,FINAL_X[i],814,FINAL_W[i],71),33))return false;
+                // The friend label shortens the borrowed card on the final confirmation.
+                int x=FINAL_LEVEL[i],y=i==5?892:907;
+                if(!("Lv"+levels[i]).equalsIgnoreCase(f.text(x-24,y-10,x+21,y+9)))return false;
             }
             return true;
         }
@@ -198,12 +206,13 @@ final class UraTeam {
     static Deck deck(UraFrame f) throws Exception {
         if(!deckPage(f))return null;
         int[][] legend=new int[7][],art=new int[6][];
-        int[] counts=new int[7];
+        int[] counts=new int[7],types=new int[6];
         for(int i=0;i<7;i++)legend[i]=badge(f,LEGEND[i],840);
         for(int i=0;i<6;i++) {
             int dx=212*(i%3),dy=274*(i/3);
             int category=type(legend,badge(f,225+dx,284+dy));
             if(category<0)return null;
+            types[i]=category;
             counts[category]++;
             art[i]=sample(f,77+dx,311+dy,140,146);
             if(art[i]==null)return null;
@@ -216,6 +225,6 @@ final class UraTeam {
             if(!level.matches("LV(?:[1-4][0-9]|50)"))return null;
             levels[i]=Integer.parseInt(level.substring(2));
         }
-        return new Deck(counts,levels,art);
+        return new Deck(counts,types,levels,art);
     }
 }

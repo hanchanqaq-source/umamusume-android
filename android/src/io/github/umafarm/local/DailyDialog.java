@@ -373,7 +373,8 @@ final class DailyDialog {
             icons[i].setVisibility(i==CLUB && ClubRequestDialog.selected(host).isEmpty() ? 8 : 0);
             if (i==LEGEND) {
                 legendCheck.setEnabled(idle);
-                update(legendCheck,LegendTargetDialog.needsReview(host) ? "核对版本 · 预览保留至 05:00" :
+        update(legendCheck,LegendTargetDialog.temporary(host) ? "仅限今日 · 管理参赛" :
+                LegendTargetDialog.needsReview(host) ? "核对版本 · 预览保留至 05:00" :
                         LegendTargetDialog.approved(host)!=null ? "已记住版本 · 管理自动参赛" : "首次核对 · 怎么记住角色");
                 host.runners.dailyPortrait(LegendTargetDialog.selected(host),icons[i]);
                 icons[i].setEnabled(idle);

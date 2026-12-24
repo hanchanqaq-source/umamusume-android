@@ -103,7 +103,7 @@ final class ShopReader {
         if (!coin(s, 204,1097, false) ||
                 !ocr.readEvent(s, 140,1084,187,1112).equals("持有") ||
                 !ocr.readEvent(s, 156,199,240,225).matches("持有[數数]")) return null;
-        // The model lacks 認 and 畢. Use intact words in the body and the action area.
+        // Only the existing payment gates may identify a question.
         boolean question = patch(s, 414,1161,469,1200, Tint.GREEN);
         if (question) {
             if (!patch(s, 577,1160,635,1197, Tint.GREEN) || !patch(s, 92,1160,154,1203, Tint.WHITE) ||
@@ -112,8 +112,7 @@ final class ShopReader {
                     !ocr.readEvent(s, 457,1157,577,1201).matches("[兌兑][換换]")) return null;
         } else if (!patch(s, 414,1161,469,1200, Tint.WHITE) ||
                 !patch(s, 577,1160,635,1197, Tint.WHITE) ||
-                !ocr.readEvent(s, 238,1032,336,1064).matches("已[兌兑][換换]") ||
-                !ocr.readEvent(s, 388,1029,466,1065).equals("的道具")) return null;
+                !receiptLabels(s,ocr)) return null;
         long before = number(s, ocr, 243,1080,408,1116, false);
         long after = number(s, ocr, 437,1080,646,1116, true);
         if (after < 0 || before <= after) return null;
@@ -121,6 +120,20 @@ final class ShopReader {
         if (items == null) return null;
         return new Frame(question ? Stage.QUESTION : Stage.RECEIPT, ShopPolicy.COINS,
                 before, before - after, after, items,combinedSecond(s,ocr));
+    }
+
+    private static boolean receiptLabels(Bitmap s,Ocr ocr) throws Exception {
+        // Small offsets can move the short prefix below the recognition threshold.
+        // Allow a missing fragment only when the other is intact. Never accept a
+        // contradictory reading. The caption model also recognizes the complete title.
+        String prefix=ocr.readEvent(s,238,1032,336,1064);
+        String suffix=ocr.readEvent(s,388,1029,466,1065);
+        if (prefix.isEmpty() && suffix.isEmpty() ||
+                !prefix.isEmpty() && !prefix.matches("已[兌兑][換换]") ||
+                !suffix.isEmpty() && !suffix.equals("的道具")) return false;
+        return ocr.readCaption(s,287,40,435,87).matches("[兌兑][換换]完[畢毕]") &&
+                ocr.readCaption(s,200,1020,513,1076).matches("已[兌兑][換换][選选][擇择]的道具") &&
+                ocr.readCaption(s,280,1150,429,1210).matches("[關关][閉闭]");
     }
 
     private static boolean combinedSecond(Bitmap s,Ocr ocr) throws Exception {

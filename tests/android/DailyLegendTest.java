@@ -35,7 +35,36 @@ public final class DailyLegendTest {
         check(!f.eligible(DailyNavigation.home(LEGEND,DailyNavigation.LEGEND_CARD),all,15));
         check(!f.eligible(cancel,d,15) && f.canReturn(REWARD));
     }
+    private static void courseRead() throws Exception {
+        String track="某地草地2500m(長距離)順·內";
+        String other=track.replace("內","外");
+        DailyLegend legend=new DailyLegend("測試",track,"測試賽",true);
+        String[] text={track,"",""};
+        DailyNavigation.Text read=(x,y,r,b)->{
+            if (x==255 && y==95 && r==620 && b==141) return text[0];
+            if (x==257 && y==103 && r==620 && b==137) return text[1];
+            if (x==257 && y==99 && r==620 && b==137) return text[2];
+            return "";
+        };
+        DailyPanels p=new DailyPanels((x,y)->0,read,read);
+        check(legend.runnerCourse(p));
+        text[0]="";text[1]=track;
+        check(!legend.runnerCourse(p));
+        text[2]=track;
+        check(legend.runnerCourse(p));
+        text[0]=other;
+        check(!legend.runnerCourse(p));
+        text[0]="";text[1]=other;
+        check(!legend.runnerCourse(p));
+        text[1]=track;text[2]=other;
+        check(!legend.runnerCourse(p));
+        text[1]=text[2]=track.replace("2500","2000");
+        check(!legend.runnerCourse(p));
+        text[1]=text[2]="";
+        check(!new DailyLegend("測試","","測試賽",true).runnerCourse(p));
+    }
     public static void main(String[] args) throws Exception {
+        courseRead();
         previewExit();
         String track="某地草地2500m(長距離)順·內";
         DailyLegend l=new DailyLegend("測試",track,"測試賽",true);

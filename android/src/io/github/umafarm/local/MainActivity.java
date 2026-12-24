@@ -57,15 +57,11 @@ public final class MainActivity extends Activity {
     private String hallWarning="";
 
     private void readHall() {
-        java.io.File dir=getExternalFilesDir(null);
-        java.io.File file=dir==null ? null : new java.io.File(dir,"hall.tsv");
-        hall=new HallBook();
         hallWarning="";
-        if (file==null || !file.isFile()) return;
-        try (java.io.Reader r=new java.io.InputStreamReader(new java.io.FileInputStream(file),"UTF-8")) {
-            if (file.length()>2500000) throw new java.io.IOException();
-            hall=HallBook.read(r);
-        } catch (java.io.IOException | IllegalArgumentException e) {
+        try {
+            hall=HallBook.load(getExternalFilesDir(null));
+        } catch (java.io.IOException | IllegalArgumentException | SecurityException e) {
+            hall=new HallBook();
             hallWarning="殿堂快照未通过核对，仅显示手动记录";
         }
     }

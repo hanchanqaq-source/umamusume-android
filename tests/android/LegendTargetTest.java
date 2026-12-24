@@ -70,6 +70,14 @@ public final class LegendTargetTest {
         }
         long reset=21*3600000L;
         String label=NAME+"［试用］";
+        LegendTarget.Today one=new LegendTarget.Today(1000,LegendTarget.bind(label,sample()),FACE);
+        check(one.valid(reset-1,label,sample(),FACE));
+        check(!one.valid(reset,label,sample(),FACE));
+        check(!one.valid(999,label,sample(),FACE));
+        check(!one.valid(1001,label+"1",sample(),FACE));
+        check(!one.valid(1001,label,new Frame(NAME,RACE,SHARD,FACE),FACE));
+        check(!one.valid(1001,label,sample(),SHARD));
+        check(!one.valid(1001,label,null,FACE));
         check(LegendTarget.reviewable(1000,reset-1,label,label,sample(),FACE));
         check(!LegendTarget.reviewable(1000,reset,label,label,sample(),FACE));
         check(!LegendTarget.reviewable(1000,999,label,label,sample(),FACE));

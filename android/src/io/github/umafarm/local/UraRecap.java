@@ -21,8 +21,24 @@ final class UraRecap {
     final String learned;
     final String choices;
     final String strategy;
+    final String lineup;
     final String scans;
     final boolean partial;
+    final boolean staminaThree,goalWhite,confirmed;
+    static String goals(Iterable<UraRecap> history) {
+        int runs=0,stamina=0,white=0,both=0,missing=0;
+        for(UraRecap run:history) {
+            if(!run.confirmed) {missing++;continue;}
+            runs++;
+            if(run.staminaThree)stamina++;
+            if(run.goalWhite)white++;
+            if(run.staminaThree && run.goalWhite)both++;
+        }
+        if(runs==0)return missing>0?"自动局的因子还需核对":"暂无自动局的结算记录";
+        return "最近 "+runs+" 局自动培育 · 同时命中 "+both+"/"+runs+
+                "\n耐力三星 "+stamina+"/"+runs+"　目标白 "+white+"/"+runs+
+                (missing>0?"\n另有 "+missing+" 局待核对，未计入":"");
+    }
     static boolean isDecision(String action) {return DECISION.matcher(action).find();}
     static int decisions(String trace) {
         int count=0;
@@ -47,17 +63,31 @@ final class UraRecap {
         String points=m.find()?m.group(1)+" 分 "+UraRank.total(Integer.parseInt(m.group(1))):"评分待核对";
         m=RACES.matcher(parts[0]);
         title=(m.find()?m.group():"战绩待核对")+"  ·  "+points;
-        m=BLUE.matcher(factors);
-        blue=m.find()?m.group(1)+" "+m.group(2)+" 星":"蓝因子待核对";
-        partial=factors.isEmpty() || factors.contains("待核对") || factors.contains("识别未齐") || factors.contains("保留复核");
+        String rows=factors.split(" · ",2)[0];
+        String attribute="",stars="";
+        int blues=0;
+        boolean invalid=false;
+        for(String row:rows.split("、",-1)) {
+            if(!row.matches("[蓝红绿白].+[123]★")) {invalid=true;continue;}
+            m=BLUE.matcher(row);
+            if(m.matches()) {attribute=m.group(1);stars=m.group(2);blues++;}
+        }
+        boolean known=blues==1 && attribute.matches("速度|耐力|持久力|力量|毅力|意志力|根性|智力|智慧|賢さ");
+        blue=known?attribute+" "+stars+" 星":"蓝因子待核对";
+        partial=invalid || !known || factors.contains("待核对") || factors.contains("识别未齐") || factors.contains("保留复核");
         Set<String> actual=new LinkedHashSet<>(), white=new LinkedHashSet<>();
-        m=FACTOR.matcher(factors);
+        m=FACTOR.matcher(rows);
         while(m.find()) white.add(key(m.group(1)));
         int[] n=new int[6];
         boolean hasRecord=false;
         String mode="",goals="";
         StringBuilder notes=new StringBuilder();
+        StringBuilder team=new StringBuilder();
+        boolean inSetup=false;
         for(String line:lines) {
+            if(line.startsWith("练法 · "))inSetup=false;
+            if(inSetup && !line.isEmpty() && team.length()<900)team.append(line).append('\n');
+            if(line.startsWith("最后确认 · "))inSetup=true;
             if(line.startsWith("练法 · ")) mode=line.substring(5);
             if(line.startsWith("目标 · ")) goals=line;
             if(line.startsWith("赛前目标") || line.startsWith("终局目标")) notes.append(line).append('\n');
@@ -70,6 +100,9 @@ final class UraRecap {
             if(m.find()) n[m.group(1)==null?5:"速耐力毅智".indexOf(m.group(1))]++;
         }
         String hit=names(white),skill=names(actual);
+        confirmed=!partial;
+        staminaThree=confirmed && stars.equals("3") && attribute.matches("持久力|耐力");
+        goalWhite=confirmed && !hit.isEmpty();
         targets=hit.isEmpty()?(partial?"还有因子待核对":"未见本次目标白因子"):hit+(partial?"（部分待核对）":"");
         learned=!hasRecord?"没有完整的学习回执":skill.isEmpty()?"未见本次目标技能":skill;
         choices=(n[0]+n[1]+n[2]+n[3]+n[4]+n[5])==0?"训练次数待核对":
@@ -77,5 +110,6 @@ final class UraRecap {
                 "速度 "+n[0]+" 次，耐力 "+n[1]+" 次，力量 "+n[2]+" 次，毅力 "+n[3]+" 次，智力 "+n[4]+" 次，休息 "+n[5]+" 次。";
         strategy=mode+(goals.isEmpty()?"":(mode.isEmpty()?"":"\n")+goals);
         scans=notes.toString().trim();
+        lineup=team.toString().trim();
     }
 }

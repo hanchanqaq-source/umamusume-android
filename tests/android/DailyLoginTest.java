@@ -166,6 +166,30 @@ public final class DailyLoginTest {
         String game="AccessibilityWindowInfo[title=game, displayId=0, id=7, taskId=136, type=TYPE_APPLICATION]";
         check(sameTask(game,game.replace("id=7","id=15")));
         check(!sameTask(game,game.replace("136","137")));
+        check(sameTask(game,game.replace(", type=",", displayId=0, type=")));
+        check(!sameTask(game,game.replace("136","136, taskId=136")));
+        check(!sameTask(game,game.replace("136","136x")));
+        check(!sameTask(game,game.replace("TYPE_APPLICATION","TYPE_SYSTEM")));
+        check(mirrorCandidate(true,true,true,true,false,true,true));
+        check(mirrorCandidate(true,true,true,true,true,false,false));
+        check(!mirrorCandidate(true,true,true,true,false,false,true));
+        check(!mirrorCandidate(true,true,true,true,false,true,false));
+        check(!mirrorCandidate(true,true,false,true,true,false,false));
+        check(!mirrorCandidate(true,true,true,false,true,false,false));
+        check(!mirrorCandidate(true,false,true,true,true,false,false));
+        check(!mirrorCandidate(false,true,true,true,false,true,true));
+        DailyLogin identities=new DailyLogin();
+        identities.begin(33,0);
+        identities.window("com.gs.android.accountloginlib.activity.CacheLoginActivity",34);
+        identities.window("com.gs.android.menu.WelcomeActivity",35);
+        identities.window("com.buma.appiconchanger.UmamusumeActivityAlias3",33);
+        check(identities.accountWindow(34) && identities.accountWindow(35) && !identities.accountWindow(33));
+        identities.begin(36,1);
+        check(!identities.accountWindow(34));
+        Refresh fresh=new Refresh();
+        check(!fresh.due(0,true) && !fresh.due(1100,true) && fresh.due(1500,true));
+        check(!fresh.due(1900,false) && !fresh.due(4000,true) && fresh.due(7000,true));
+        check(fresh.due(13000,true) && fresh.due(25000,true) && !fresh.due(56000,true));
         check(!sameTask(game,""));
         check(!sameTask(game.replace("136","-1"),game.replace("136","-1")));
         DailyLogin.Mirror m=new DailyLogin.Mirror();
@@ -182,6 +206,12 @@ public final class DailyLoginTest {
         check(flow.eligible(calendar,new DailyChecklist(255,4,0,0,0,0),15));
         flow.submitted(calendar);
         check(!flow.eligible(calendar,new DailyChecklist(255,4,0,0,0,0),15) && flow.beforeFirstJob());
+        long later=System.nanoTime()+5000000000L;
+        check(flow.loginReady(1,later) && flow.loginReady(0,later));
+        check(!flow.loginReady(2,later) && !flow.loginReady(-1,later));
+        for(int i=1;i<4;i++) flow.submitted(calendar);
+        check(!flow.loginReady(1,later) && flow.loginReady(0,later));
+        check(flow.exhaustedLoginPage(1) && !flow.exhaustedLoginPage(0));
         System.out.println("Login window replay and foreign focus guards OK");
     }
 }

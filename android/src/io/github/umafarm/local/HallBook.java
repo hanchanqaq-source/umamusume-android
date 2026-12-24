@@ -36,6 +36,14 @@ final class HallBook {
 
     final List<Entry> entries=new ArrayList<>();
 
+    static HallBook load(java.io.File dir) throws IOException {
+        java.io.File file=dir==null ? null : new java.io.File(dir,"hall.tsv");
+        if(file==null || !file.isFile())return new HallBook();
+        if(file.length()>2500000)throw new IOException();
+        try (Reader input=new java.io.InputStreamReader(new java.io.FileInputStream(file),"UTF-8")) {
+            return read(input);
+        }
+    }
     static HallBook read(Reader input) throws IOException {
         HallBook book=new HallBook();
         BufferedReader reader=new BufferedReader(input);

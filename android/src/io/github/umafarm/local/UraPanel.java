@@ -124,7 +124,7 @@ final class UraPanel {
         custom.addView(copy,h.full(9));
         LinearLayout detail=h.card(pilot,WHITE);
         h.label(detail,"双亲、支援和技能",17,INK,true,0);
-        h.label(detail,"两种练法共用一套编组规则。优先相性◎，现有牌组偏好 2 速、2 耐、1 力、1 智。",14,MUTED,false,6);
+        h.label(detail,"马库推荐耐力三星和前列、一哩白因子组合。实际开局沿用相性◎的双亲。支援卡从现有整套里选，优先 2 速、2 耐、1 力、1 智。",14,MUTED,false,6);
         detail.addView(h.button("查看推荐双亲与 9 项目标技能",GREEN,PALE,v->lineup()),h.full(9));
         LinearLayout result=h.card(pilot,WHITE);
         h.label(result,"上局结果",17,INK,true,0);
@@ -183,8 +183,14 @@ final class UraPanel {
             recommended=UraPolicy.automatic(UraSettings.recent(p));
             history.setVisibility(done>0?View.VISIBLE:View.GONE);
             UraRecap last=new UraRecap(latest);
-            update(recap,done==0?"结算后可查看战绩、蓝因子和实际传下来的技能白因子。":last.title+
-                    "\n蓝因子　"+last.blue+"\n目标白　"+last.targets);
+            List<UraRecap> automatic=new ArrayList<>();
+            for(int i=done-1;i>=Math.max(0,done-5);i--) {
+                String row=p.getString("round"+i%5,"");
+                if(!row.isEmpty() && p.getBoolean("roundAuto"+i%5,!row.contains("\n练法 · 自己设置")))
+                    automatic.add(i==done-1?last:new UraRecap(row));
+            }
+            update(recap,done==0?"结算后显示本体耐力三星与目标技能白因子。":last.title+
+                    "\n蓝因子　"+last.blue+"\n目标白　"+last.targets+"\n\n"+UraRecap.goals(automatic));
             draw();
         }
     }
@@ -220,8 +226,8 @@ final class UraPanel {
     }
     private void lineup() {
         show("前列一哩 · 双亲与技能",UraLineup.suggest(h.hall)+
-                "\n\n这是本机马库建议。开局优先核对游戏中已有的相性◎组合，否则尝试游戏自动选择。头像不能区分同一角色的不同成品。"+
-                "\n\n支援卡按类型和等级选已有整套牌组，不拆卡。"+
+                "\n\n这是本机马库的配对建议。开局沿用游戏里相性◎的双亲，不会自动换入这两匹。同名时请按评分、本体蓝因子和技能白因子核对。实际编组见本局记录。"+
+                "\n\n支援卡比较已存的完整牌组，兼顾耐力、目标技能提示和等级。未核实的卡不计技能加分。跨组搭配只作建议，不覆盖你的编组。"+
                 "\n\n前列优先\n"+SkillPlan.CORE[1]+"\n\n一哩优先\n"+SkillPlan.distance(2)+
                 "\n\n通用\n彎道靈巧○、直線靈巧、豎起尾巴"+
                 "\n\n赛前优先保证续航，技能点有余才补其他技能。只有结算时读到的技能白因子才计入育种结果。",null);
@@ -233,7 +239,8 @@ final class UraPanel {
             String entry=p.getString("round"+i%5,"");
             if(entry.isEmpty())continue;
             UraRecap r=new UraRecap(entry);
-            labels.add(entry.substring(0,Math.min(entry.length(),11))+"    "+r.title+"\n蓝因子 · "+r.blue);
+            labels.add(entry.substring(0,Math.min(entry.length(),11))+"    "+r.title+"\n蓝因子 · "+r.blue+
+                    "\n目标白 · "+r.targets+(r.staminaThree && r.goalWhite?"　双目标达成":""));
             traces.add(entry);
         }
         new AlertDialog.Builder(h).setTitle("小栗帽 · 普通 URA")
@@ -244,6 +251,7 @@ final class UraPanel {
                         "\n\n蓝因子　"+r.blue+"\n\n学会的目标技能\n"+r.learned+
                         "\n\n结算时的目标白因子\n"+r.targets+
                         "\n\n学到技能仍可能没有对应的白因子。"+
+                        (r.lineup.isEmpty()?"":"\n\n本局双亲和支援卡\n"+r.lineup)+
                         (r.scans.isEmpty()?"":"\n\n两次学习时看到的目标\n"+r.scans),
                         ()->show("本局记录",UraReview.forDisplay(entry),null));
             }).setPositiveButton("关闭",null).show();

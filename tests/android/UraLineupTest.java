@@ -43,6 +43,25 @@ public final class UraLineupTest {
         String known=UraLineup.suggest(hall,red);
         check(known.contains("角色丙") && known.contains("红草地") && known.contains("红一哩"),"verified red choice");
         check(!UraLineup.suggest(book(c,a,b),red).contains("红一哩"),"stale identity");
+        UraLineup.Plan plan=UraLineup.automatic(hall);
+        check(plan!=null && plan.first.entry.role.equals("角色甲") &&
+                plan.second.entry.role.equals("角色乙"),"one stamina triple plus specialty");
+        check(plan.first.matchesIdentity("角色甲",10802) && plan.first.matchesBlue("力量",3),"body verified");
+        check(plan.second.matchesIdentity("角色乙",10804) && plan.second.matchesBlue("持久力",3),"stamina name");
+        check(!plan.first.matchesIdentity("角色甲",10803) &&
+                !plan.first.matchesBlue("持久力",3) && !plan.first.matchesBlue("力量",2) &&
+                !plan.first.matchesIdentity("角色乙",10802),"wrong individual or factor");
+        check(plan.first.matchesWhite("前列彎道") && !plan.first.matchesWhite("前列直線○") &&
+                !plan.first.matchesWhite("前列") && !plan.first.matchesWhite("前列彎道◎"),"exact white factor");
+        check(UraLineup.automatic(book(a,b,main.replace("10801","10802")))==null,"duplicate rating");
+        check(UraLineup.automatic(book(a,weak))==null &&
+                UraLineup.automatic(book(b,c))==null && UraLineup.automatic(null)==null,"no safe target");
+        String split1=row(812,"角色辛","2耐","8耐","一哩彎道○");
+        String split2=row(813,"角色甲","2耐","8耐","");
+        String triple=row(814,"角色辛","3耐","9耐","");
+        // Two two-star factors cannot replace the requested three-star parent.
+        UraLineup.Plan exact=UraLineup.automatic(book(split1,split2,triple,a));
+        check(exact!=null && exact.second.entry.race.rating==10814,"triple over two partials");
         System.out.println("UraLineupTest OK");
     }
 }

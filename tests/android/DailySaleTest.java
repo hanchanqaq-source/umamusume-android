@@ -49,6 +49,25 @@ public final class DailySaleTest {
         f=new DailyFlow();
         f.saleReserved=true;
         ok((f.reviewOnExit() & 1<<SHOP)!=0);
+        ok(!f.reviewExchange());
+        f.routeSale=true;
+        ok(!f.reviewExchange() && !f.leavingSale());
+        f.exchangeDispatched();
+        ok(f.reviewExchange() && !f.reviewExchange() && !f.saleVerified);
+        ok(!f.eligible(new Step(SOLD,SHOP,0,0,0,"coins"),d,15));
+        ok(!f.eligible(new Step(PICK,SHOP,611,602,1,"test"),d,15));
+        ok(!f.eligible(new Step(CLAIM,REWARD,370,1068,1,"claim_daily"),d,15));
+        for (int type:new int[]{SHOP_LIST,SHOP_SCROLL,SHOP_OPEN,SHOP_SOLD_OUT,NO_SALE,SHOP_RETURN})
+            ok(!f.eligible(DailyPanels.storeStep(type),d,15));
+        ok(!f.pair(DailyPanels.storeStep(SHOP_CLOSE),d,15,1200,1230));
+        ok(f.pair(DailyPanels.storeStep(SHOP_CLOSE),d,15,1510,1540));
+        f.submitted(DailyPanels.storeStep(SHOP_CLOSE));
+        ok(!f.eligible(DailyPanels.storeStep(SHOP_CLOSE),d,15));
+        ok(f.eligible(DailyPanels.storeStep(SHOP_RETURN),d,15));
+        f.submitted(DailyPanels.storeStep(SHOP_RETURN));f.completed(SHOP);
+        ok(f.canReturn(REWARD) && (f.reviewOnExit() & 1<<SHOP)!=0);
+        ok(f.eligible(new Step(CLAIM,REWARD,370,1068,1,"claim_daily"),d,15));
+        f=new DailyFlow();f.saleReserved=true;
         f.saleVerified=true;
         ok((f.reviewOnExit() & 1<<SHOP)==0);
         f=new DailyFlow();

@@ -16,10 +16,18 @@ final class LegendTargetDialog {
     private static final int INK = 0xff15352f, MUTED = 0xff516761, GREEN = 0xff00765e;
     private static LegendTarget.Frame pending;
     private static String pendingButton="", pendingFor="";
+    private static LegendTarget.Today today;
+    static boolean temporary(Context c) {
+        if(today!=null && needsReview(c) && today.valid(System.currentTimeMillis(),selected(c),pending,pendingButton))
+            return true;
+        today=null;
+        return false;
+    }
     private static SharedPreferences preview(Context c) {
         return c.getSharedPreferences("legend_preview",Context.MODE_PRIVATE);
     }
     private static void clearPreview(Context c) {
+        today=null;
         pending=null;pendingButton="";pendingFor="";
         preview(c).edit().clear().apply();
     }
@@ -50,10 +58,11 @@ final class LegendTargetDialog {
         return true;
     }
     static LegendTarget approved(Context c) {
+        if(temporary(c))return today.target;
         SharedPreferences p=prefs(c);
         return ready(c) && p.getString("approvedButton","").matches("[0-9a-f]{64}") ? saved(p) : null;
     }
-    static String button(Context c) {return prefs(c).getString("approvedButton","");}
+    static String button(Context c) {return temporary(c)?today.button:prefs(c).getString("approvedButton","");}
     static void syncGrade(MainActivity host) {
         String name=selected(host);
         if (!name.isEmpty()) prefs(host).edit().putInt("grade."+name,host.runners.grade(name)).apply();
@@ -126,7 +135,8 @@ final class LegendTargetDialog {
         form.setPadding(host.dp(18),0,host.dp(18),host.dp(12));
         scroll.addView(form);
         host.label(form, label.isEmpty() ? "还没有选择碎片" : label,17,GREEN,true,8);
-        host.label(form, approved(host)!=null ? "已记住此版本。下次启动日常可沿用，点下方可关闭自动参赛。" :
+        host.label(form, temporary(host) ? "已允许今天参赛一次。退出进程或次日 05:00 后失效。" :
+                approved(host)!=null ? "已记住此版本。下次启动日常可沿用，点下方可关闭自动参赛。" :
                 "首次启动时先核对对手，保留传奇券。预览保留至次日 05:00，确认后可点「只做一项」运行每日传奇。",14,MUTED,false,6);
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle("核对传奇样本")
                 .setView(scroll).setNegativeButton("返回",null).setNeutralButton("关闭自动参赛",null)
@@ -147,7 +157,26 @@ final class LegendTargetDialog {
         host.label(form,"只在每日传奇勾选且匹配时使用现有 1 张券。每个台服日最多尝试一次，不会买券。",13,MUTED,false,12);
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         ok.setEnabled(false);
-        check.setOnCheckedChangeListener((button,on) -> ok.setEnabled(on && available));
+        Button once=host.button("只允许今天参赛一次",GREEN,MainActivity.PALE,v -> {
+            if(!available || !check.isChecked() || !host.canEditScenario() || !needsReview(host)
+                    || pending!=sample || !label.equals(selected(host))) {
+                host.message("样本已变更，请重新核对");
+                dialog.dismiss();
+                return;
+            }
+            LegendTarget target=LegendTarget.bind(label,sample);
+            if(target==null)return;
+            today=new LegendTarget.Today(System.currentTimeMillis(),target,pendingButton);
+            dialog.dismiss();
+            host.render();
+            host.message("仅限今天。可从「只做一项」启动每日传奇");
+        });
+        if(available)form.addView(once,host.full(8));
+        once.setEnabled(false);
+        check.setOnCheckedChangeListener((button,on) -> {
+            ok.setEnabled(on && available);
+            once.setEnabled(on && available);
+        });
         ok.setOnClickListener(v -> {
             if (!available || !check.isChecked() || !needsReview(host) || sample != pending || !label.equals(selected(host)) ||
                     !host.canEditScenario()) {
@@ -168,8 +197,9 @@ final class LegendTargetDialog {
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(approved(host)!=null);
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
             if (!host.canEditScenario()) return;
+            boolean temporary=temporary(host);
             clearPreview(host);
-            p.edit().remove("approvedButton").apply();
+            if(!temporary)p.edit().remove("approvedButton").apply();
             host.render();
             dialog.dismiss();
         });

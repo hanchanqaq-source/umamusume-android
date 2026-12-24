@@ -130,6 +130,7 @@ public final class FarmService extends AccessibilityService {
     private DailyLogin login;
     private DailyLogin.ReturnGate returns;
     private boolean outputRestored;
+    private String overlapReason="";
     private int verifiedPeer=-1;
     private final DailyLogin.Mirror mirror=new DailyLogin.Mirror();
     private boolean dailyRunning() {
@@ -191,6 +192,7 @@ public final class FarmService extends AccessibilityService {
         verifiedPeer=-1;
         mirror.reset();
         outputRestored=false;
+        overlapReason="";
         login.begin(dailyWindow,SystemClock.elapsedRealtime());
         routine.interrupted();
         daily.transition.reset();
@@ -278,6 +280,20 @@ public final class FarmService extends AccessibilityService {
         main.postDelayed(()->pollLogin(token),350);
     }
 
+    private void refreshLoginWindows() {
+        verifiedPeer=-1;
+        mirror.reset();
+        try {
+            boolean cleared=android.os.Build.VERSION.SDK_INT>=33 && clearCache();
+            if (!cleared) {
+                android.accessibilityservice.AccessibilityServiceInfo info=getServiceInfo();
+                if (info!=null) setServiceInfo(info);
+            }
+            android.util.Log.i("UmaDaily","refresh login windows "+(cleared?"cache":"service"));
+        } catch (RuntimeException e) {
+            android.util.Log.i("UmaDaily","refresh login windows unavailable");
+        }
+    }
     private void pollLogin(int token) {
         if (!valid(token) || login==null) return;
         long now=SystemClock.elapsedRealtime();
@@ -305,6 +321,8 @@ public final class FarmService extends AccessibilityService {
                 if (!outputRestored) {finish("共享取图未恢复，进度已保留");return;}
                 if (stop!=null) stop.setText("等待登录窗口恢复 · 停止");
             }
+            if (login.refresh.due(now,status==OVERLAPPED && sharedDaily() && outputRestored))
+                refreshLoginWindows();
             decision=login.poll(now,owner,id,status==CLEAR,status==OVERLAPPED && sharedDaily());
         } catch (RuntimeException unavailable) { /* never resume on an unverified surface */ }
         if (decision==DailyLogin.WAIT) {
@@ -505,6 +523,30 @@ public final class FarmService extends AccessibilityService {
         if (login==null) stop.setText(remember ? "停止 · 长按换边" : "停止 · 换边重读");
         android.util.Log.i("UmaDaily",remember ? "dock manual" : "dock clear and reread");
     }
+    // Keep a single overlay window for the whole daily run. Replacing it can
+    // leave the old window in getWindows() after the new button is attached.
+    private boolean shiftShopDock(boolean sale) {
+        if (routine==null || stop==null || !stop.isShown()) {
+            finish("停止按钮不可用，已暂停");
+            return false;
+        }
+        try {
+            WindowManager.LayoutParams p=(WindowManager.LayoutParams)stop.getLayoutParams();
+            p.gravity=(!sale && routine.stopLeft ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
+            p.y=sale ? DailyFrames.SALE_Y : DailyFrames.STOP_Y;
+            stop.setLongClickable(!sale);
+            stop.setContentDescription(sale ? "轻点停止特卖" : "轻点停止日常，长按左右换边");
+            getSystemService(WindowManager.class).updateViewLayout(stop,p);
+        } catch(RuntimeException lost) {
+            finish("特卖切换时无法移动停止按钮，已暂停");
+            return false;
+        }
+        dailyDock.progress();
+        stopMovedAt=SystemClock.elapsedRealtime();
+        if(streaming)ProjectionProbe.discardBeforeResume();
+        android.util.Log.i("UmaDaily",sale?"shop dock enter":"shop dock exit");
+        return true;
+    }
     private void showStop() {
         stop = new TextView(this);
         stop.setTextColor(Color.WHITE);
@@ -596,17 +638,28 @@ public final class FarmService extends AccessibilityService {
                     other.isFocused(),other.isActive())) return BLOCKED;
             if (login==null && other.getId()!=verifiedPeer) return BLOCKED;
             AccessibilityNodeInfo peer=other.getRoot();
-            boolean gamePeer=peer!=null && peer.getWindowId()==other.getId() && owner(peer)==DailyLogin.GAME_WINDOW;
+            boolean gameRoot=peer!=null && owner(peer)==DailyLogin.GAME_WINDOW;
+            boolean gamePeer=gameRoot && peer.getWindowId()==other.getId();
             boolean signed=login==null || !login.accountWindow(other.getId());
             // MuMu can leave a rootless mirror of the login activity above the focused
             // game. Never use a title alone, or accept a live foreign/account root.
-            if (!gamePeer && peer==null && signed && sharedDaily() &&
-                    (login!=null && outputRestored || verifiedPeer==other.getId()) &&
-                    DailyLogin.sameTask(app.toString(),other.toString())) {
+            boolean task=DailyLogin.sameTask(app.toString(),other.toString());
+            boolean proxy=peer!=null && peer.getWindowId()==app.getId();
+            if (!gamePeer && DailyLogin.mirrorCandidate(sharedDaily(),
+                    login!=null && outputRestored || verifiedPeer==other.getId(),signed,
+                    task,peer==null,gameRoot,proxy)) {
                 gamePeer=mirror.accept(SystemClock.elapsedRealtime(),app.getId(),other.getId());
                 if (gamePeer && verifiedPeer<0) android.util.Log.i("UmaDaily","verified stable same-task mirror");
             } else mirror.reset();
-            if (!DailyLogin.verifiedTwin(sharedDaily(),true,gamePeer,signed)) return OVERLAPPED;
+            if (!DailyLogin.verifiedTwin(sharedDaily(),true,gamePeer,signed)) {
+                String state=(peer==null?"missing":!gameRoot?"foreign":proxy?"main-proxy":"other")+
+                        " signed="+signed+" task="+task;
+                if (!state.equals(overlapReason)) {
+                    android.util.Log.i("UmaDaily","overlap state="+state);
+                    overlapReason=state;
+                }
+                return OVERLAPPED;
+            }
             verifiedPeer=other.getId();
             twin=true;
         }
@@ -1249,8 +1302,7 @@ public final class FarmService extends AccessibilityService {
             count=0;
             limit=3;
             prefs.edit().putString("mode","shop").apply();
-            if (stop!=null) {getSystemService(WindowManager.class).removeView(stop);stop=null;}
-            showStop();
+            if(!shiftShopDock(true))return;
             again(850);
             return;
         }
@@ -1381,6 +1433,26 @@ public final class FarmService extends AccessibilityService {
         } catch (RuntimeException e) {finish("领奖 · 点按中断，不重试");}
     }
 
+    private void returnFromShop(String result) {
+        daily=new DailyCapture("daily_flow",null);
+        began=SystemClock.elapsedRealtime();
+        previousTaps+=count;
+        count=0;limit=routine.enabled(DailyChecklist.ARENA) ? 100 : 32;
+        prefs.edit().putString("mode","daily_flow").apply();
+        if(!shiftShopDock(false))return;
+        record(result);
+        again(1100);
+    }
+    private boolean checkShopExitOnly() {
+        // Only after a completed confirm gesture. The normal daily reader will
+        // require a fresh pair of receipt screens and then a sold-out list.
+        // The reserved purchase remains unverified, including after a restart.
+        if(routine==null || !routine.current(this) || !routine.flow.reviewExchange())return false;
+        android.util.Log.i("UmaDaily","shop receipt unresolved; checking exit only");
+        routine.last="特卖待核对，只检查关闭和返回";
+        returnFromShop(routine.last);
+        return true;
+    }
     private void dailyResult(ShopPolicy.Frame sale, ClubReader.Result club, LegendTarget.Frame target,
                              long captured, long stamp, int width, int height, int token) {
         Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
@@ -1426,7 +1498,7 @@ public final class FarmService extends AccessibilityService {
                 again(450);
                 return;
             }
-            finish("限时特卖 · 未核实金币、按钮或页面，请手动检查");
+            if(!checkShopExitOnly())finish("限时特卖 · 未核实金币、按钮或页面，请手动检查");
             return;
         }
         ShopPolicy.Action action;
@@ -1462,13 +1534,8 @@ public final class FarmService extends AccessibilityService {
                 routine.flow.saleVerified=true;
                 routine.last=result;
                 if (routine.routeSaleExit()) {
-                    daily=new DailyCapture("daily_flow",null);
-                    began=SystemClock.elapsedRealtime();
-                    previousTaps+=count;
-                    count=0;limit=routine.enabled(DailyChecklist.ARENA) ? 100 : 32;
-                    prefs.edit().putString("mode","daily_flow").apply();
-                    if (stop!=null) {getSystemService(WindowManager.class).removeView(stop);stop=null;}
-                    showStop();record(result);again(1100);return;
+                    returnFromShop(result);
+                    return;
                 }
             }
             finish(result);
@@ -1487,7 +1554,7 @@ public final class FarmService extends AccessibilityService {
                 x = ShopReader.CONFIRM_X; y = ShopReader.CONFIRM_Y; label = "兑换，等待读取回执";
                 break;
             default:
-                finish("限时特卖 · 两帧不符或兑换步骤异常，已停止");
+                if(!checkShopExitOnly())finish("限时特卖 · 两帧不符或兑换步骤异常，已停止");
                 return;
         }
         // Allow an intervening stop to invalidate this task before dispatch.
@@ -1510,6 +1577,7 @@ public final class FarmService extends AccessibilityService {
                     @Override public void onCompleted(GestureDescription gesture) {
                         if (!valid(token)) return;
                         count++;
+                        if(action==ShopPolicy.Action.CONFIRM && routine!=null)routine.flow.exchangeDispatched();
                         record("限时特卖 · 已点按" + label);
                         again(1100);
                     }

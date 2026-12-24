@@ -30,6 +30,19 @@ final class UraRecapTest {
         if(!races.title.equals("12战11胜  ·  评分待核对") || races.partial ||
                 !races.choices.contains("剩余记录") || !races.choices.contains("休息 1 次")) throw new AssertionError(races.title);
         if(!new UraRecap("评分 14900 · 11战10胜").partial) throw new AssertionError("no factors");
+        UraRecap lineup=new UraRecap("评分 14900\n最后确认 · URA\n已核对双亲 · 相性◎\n卡名 6/6\n"+trace);
+        if(!lineup.lineup.equals("已核对双亲 · 相性◎\n卡名 6/6") || !r.lineup.isEmpty())throw new AssertionError("lineup");
+        if(!new UraRecap("评分 13000 · 因子 蓝意志力2★、白豎起尾巴1★").confirmed)throw new AssertionError("TW guts");
+        UraRecap only=new UraRecap("评分 13000 · 因子 蓝耐力3★、白中山賽場1★\n已确认习得 · 前列直線");
+        UraRecap other=new UraRecap("评分 14000 · 因子 蓝力量3★、白豎起尾巴3★");
+        UraRecap duplicate=new UraRecap("评分 13000 · 因子 蓝速度3★、蓝持久力3★、白前列直線2★");
+        UraRecap bad=new UraRecap("评分 13000 · 因子 蓝持久力3★、白前列直線1★、白?3★");
+        UraRecap suffix=new UraRecap("评分 13000 · 因子 蓝速度3★ · 计划 白前列直線1★");
+        if(!r.staminaThree || !r.goalWhite || !only.staminaThree || only.goalWhite || other.staminaThree ||
+                !other.goalWhite || duplicate.confirmed || bad.confirmed || suffix.goalWhite)throw new AssertionError("target attribution");
+        String stats=UraRecap.goals(java.util.Arrays.asList(r,only,other,duplicate,missing));
+        if(!stats.contains("同时命中 1/3") || !stats.contains("耐力三星 2/3") ||
+                !stats.contains("目标白 2/3") || !stats.contains("2 局待核对"))throw new AssertionError(stats);
         System.out.println("URA history, separate receipts, goals and progress OK");
     }
 }

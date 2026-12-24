@@ -145,6 +145,18 @@ public final class ShopPolicyTest {
         ShopPolicy invalidReceipt = question();
         pair(invalidReceipt, QUESTION, 12000, 2500, 9500, CONFIRM);
         pair(invalidReceipt, RECEIPT, 12000, 2501, 9499, HOLD);
+        // An unreadable receipt only permits fresh reads, never a second confirmation.
+        ShopPolicy delayed = question();
+        pair(delayed, QUESTION, 12000, 2500, 9500, CONFIRM);
+        check(delayed.reread() && delayed.reread());
+        pair(delayed, RECEIPT, 12000, 2500, 9500, DONE);
+        check(!delayed.reread());
+        ShopPolicy conflicted = question();
+        pair(conflicted, QUESTION, 12000, 2500, 9500, CONFIRM);
+        check(conflicted.reread());
+        check(conflicted.decide(frame(RECEIPT,12000,2500,9500),
+                frame(RECEIPT,12000,2501,9499))==HOLD);
+        pair(conflicted, QUESTION, 12000, 2500, 9500, HOLD);
         System.out.println("ShopPolicy OK: " + checks + " checks");
     }
 }
