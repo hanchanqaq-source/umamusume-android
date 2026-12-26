@@ -79,6 +79,7 @@ final class UraRecap {
         m=FACTOR.matcher(rows);
         while(m.find()) white.add(key(m.group(1)));
         int[] n=new int[6];
+        int previews=0,fromSpeed=0,fromStamina=0;
         boolean hasRecord=false;
         String mode="",goals="";
         StringBuilder notes=new StringBuilder();
@@ -97,7 +98,16 @@ final class UraRecap {
                 for(String name:line.substring(start+"已确认习得 · ".length()).split("、")) actual.add(key(name));
             }
             m=TRAIN.matcher(line);
-            if(m.find()) n[m.group(1)==null?5:"速耐力毅智".indexOf(m.group(1))]++;
+            if(m.find()) {
+                String chosen=m.group(1);
+                n[chosen==null?5:"速耐力毅智".indexOf(chosen)]++;
+                boolean extra=chosen!=null && line.contains("耐力收益偏低，补看力量");
+                if (extra) previews++;
+                if ("力".equals(chosen) && line.contains("力量兼补耐力")) {
+                    if (extra) fromStamina++;
+                    else fromSpeed++;
+                }
+            }
         }
         String hit=names(white),skill=names(actual);
         confirmed=!partial;
@@ -107,7 +117,10 @@ final class UraRecap {
         learned=!hasRecord?"没有完整的学习回执":skill.isEmpty()?"未见本次目标技能":skill;
         choices=(n[0]+n[1]+n[2]+n[3]+n[4]+n[5])==0?"训练次数待核对":
                 (record.contains("\n早期记录已精简\n")?"仅统计剩余记录。":"")+
-                "速度 "+n[0]+" 次，耐力 "+n[1]+" 次，力量 "+n[2]+" 次，毅力 "+n[3]+" 次，智力 "+n[4]+" 次，休息 "+n[5]+" 次。";
+                "速度 "+n[0]+" 次，耐力 "+n[1]+" 次，力量 "+n[2]+" 次，毅力 "+n[3]+" 次，智力 "+n[4]+" 次，休息 "+n[5]+" 次。"+
+                (goals.contains("中段兼顾耐力和力量") ?
+                        "\n中段补耐力时，多看力量 "+previews+" 次，其中改练力量 "+fromStamina+" 次。"+
+                        "\n速度有余量时，另有 "+fromSpeed+" 次改练力量。":"");
         strategy=mode+(goals.isEmpty()?"":(mode.isEmpty()?"":"\n")+goals);
         scans=notes.toString().trim();
         lineup=team.toString().trim();

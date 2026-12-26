@@ -20,7 +20,7 @@ final class UraWeights {
     private final int[] risks=new int[5];
     private final double[] scores=new double[5];
     private int count, best=-1;
-    private boolean enough, extra, checkPower;
+    private boolean enough, extra, checkPower, compareStamina;
 
     UraWeights(int energy,int[] stats) {
         this(energy,stats,UraPolicy.DEFAULT);
@@ -92,18 +92,30 @@ final class UraWeights {
         ++count;
         // An extra stamina preview measures missed opportunities without modifying this trial.
         if (extra) return;
+        // A new preview must never lower the original stamina gain, cost
+        // skill points or raise the risk just to train a second attribute.
+        if (compareStamina && i==2 && (risk>risks[1] || gain[1]<gains[1][1] ||
+                gain[5]<gains[1][5])) return;
         if (s>0 && (best<0 || s>scores[best])) best=i;
         // A preference can win the comparison but cannot trigger the 59-point cutoff.
         enough|=base>=59 || i==4 && energy<=49 && s>=32 || (count>=3 && best>=0 && scores[best]>=36);
+    }
+    private boolean behindBoth() {
+        return policy.pairGains && progress>=25 && progress<=75 && energy>=62 &&
+                (targets[1]-stats[1])*100>8*policy.goal(1) && stats[2]<targets[2];
     }
     int next() {
         // Cover the largest material deficit once, even when the original order omits this stat.
         if (priority>=0 && !seen(priority)) return priority;
         if (!enough) for (int i:order) if (!seen(i)) return i;
-        // Power training can also give stamina. Only pay for the extra preview when
-        // stamina is far behind and the current favourite offers none of it.
+        // Compare secondary stamina after a weak stamina preview in automatic
+        // mode, or when the existing favourite offers no stamina at all.
         if (policy.focus==1 && energy>=62 && (targets[1]-stats[1])*100>8*policy.goal(1)) {
             if (!seen(1)) return 1;
+            if (best==1 && !seen(2) && behindBoth() && gains[1][1]<=18) {
+                compareStamina=true;
+                return 2;
+            }
             if (!seen(2) && best>=0 && gains[best][1]==0 && stats[2]<policy.goal(2)) {
                 checkPower=true;
                 return 2;
@@ -122,6 +134,13 @@ final class UraWeights {
     int best() {
         if(best>=0 && best!=4 && seen(4) && stats[4]<policy.goal(4) && stats[4]<stats[1] &&
                 preferWisdom(energy,risks[best],scores[best],risks[4],scores[4])) return 4;
+        // Only spend speed already ahead of this stage's curve. Preserve
+        // power and risk, and leave strong speed opportunities alone.
+        if (best==0 && behindBoth() && seen(2) && scores[2]>0 &&
+                risks[2]<=risks[0] && gains[2][1]-gains[0][1]>=10 &&
+                stats[0]-targets[0]>=Math.max(1,gains[0][0]-gains[2][0]) &&
+                gains[2][2]>=gains[0][2] && gains[0][5]-gains[2][5]<=5 &&
+                scores[2]*5>=scores[0]*4) return 2;
         return best;
     }
     String state() {
@@ -129,7 +148,10 @@ final class UraWeights {
     }
     String summary() {
         StringBuilder s=new StringBuilder(state());
-        if (best()!=best) s.append(" 低体力择智");
+        int pick=best();
+        if (pick==4 && best!=4) s.append(" 低体力择智");
+        if (compareStamina) s.append(" 耐力收益偏低，补看力量");
+        if (pick==2 && (best==0 || compareStamina)) s.append(" 力量兼补耐力");
         if (checkPower) s.append(" 耐力落后，比较力量训练");
         if (watchStamina) s.append(bonus?" 耐+0.2":" 耐+0");
         for (int i=0;i<5;i++) if (seen(i)) {

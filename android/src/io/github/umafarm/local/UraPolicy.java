@@ -13,22 +13,24 @@ final class UraPolicy {
             {0,15,33,58,100}, {0,13,32,60,100}
     };
     private static final int[] SHIFT={0,8,12,8,0};
-    static final UraPolicy DEFAULT=new UraPolicy(0,40,5,RECOMMENDED,0);
+    static final UraPolicy DEFAULT=new UraPolicy(0,40,5,RECOMMENDED,0,false);
     final int focus,rest,risk,pace;
+    final boolean pairGains;
     private final int[] goals;
 
-    private UraPolicy(int focus,int rest,int risk,int[] goals,int pace) {
+    private UraPolicy(int focus,int rest,int risk,int[] goals,int pace,boolean pairGains) {
         this.focus=focus;
         this.rest=rest;
         this.risk=risk;
         this.goals=goals;
         this.pace=pace;
+        this.pairGains=pairGains && focus==1;
     }
 
     static UraPolicy of(int focus,int rest,int risk) {
         // An unrecognised setting cannot allow more risk or a later rest.
         return new UraPolicy(focus==1 || focus==2 ? focus : 0,rest==40 ? 40 : 50,
-                risk==3 || risk==5 ? risk : 0,RECOMMENDED,0);
+                risk==3 || risk==5 ? risk : 0,RECOMMENDED,0,false);
     }
 
     UraPolicy withGoals(int[] requested,int pace) {
@@ -37,7 +39,11 @@ final class UraPolicy {
             int value=Math.max(300,Math.min(1700,requested[i]));
             next[i]=((value+25)/50)*50;
         }
-        return new UraPolicy(focus,rest,risk,next,pace==1 || pace==2 ? pace : 0);
+        return new UraPolicy(focus,rest,risk,next,pace==1 || pace==2 ? pace : 0,pairGains);
+    }
+
+    UraPolicy withPairGains(boolean enabled) {
+        return new UraPolicy(focus,rest,risk,goals,pace,enabled);
     }
 
     int goal(int index) {return goals[index];}
@@ -88,7 +94,7 @@ final class UraPolicy {
         SHORT(0,"还没有连续两局完整记录，先按均衡练。"),
         UNKNOWN(0,"最近两局的属性或战绩有缺项，先按均衡练。"),
         RACE(0,"两局都要至少跑 10 场、胜率达到 90% 才微调。这局先均衡练。"),
-        STAMINA(1,"两局都低于 900，这局多练耐力。"),
+        STAMINA(1,"连续两局低于 900。中段耐力和力量都落后时，会比较练哪项能一起补。"),
         WISDOM(2,"耐力都到了 900，智力都低于 800，这局多练智力。"),
         BALANCED(0,"最近两局没有同时触发补强条件，保持均衡。");
 
@@ -109,7 +115,7 @@ final class UraPolicy {
     }
 
     static UraPolicy automatic(String[] results) {
-        return of(choose(results).focus,DEFAULT.rest,DEFAULT.risk);
+        return of(choose(results).focus,DEFAULT.rest,DEFAULT.risk).withPairGains(true);
     }
 
     static String reason(String[] results) {

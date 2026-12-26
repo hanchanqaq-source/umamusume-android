@@ -30,9 +30,12 @@ final class UraSettings {
 
     static UraSettings read(SharedPreferences prefs) {
         if (prefs.getBoolean("started",false)) {
-            return new UraSettings(prefs.getBoolean("runAuto",true),
+            boolean auto=prefs.getBoolean("runAuto",true);
+            return new UraSettings(auto,
                     UraPolicy.of(prefs.getInt("runFocus",0),prefs.getInt("runRest",40),
-                            prefs.getInt("runRisk",5)).withGoals(goals(prefs,"run"),prefs.getInt("runPace",0)), "接续时保留开局设置，结算后才调整。");
+                            prefs.getInt("runRisk",5)).withGoals(goals(prefs,"run"),prefs.getInt("runPace",0))
+                            .withPairGains(auto && prefs.getBoolean("runPairGains",false)),
+                    "接续时保留开局设置，结算后才调整。");
         }
         if (prefs.getBoolean("autoTune",true)) {
             String[] last=recent(prefs);
@@ -63,12 +66,14 @@ final class UraSettings {
     String description() {
         return (auto?"自动调优":"自己设置")+" · "+policy.summary()+
                 "\n目标 · "+policy.goal(0)+"/"+policy.goal(1)+"/"+policy.goal(2)+"/"+
-                policy.goal(3)+"/"+policy.goal(4)+" · "+new String[]{"均衡推进","前期多练","后期追赶"}[policy.pace];
+                policy.goal(3)+"/"+policy.goal(4)+" · "+new String[]{"均衡推进","前期多练","后期追赶"}[policy.pace]+
+                (policy.pairGains?" · 中段兼顾耐力和力量":"");
     }
 
     SharedPreferences.Editor freeze(SharedPreferences.Editor e) {
         for(int i=0;i<5;i++) e.putInt("runGoal"+i,policy.goal(i));
         return e.putInt("runPace",policy.pace).putBoolean("runAuto",auto).putInt("runFocus",policy.focus)
-                .putInt("runRest",policy.rest).putInt("runRisk",policy.risk);
+                .putInt("runRest",policy.rest).putInt("runRisk",policy.risk)
+                .putBoolean("runPairGains",auto && policy.pairGains);
     }
 }

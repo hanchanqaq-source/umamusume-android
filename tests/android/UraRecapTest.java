@@ -41,6 +41,12 @@ final class UraRecapTest {
         if(!r.staminaThree || !r.goalWhite || !only.staminaThree || only.goalWhite || other.staminaThree ||
                 !other.goalWhite || duplicate.confirmed || bad.confirmed || suffix.goalWhite)throw new AssertionError("target attribution");
         String stats=UraRecap.goals(java.util.Arrays.asList(r,only,other,duplicate,missing));
+        UraRecap paired=new UraRecap("评分 14500 · 因子 蓝速度2★\n目标 · 中段兼顾耐力和力量\n"+
+                "10:10:01  训练 力 80% 力量兼补耐力\n10:11:02  训练 耐 90% 耐力收益偏低，补看力量\n"+
+                "10:12:03  训练 力 70% 耐力收益偏低，补看力量 力量兼补耐力\n10:13:04  预览 力\n");
+        if(!paired.choices.contains("多看力量 2 次，其中改练力量 1 次") ||
+                !paired.choices.contains("另有 1 次") || r.choices.contains("多看力量"))
+            throw new AssertionError(paired.choices);
         if(!stats.contains("同时命中 1/3") || !stats.contains("耐力三星 2/3") ||
                 !stats.contains("目标白 2/3") || !stats.contains("2 局待核对"))throw new AssertionError(stats);
         System.out.println("URA history, separate receipts, goals and progress OK");
