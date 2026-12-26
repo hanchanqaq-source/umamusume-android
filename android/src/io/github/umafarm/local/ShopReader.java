@@ -2,6 +2,7 @@ package io.github.umafarm.local;
 
 import android.graphics.Bitmap;
 import io.github.umafarm.local.ShopPolicy.Frame;
+import io.github.umafarm.local.ShopPolicy.Merge;
 import io.github.umafarm.local.ShopPolicy.Stage;
 
 /** Offline reader for the measured 720x1280 limited-sale layout only. */
@@ -16,7 +17,7 @@ final class ShopReader {
         if (screen == null || ocr == null || screen.isRecycled() ||
                 screen.getWidth() != 720 || screen.getHeight() != 1280) return null;
         if (patch(screen, 453,47,662,81, Tint.GREEN) &&
-                patch(screen, 124,44,260,81, Tint.GREEN)) return dialog(screen, ocr);
+                patch(screen, 124,44,260,81, Tint.GREEN)) return dialog(screen, ocr,false);
         return sale(screen, ocr);
     }
 
@@ -94,12 +95,22 @@ final class ShopReader {
         if (items == null) return null;
         if (selected) return new Frame(Stage.SELECTED,ShopPolicy.COINS,balance,cost,-1,items);
         Frame list=new Frame(Stage.EMPTY,ShopPolicy.COINS,balance,0,-1,items);
-        if (!list.twins() || !ocr.readCaption(s,104,734,130,763).equals("1") ||
-                !ocr.readCaption(s,104,894,130,923).equals("1")) return list;
-        return new Frame(Stage.EMPTY,ShopPolicy.COINS,balance,0,-1,items,true);
+        Merge pair=list.twins(Merge.FIRST) ? Merge.FIRST : list.twins(Merge.SECOND) ? Merge.SECOND : Merge.NONE;
+        if (pair==Merge.NONE) return list;
+        int y=574+160*pair.row;
+        if (!ocr.readCaption(s,104,y,130,y+29).equals("1") ||
+                !ocr.readCaption(s,104,y+160,130,y+189).equals("1")) return null;
+        return new Frame(Stage.EMPTY,ShopPolicy.COINS,balance,0,-1,items,pair,-1);
     }
 
-    private static Frame dialog(Bitmap s, Ocr ocr) throws Exception {
+    // Only for a previously verified Cancel or Close button. Never supplies a payment frame.
+    static Frame exitCandidate(Bitmap s,Ocr ocr) throws Exception {
+        if (s.getWidth()!=720 || s.getHeight()!=1280 ||
+                !patch(s,453,47,662,81,Tint.GREEN) || !patch(s,124,44,260,81,Tint.GREEN)) return null;
+        return dialog(s,ocr,true);
+    }
+
+    private static Frame dialog(Bitmap s, Ocr ocr,boolean exitOnly) throws Exception {
         if (!coin(s, 204,1097, false) ||
                 !ocr.readEvent(s, 140,1084,187,1112).equals("持有") ||
                 !ocr.readEvent(s, 156,199,240,225).matches("持有[數数]")) return null;
@@ -118,8 +129,20 @@ final class ShopReader {
         if (after < 0 || before <= after) return null;
         int[] items = stock(s, true, false);
         if (items == null) return null;
+        String first=ocr.readCaption(s,107,211,129,237), second=ocr.readCaption(s,107,379,129,405);
+        if (!first.matches("[12]") || !second.matches("[12]") || first.equals("2") && second.equals("2")) return null;
+        Merge pair=first.equals("2") ? Merge.FIRST : second.equals("2") ? Merge.SECOND : Merge.NONE;
+        if (exitOnly) {
+            if (pair!=Merge.NONE && !ocr.readEvent(s,106,209+168*pair.row,131,236+168*pair.row).equals("2"))
+                return null;
+            // Sentinel outside the legal inventory range. Invalid for decide() and verify().
+            return new Frame(question ? Stage.QUESTION : Stage.RECEIPT,ShopPolicy.COINS,
+                    before,before-after,after,items,pair,ShopPolicy.EXIT_ONLY);
+        }
+        int held=pair==Merge.NONE ? -1 : combinedStock(s,ocr,pair.row);
+        if (pair!=Merge.NONE && held<0) return null;
         return new Frame(question ? Stage.QUESTION : Stage.RECEIPT, ShopPolicy.COINS,
-                before, before - after, after, items,combinedSecond(s,ocr));
+                before, before - after, after, items,pair,held);
     }
 
     private static boolean receiptLabels(Bitmap s,Ocr ocr) throws Exception {
@@ -136,14 +159,18 @@ final class ShopReader {
                 ocr.readCaption(s,280,1150,429,1210).matches("[關关][閉闭]");
     }
 
-    private static boolean combinedSecond(Bitmap s,Ocr ocr) throws Exception {
-        if (!ocr.readCaption(s,107,379,129,405).equals("2") ||
-                !ocr.readEvent(s,106,377,131,404).equals("2")) return false;
-        String have=ocr.readCaption(s,302,361,430,397), next=ocr.readCaption(s,493,361,625,397);
-        return have.matches("0|[1-9][0-9]{0,2}") && next.matches("[1-9][0-9]{0,2}") &&
-                have.equals(ocr.readCaption(s,338,362,430,398)) &&
-                next.equals(ocr.readCaption(s,529,362,627,398)) &&
-                Integer.parseInt(next)==Integer.parseInt(have)+2;
+    // A changed badge must be corroborated by the independent text model
+    // and the same two inventory figures on both the question and receipt.
+    private static int combinedStock(Bitmap s,Ocr ocr,int row) throws Exception {
+        int dy=row*168;
+        if (!ocr.readEvent(s,106,209+dy,131,236+dy).equals("2")) return -1;
+        String have=ocr.readCaption(s,302,193+dy,430,229+dy);
+        String next=ocr.readCaption(s,493,193+dy,625,229+dy);
+        if (!have.matches("0|[1-9][0-9]{0,2}") || !next.matches("[1-9][0-9]{0,2}") ||
+                !have.equals(ocr.readCaption(s,338,194+dy,430,230+dy)) ||
+                !next.equals(ocr.readCaption(s,529,194+dy,627,230+dy))) return -1;
+        int held=Integer.parseInt(have);
+        return Integer.parseInt(next)==held+2 ? held : -1;
     }
 
     // Find every ink column in the entire field before cropping. A lone zero needs

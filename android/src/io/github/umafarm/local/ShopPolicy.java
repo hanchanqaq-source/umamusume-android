@@ -6,8 +6,15 @@ import java.util.Arrays;
 final class ShopPolicy {
     enum Action { SELECT_ALL, DECIDE, CONFIRM, DONE, HOLD }
     enum Stage { EMPTY, SELECTED, QUESTION, RECEIPT }
+    enum Merge {
+        NONE(-1), FIRST(0), SECOND(1);
+        final int row;
+        Merge(int row) {this.row=row;}
+    }
     static final String COINS = "金币";
-    static final int STOCK_SIZE = 3 * 6 * 6 * 3;
+    static final int EXIT_ONLY=-2;
+    private static final int ICON_SIZE = 6 * 6 * 3;
+    static final int STOCK_SIZE = 3 * ICON_SIZE;
 
     // The shopkeeper may advertise a different shop during an anniversary.
     static boolean saleHeader(String title,String daily,String remaining) {
@@ -26,14 +33,16 @@ final class ShopPolicy {
         final long before, cost, after;
         private final String unit;
         private final int[] stock;
-        private final boolean paired;
+        private final Merge merge;
+        private final int held;
 
         Frame(Stage stage, String unit, long before, long cost, long after, int[] stock) {
-            this(stage,unit,before,cost,after,stock,false);
+            this(stage,unit,before,cost,after,stock,Merge.NONE,-1);
         }
 
-        Frame(Stage stage, String unit, long before, long cost, long after, int[] stock, boolean paired) {
-            this.paired=paired;
+        Frame(Stage stage, String unit, long before, long cost, long after, int[] stock, Merge merge, int held) {
+            this.merge=merge;
+            this.held=held;
             this.stage = stage;
             this.unit = unit;
             this.before = before;
@@ -43,8 +52,10 @@ final class ShopPolicy {
         }
 
         private boolean valid() {
-            if (stage == null || !COINS.equals(unit) || before <= 0 || cost < 0 || cost > before ||
+            if (stage == null || merge==null || !COINS.equals(unit) || before <= 0 || cost < 0 || cost > before ||
                     stock == null || stock.length != STOCK_SIZE) return false;
+            boolean needsStock=merge!=Merge.NONE && (stage==Stage.QUESTION || stage==Stage.RECEIPT);
+            if (needsStock ? held<0 || held>997 : held!=-1) return false;
             if (stage == Stage.EMPTY) return cost == 0 && after == -1;
             if (cost == 0) return false;
             return stage == Stage.SELECTED ? after == -1 : after == before - cost;
@@ -53,17 +64,20 @@ final class ShopPolicy {
         boolean agrees(Frame other) {
             return other != null && this != other && valid() && other.valid() &&
                     stage == other.stage && before == other.before && cost == other.cost &&
-                    after == other.after && paired==other.paired && Arrays.equals(stock, other.stock);
+                    after == other.after && merge==other.merge && held==other.held && Arrays.equals(stock, other.stock);
         }
 
         // A two-row item in the shop may become one x2 in the exchange dialog.
         // Verify both original thumbnails, including equality of their count badges.
-        boolean twins() {
-            if (stock==null || stock.length!=STOCK_SIZE) return false;
+        boolean twins() {return twins(Merge.SECOND);}
+        boolean twins(Merge position) {
+            if (stock==null || stock.length!=STOCK_SIZE || position==Merge.NONE) return false;
+            int start=position.row*ICON_SIZE;
+            int odd=position==Merge.FIRST ? 2*ICON_SIZE : 0;
             boolean distinct=false;
-            for (int i=0;i<108;i++) {
-                if (stock[i+108]!=stock[i+216]) return false;
-                if (Math.abs(stock[i]-stock[i+108])>10) distinct=true;
+            for (int i=0;i<ICON_SIZE;i++) {
+                if (stock[start+i]!=stock[start+ICON_SIZE+i]) return false;
+                if (Math.abs((long)stock[start+i]-stock[odd+i])>10) distinct=true;
             }
             return distinct;
         }
@@ -72,12 +86,15 @@ final class ShopPolicy {
         // independently verified x2 badge in a merged pair. Never chain tolerances.
         private boolean sameSale(Frame other) {
             if (before != other.before || !unit.equals(other.unit)) return false;
-            boolean merge=stage==Stage.EMPTY && (other.stage==Stage.QUESTION || other.stage==Stage.RECEIPT)
-                    && other.paired;
-            if (merge && (!paired || !twins())) return false;
+            boolean dialog=other.stage==Stage.QUESTION || other.stage==Stage.RECEIPT;
+            if (dialog && (merge!=other.merge || stage==Stage.QUESTION && held!=other.held)) return false;
+            boolean packed=stage==Stage.EMPTY && dialog && merge!=Merge.NONE;
+            if (packed && !twins(merge)) return false;
             for (int i = 0; i < stock.length; i++) {
-                int j=merge && i>=216 ? i-108 : i;
-                if (merge && j>=213) continue;
+                // A,A,B maps to A,B and A,B,B maps to A,B. Only the final
+                // RGB block of the merged icon contains the changed count.
+                int j=packed && i/ICON_SIZE>merge.row ? i-ICON_SIZE : i;
+                if (packed && j/ICON_SIZE==merge.row && j%ICON_SIZE>=ICON_SIZE-3) continue;
                 if (Math.abs((long) stock[i] - other.stock[j]) > 10) return false;
             }
             return true;
@@ -96,6 +113,38 @@ final class ShopPolicy {
         return false;
     }
     private long selectedCost;
+
+    // A confirmed conflict consumes the step without granting a cancellation.
+    // Only an exhausted read budget after Decide may enter this read-only path.
+    synchronized boolean canCheckCancel() {
+        return expected==null && misses>3 && initial!=null && selectedCost>0 && question==null;
+    }
+
+    // The inventory count may be obscured. The original product sequence,
+    // quantities, unit, balance and amount must still identify our own order.
+    private boolean sameOrder(Frame candidate) {
+        return initial!=null && candidate!=null && candidate.held==EXIT_ONLY &&
+                candidate.cost==selectedCost && candidate.after==initial.before-selectedCost &&
+                candidate.stock!=null && candidate.stock.length==STOCK_SIZE && initial.sameSale(candidate);
+    }
+
+    boolean ownsPrompt(Frame candidate) {
+        return canCheckCancel() && sameOrder(candidate) && candidate.stage==Stage.QUESTION;
+    }
+
+    boolean ownsReceipt(Frame candidate) {
+        return question!=null && sameOrder(candidate) && candidate.stage==Stage.RECEIPT;
+    }
+
+    boolean receiptPair(Frame first,Frame second) {
+        return first!=second && ownsReceipt(first) && ownsReceipt(second) &&
+                Arrays.equals(first.stock,second.stock);
+    }
+
+    boolean cancelPair(Frame first,Frame second) {
+        return first!=second && ownsPrompt(first) && ownsPrompt(second) &&
+                Arrays.equals(first.stock,second.stock);
+    }
 
     // Consume the expected step before returning. A mismatch, repeated frame, completed
     // receipt or interrupted transaction cannot produce a retry on this instance.
@@ -120,8 +169,7 @@ final class ShopPolicy {
                 expected = Stage.RECEIPT;
                 return Action.CONFIRM;
             case RECEIPT:
-                return second.cost == selectedCost && question.paired==second.paired &&
-                        question.sameSale(second) ? Action.DONE : Action.HOLD;
+                return second.cost == selectedCost && question.sameSale(second) ? Action.DONE : Action.HOLD;
             default:
                 return Action.HOLD;
         }

@@ -239,6 +239,34 @@ final class DailyPanels {
                 at(221,1228,0xf9a3c2) && at(501,1224,0xb3e085) && at(561,1224,0xbbe489);
     }
 
+    // Exit-only observations. Neither can authorize an exchange or prove its receipt.
+    boolean saleCancelPrompt() throws Exception {
+        return popup() && at(117,1198,0xe9e6ee) && at(202,1181,0xf3f1f6) && at(295,1173,0xf5f4f7) &&
+                at(444,1171,0x94d808) && at(591,1183,0x6fbd02) &&
+                at(193,1098,0xf9bc01) && at(204,1107,0xffe235) && at(204,1111,0xac5e0f) &&
+                label(286,42,441,88).matches("確認[兑兌]換") &&
+                label(146,1023,578,1067).matches("確定要使用金[幣币][兑兌]換選擇的道具嗎[?]") &&
+                read(161,1036,343,1066).matches("確定要使用金[幣币]") &&
+                label(142,1156,265,1206).equals("取消") && read(142,1156,265,1206).equals("取消") &&
+                label(457,1157,577,1201).matches("[兌兑]換");
+    }
+
+    boolean saleBackAfterCancel() throws Exception {
+        if (!at(150,28,0x615c7d) || !DailyNavigation.homeIcon(pixels) ||
+                !at(344,1235,0x916026) || !at(353,1235,0xfffff6) || !at(376,1003,0xfebe03)) return false;
+        // Cancelling may keep the selections or clear them. Reject transitions
+        // and the already-exchanged list, where both controls are disabled.
+        boolean selected=at(590,948,0x578305) && at(680,945,0x588103) &&
+                at(245,1070,0x93d708) && at(471,1082,0x8fd104);
+        boolean empty=at(590,948,0x89d208) && at(680,945,0x8bcf04) &&
+                at(245,1070,0x5d8605) && at(471,1082,0x5b8203);
+        return (selected || empty) && label(12,11,77,48).equals("商店") &&
+                read(44,1059,116,1101).equals("返回") && label(591,930,662,971).equals("全選") &&
+                label(73,994,125,1021).matches("金[幣币]") && label(411,994,463,1021).matches("金[幣币]") &&
+                (label(318,331,548,365).equals("目前正在限時特賣中。") ||
+                 ShopPolicy.saleHeader("商店",label(508,57,683,99),label(534,93,647,128)));
+    }
+
     static Step storeStep(int type) {
         switch(type) {
             case SHOP_LIST:return new Step(type,SHOP,242,1095,0,"商店入口");
@@ -291,14 +319,34 @@ final class DailyPanels {
     private boolean popup() {
         return at(194,54,0x86d10a) && at(496,66,0x7ccb0a);
     }
+    static Step receiptStep(int bit,int inset) {
+        Step full=rewardNav(REWARD_CLOSE,bit);
+        if (inset==0 || full==null) return full;
+        if (inset<1 || inset>348) return null;
+        return new Step(REWARD_CLOSE,REWARD,360,1182-inset,bit,"领取完毕 · 居中"+inset);
+    }
+    // A short list is vertically centered. Find both ends of the title bar
+    // and the corresponding single button before looking at receipt text.
+    private int receiptInset() {
+        if (popup() && at(238,1185,0xf0eff4) && at(471,1173,0xfdfdfe)) return 0;
+        for (int d=348;d>0;d--) {
+            if (at(194,32+d,0xb4f022) && at(194,54+d,0x86d10a) && at(496,66+d,0x7ccb0a) &&
+                    at(238,1185-d,0xf0eff4) && at(471,1173-d,0xfdfdfe) &&
+                    at(220,1170-d,0x89859d) && at(501,1205-d,0xd3d2da)) return d;
+        }
+        return -1;
+    }
     Step rewardReceipt(int bit) throws Exception {
-        if (!popup() || !at(238,1185,0xf0eff4) || !at(471,1173,0xfdfdfe)) return null;
-        String receipt=label(268,1090,452,1130);
+        int d=receiptInset();
+        if (d<0) return null;
+        String receipt=d==0 ? label(268,1090,452,1130) :
+                label(bit==4 || bit==0 ? 236 : 267,1043-d,bit==4 || bit==0 ? 484 : 453,1078-d);
         boolean matches=bit!=4 && receipt.equals("已領取以上報酬") ||
                 (bit==0 || bit==4) && receipt.equals("已領取選擇的禮物");
-        return matches && label(274,40,451,89).equals("領取完畢") && label(303,1156,411,1200).equals("關閉") &&
-                label(159,178,239,208).equals("領取數") ?
-                rewardNav(REWARD_CLOSE,bit) : null;
+        if (!matches || !label(274,40+d,451,89+d).equals("領取完畢") ||
+                !label(303,1156-d,411,1200-d).equals("關閉")) return null;
+        String count=d==0 ? label(159,178,239,208) : label(162,221+d,248,258+d);
+        return count.equals("領取數") ? receiptStep(bit,d) : null;
     }
     Step task(int index,int remaining) throws Exception {
         if (index!=0 && index!=1 || !label(72,468,134,501).equals("每日") ||

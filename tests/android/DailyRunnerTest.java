@@ -5,6 +5,34 @@ import static io.github.umafarm.local.DailyChecklist.*;
 public final class DailyRunnerTest {
     static void ok(boolean value) {if (!value) throw new AssertionError("race runner or receipt");}
     static final DailyChecklist plan=new DailyChecklist(255,4,0,0,0,0);
+    private static void checkShortReceipt() throws Exception {
+        int[][] points={{194,380,0xb4f022},{194,402,0x86d10a},{496,414,0x7ccb0a},
+            {238,837,0xf0eff4},{471,825,0xfdfdfe},{220,822,0x89859d},{501,857,0xd3d2da}};
+        FrameHealth.Pixels pixels=(x,y)->{
+            for(int[] point:points) if(x==point[0] && y==point[1]) return point[2];
+            return 0;
+        };
+        DailyNavigation.Text text=(x,y,r,b)-> y==388 ? "領取完畢" : y==695 ? "已領取以上報酬" :
+                y==569 ? "領取數" : y==808 ? "關閉" : "";
+        DailyPanels panel=new DailyPanels(pixels,text,text);
+        Step s=panel.rewardReceipt(2);
+        ok(s!=null && s.y==834 && s.x==360 && s.type==REWARD_CLOSE && s.value==2);
+        ok(panel.rewardReceipt(4)==null);
+        for(int[] point:points)
+            ok(new DailyPanels((x,y)->x==point[0] && y==point[1] ? 0 : pixels.getPixel(x,y),text,text).rewardReceipt(2)==null);
+        for(int top:new int[]{388,695,569,808})
+            ok(new DailyPanels(pixels,text,(x,y,r,b)->y==top ? "確認" : text.read(x,y,r,b)).rewardReceipt(2)==null);
+        DailyFlow restart=new DailyFlow();
+        restart.pendingClaim=restart.claimed=2;
+        ok(!restart.eligible(panel.rewardReceipt(0),plan,15));
+        ok(!restart.eligible(new Step(REWARD_CLOSE,REWARD,360,1182,2,s.key),plan,15));
+        ok(!restart.pair(s,plan,15,100,110));
+        ok(!restart.pair(DailyPanels.rewardNav(REWARD_CLOSE,2),plan,15,600,630));
+        ok(!restart.pair(s,plan,15,900,930));
+        ok(restart.pair(panel.rewardReceipt(2),plan,15,1200,1280));
+        restart.submitted(s);
+        ok(restart.pendingClaim==0 && !restart.eligible(s,plan,15));
+    }
     static final class Card {
         boolean masked;
         String title="參賽結果",close="關閉",total="合計報酬";
@@ -22,7 +50,25 @@ public final class DailyRunnerTest {
         for(int type:new int[]{COURSE,EXTREME,RACE_DETAIL}) race.submit(race.step(type,6));
         return race;
     }
+    private static void legendAptitude() {
+        DailyLegend l=new DailyLegend("測試","草地2500m","測試賽",true);
+        int[] scores={32000,31000,30000,29000,28000},rows={799};
+        Step top=l.asLegend(DailyRunner.choose(l.race,scores,rows,1,"A","A"));
+        ok(l.accepts(top) && top.type==PICK_RUNNER && top.value==32000 && top.x==87);
+        l.submit(top);
+        ok(DailyRunner.choose(l.race,scores,rows,1,"A","A")==null);
+        Step next=l.asLegend(DailyRunner.choose(l.race,scores,rows,0,"A","B"));
+        ok(l.accepts(next) && next.type==PICK_RUNNER && next.value==31000 && next.x==223);
+        l.submit(next);
+        ok(DailyRunner.choose(l.race,scores,rows,0,"A","B")==null);
+        Step confirm=l.asLegend(DailyRunner.choose(l.race,scores,rows,1,"A","A"));
+        ok(l.accepts(confirm) && confirm.type==RUNNER && !l.accepts(l.step(LEGEND_TICKET)));
+        l.submit(confirm);
+        ok(l.accepts(l.step(LEGEND_LINEUP)) && !l.accepts(l.step(LEGEND_TICKET)));
+    }
     public static void main(String[] args) throws Exception {
+        checkShortReceipt();
+        legendAptitude();
         DailyRace ordering=race();
         Step open=ordering.order("登錄日期","降序");
         ok(open.type==SORT_OPEN && ordering.accepts(open));

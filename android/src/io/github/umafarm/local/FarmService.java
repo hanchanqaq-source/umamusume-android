@@ -25,6 +25,17 @@ public final class FarmService extends AccessibilityService {
     private Ocr reader;
     private SharedPreferences prefs;
     private TextView stop;
+    private int boundScreen=-1;
+    private int stripeSeed,missingStripe;
+    private boolean needSharedScreen;
+    private android.content.Context displayContext;
+    private int screenId() {return boundScreen<0 ? Display.DEFAULT_DISPLAY : boundScreen;}
+    private WindowManager screenWindows() {
+        return (displayContext==null ? this : displayContext).getSystemService(WindowManager.class);
+    }
+    private GestureDescription.Builder gestureOnScreen() {
+        return new GestureDescription.Builder().setDisplayId(screenId());
+    }
     private int generation, count, limit;
     private boolean running, execute, inGame, single;
     private long began, uncertainSince, lastTap;
@@ -435,6 +446,9 @@ public final class FarmService extends AccessibilityService {
         if (batch) android.util.Log.i("UmaDaily","start jobs="+routine.selectedJobs()+" source="+(streaming ? "shared" : "accessibility"));
         if (daily!=null && daily.scan>=0) DailyScanDialog.store(daily.scan,"",this);
         dailyWindow = -1;
+        needSharedScreen=false;
+        boundScreen=-1;
+        displayContext=null;
         verifiedPeer=-1;
         mirror.reset();
         returns=new DailyLogin.ReturnGate();
@@ -524,10 +538,12 @@ public final class FarmService extends AccessibilityService {
         worker.execute(() -> { if (reader != null) reader.clearCache(); });
         main.removeCallbacksAndMessages(null);
         if (stop != null) {
-            try { getSystemService(WindowManager.class).removeView(stop); }
+            try { screenWindows().removeView(stop); }
             catch (RuntimeException ignored) {}
             stop = null;
         }
+        boundScreen=-1;
+        displayContext=null;
         if (ordinary != null) why = "普通单局暂停 · " + why;
         record(why);
         android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
@@ -542,7 +558,7 @@ public final class FarmService extends AccessibilityService {
         try {
             WindowManager.LayoutParams p=(WindowManager.LayoutParams)stop.getLayoutParams();
             p.gravity=(left ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
-            getSystemService(WindowManager.class).updateViewLayout(stop,p);
+            screenWindows().updateViewLayout(stop,p);
         } catch (RuntimeException lost) {
             finish("无法移动停止按钮，已暂停");
             return;
@@ -570,7 +586,7 @@ public final class FarmService extends AccessibilityService {
             p.y=sale ? DailyFrames.SALE_Y : DailyFrames.STOP_Y;
             stop.setLongClickable(!sale);
             stop.setContentDescription(sale ? "轻点停止特卖" : "轻点停止日常，长按左右换边");
-            getSystemService(WindowManager.class).updateViewLayout(stop,p);
+            screenWindows().updateViewLayout(stop,p);
         } catch(RuntimeException lost) {
             finish("特卖切换时无法移动停止按钮，已暂停");
             return false;
@@ -582,7 +598,21 @@ public final class FarmService extends AccessibilityService {
         return true;
     }
     private void showStop() {
-        stop = new TextView(this);
+        stripeSeed=(int)SystemClock.elapsedRealtime();
+        missingStripe=0;
+        if (boundScreen>0 && streaming && routine!=null) {
+            stop=new TextView(displayContext) {
+                final Paint stripe=new Paint();
+                @Override protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    for(int i=0;i<12;i++) {
+                        int x=getWidth()/2-24+i*4;
+                        stripe.setColor(DailyFrames.stripe(i,stripeSeed));
+                        canvas.drawRect(x,1,x+4,5,stripe);
+                    }
+                }
+            };
+        } else stop = new TextView(displayContext==null ? this : displayContext);
         stop.setTextColor(Color.WHITE);
         stop.setTextSize(13);
         int dp = Math.max(1,Math.round(getResources().getDisplayMetrics().density));
@@ -630,7 +660,7 @@ public final class FarmService extends AccessibilityService {
             stop.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,18);
             stop.setPadding(1,1,1,1);stop.setGravity(Gravity.CENTER);
         }
-        getSystemService(WindowManager.class).addView(stop,p);
+        screenWindows().addView(stop,p);
         record(execute ? "已接入 · 两帧一致才执行" : "已接入 · 只读核对");
     }
     private boolean game() {
@@ -643,17 +673,54 @@ public final class FarmService extends AccessibilityService {
     private static final int BLOCKED=0, CLEAR=1, OVERLAPPED=2;
     private int windowStatus(AccessibilityNodeInfo root) {
         if (owner(root)!=DailyLogin.GAME_WINDOW) return BLOCKED;
-        List<AccessibilityWindowInfo> windows = getWindows();
-        for (AccessibilityWindowInfo w : windows) {
-            if (w.isActive() && w.isFocused() && w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION
-                    && w.getId()==root.getWindowId() && w.getDisplayId()==Display.DEFAULT_DISPLAY)
-                return (stadium == null && daily == null && race == null && probe == null) ? CLEAR : dailyWindowStatus(w,windows);
+        android.util.SparseArray<List<AccessibilityWindowInfo>> groups=getWindowsOnAllDisplays();
+        for (int i=0;i<groups.size();i++) {
+            int id=groups.keyAt(i);
+            if (id!=0 && routine==null) continue;
+            List<AccessibilityWindowInfo> windows=groups.valueAt(i);
+            for (AccessibilityWindowInfo w:windows) {
+                if (w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION || w.getDisplayId()!=id ||
+                        w.getId()!=root.getWindowId()) continue;
+                Display display=getSystemService(android.hardware.display.DisplayManager.class).getDisplay(id);
+                // A new display is eligible only after our own confirmed reopen.
+                // pauseWindow invalidated all captures and actions before that launch.
+                boolean relaunch=login!=null && returns.launching() && login.mayRead(w.getId()) && sharedDaily();
+                if (!DailyFrames.displayAllowed(relaunch ? -1 : boundScreen,id,routine!=null,
+                        display!=null && display.isValid() && display.getState()==Display.STATE_ON,
+                        display==null || (display.getFlags() & Display.FLAG_PRIVATE)!=0,
+                        w.isFocused(),w.isActive(),w.getId()==root.getWindowId())) return BLOCKED;
+                if (id!=0 && !streaming) {needSharedScreen=true;return BLOCKED;}
+                boolean changing=boundScreen!=id;
+                if (!changing && stop!=null && (!stop.isAttachedToWindow() || !stop.isShown() ||
+                        stop.getDisplay()==null || stop.getDisplay().getDisplayId()!=id)) return BLOCKED;
+                android.content.Context target=!changing ? displayContext :
+                        id==Display.DEFAULT_DISPLAY ? null : createDisplayContext(display);
+                int status=(stadium==null && daily==null && race==null && probe==null) ? CLEAR :
+                        dailyWindowStatus(w,windows,target==null ? this : target);
+                if (!changing || status!=CLEAR) return status;
+                boolean replace=stop!=null;
+                if (replace) {
+                    if (!relaunch) return BLOCKED;
+                    if (stop.isAttachedToWindow()) screenWindows().removeViewImmediate(stop);
+                    stop=null;
+                }
+                displayContext=target;
+                boundScreen=id;
+                if (routine!=null) android.util.Log.i("UmaDaily","game display="+id);
+                if (replace) {
+                    showStop();
+                    ProjectionProbe.discardBeforeResume();
+                    return BLOCKED; // Require a fresh stable window and the new overlay.
+                }
+                return CLEAR;
+            }
         }
         return BLOCKED;
     }
-    private int dailyWindowStatus(AccessibilityWindowInfo app, List<AccessibilityWindowInfo> windows) {
+    private int dailyWindowStatus(AccessibilityWindowInfo app,List<AccessibilityWindowInfo> windows,
+                                  android.content.Context target) {
         if (login!=null ? !login.mayRead(app.getId()) : dailyWindow!=-1 && dailyWindow!=app.getId()) return BLOCKED;
-        Rect display = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        Rect display = target.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         Rect area = new Rect();
         app.getBoundsInScreen(area);
         if (!area.equals(display)) return BLOCKED;
@@ -662,7 +729,7 @@ public final class FarmService extends AccessibilityService {
         int own = stop == null ? -1 : stop.createAccessibilityNodeInfo().getWindowId();
         boolean twin=false;
         for (AccessibilityWindowInfo other : windows) {
-            if (other.getDisplayId() != Display.DEFAULT_DISPLAY || other.getLayer() <= app.getLayer()) continue;
+            if (other.getDisplayId() != app.getDisplayId() || other.getLayer() <= app.getLayer()) continue;
             if (own >= 0 && other.getId() == own &&
                     other.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             other.getBoundsInScreen(area);
@@ -719,7 +786,9 @@ public final class FarmService extends AccessibilityService {
                 return;
             }
         } else if (SystemClock.elapsedRealtime() - began > (race == null ? 30000 : 50000)) {
-            finish(race != null ? "赛后快进超时，已停止" : daily != null ? "日常核对超时，已停止" :
+            finish(race != null ? "赛后快进超时，已停止" :
+                    daily!=null && daily.shop!=null ? "限时特卖 · 核对超时，请检查订单，未重复操作" :
+                    daily != null ? "日常核对超时，已停止" :
                     stadium == null ? "只读核对超时，未执行操作" : "竞技场核对超时，已停止");
             return;
         }
@@ -751,7 +820,7 @@ public final class FarmService extends AccessibilityService {
         if(step.x<115 && step.y>=225 && step.y<=278) {finish("停止控件与目标重叠，单局暂停");return;}
         Path path=new Path();path.moveTo(step.x,step.y);
         if(step.kind==UraStep.SWIPE) path.lineTo(step.x2,step.y2);
-        GestureDescription g=new GestureDescription.Builder()
+        GestureDescription g=gestureOnScreen()
                 .addStroke(new GestureDescription.StrokeDescription(path,0,step.duration)).build();
         if (!pilot.reserve(step)) {finish("开局已提交或本机记录失败，未再次开局");return;}
         uraLast="";
@@ -776,16 +845,25 @@ public final class FarmService extends AccessibilityService {
         try {
             if (inGame && !foreground("游戏不在前台，计划停止")) return;
             if (!inGame && !game()) {
+                if (needSharedScreen) {finish("游戏在独立屏，请勾选系统连续读屏后启动日常");return;}
                 if (dailyRunning() && age>2000 && returnOwner(getRootInActiveWindow())==DailyLogin.HELPER) {
                     pauseWindow(false,true);return;
                 }
-                if (age > 15000) finish("游戏不在前台，计划停止");
+                if (age > 15000) finish(stop!=null ? "游戏窗口或停止按钮未能在同一屏核实，未点击" :
+                        boundScreen>=0 ? "游戏窗口未能核实全屏和遮挡，未点击" : "未检测到当前游戏窗口，未点击");
                 else again(650);
                 return;
             }
             if (!inGame) {
+                // addView schedules attachment. Do not test getDisplay() in
+                // the same message or assume that a submitted view is visible.
+                if (stop==null) {
+                    showStop();
+                    if (valid(token)) again(300);
+                    return;
+                }
                 inGame = true;
-                showStop();
+                if (routine!=null) android.util.Log.i("UmaDaily","stop attached display="+screenId());
                 if (stadium != null || daily != null || race != null || trainingStream()) {
                     if (streaming && !ProjectionProbe.open()) {finish("无法建立共享，请确认系统授权");return;}
                     if (daily != null) {
@@ -850,6 +928,23 @@ public final class FarmService extends AccessibilityService {
                     again(90);
                     return;
                 }
+                if (boundScreen>0) {
+                    int[] origin=new int[2];
+                    stop.getLocationOnScreen(origin);
+                    if (frame.getWidth()!=720 || frame.getHeight()!=1280 ||
+                            !DailyFrames.sameScreen(frame::getPixel,origin[0]+stop.getWidth()/2-24,origin[1]+1,stripeSeed)) {
+                        frame.recycle();
+                        routine.interrupted();
+                        if (operation.shop!=null && !operation.interruptShopPair() || ++missingStripe>=8) {
+                            android.util.Log.i("UmaDaily","projection screen not verified display="+boundScreen);
+                            finish("共享画面与游戏不在同一屏，请在 MuMu 主屏运行日常");return;
+                        }
+                        again(400);return;
+                    }
+                    if (missingStripe>0 || previousTaps+count==0)
+                        android.util.Log.i("UmaDaily","projection verified display="+boundScreen);
+                    missingStripe=0;
+                }
                 if (pilot!=null) uraLastFrame=frameTime;
                 if (operation!=null) operation.watch.reset();
                 final long timestamp = ProjectionProbe.stamp();
@@ -874,7 +969,7 @@ public final class FarmService extends AccessibilityService {
                 });
                 return;
             }
-            takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+            takeScreenshot(screenId(), getMainExecutor(), new TakeScreenshotCallback() {
                 public void onFailure(int code) {
                     if (!valid(token) || !foreground("游戏画面已移出前台")) return;
                     if (code==ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT && operation!=null && daily==operation &&
@@ -941,7 +1036,7 @@ public final class FarmService extends AccessibilityService {
                                             b, true, crop, session == null ? null : screen -> coach.turnDetails(screen, reader));
                                     main.post(() -> {
                                         if (!valid(token) || review != check) return;
-                                        Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+                                        Rect bounds = screenWindows().getMaximumWindowMetrics().getBounds();
                                         if (bounds.width() != width || bounds.height() != height) {
                                             finish("显示区域已改变，停止核对");
                                             return;
@@ -982,7 +1077,10 @@ public final class FarmService extends AccessibilityService {
                     } catch (RuntimeException e) { finish("无法读取屏幕，请检查权限"); }
                 }
             });
-        } catch (RuntimeException e) { finish("无法接入前台或显示停止按钮"); }
+        } catch (RuntimeException e) {
+            if (routine!=null) android.util.Log.i("UmaDaily","screen setup failed "+e.getClass().getSimpleName());
+            finish("无法接入前台或显示停止按钮");
+        }
     }
     private void measure(Bitmap b, int token, FrameProbe measurement, ScreenReview check, String regions,
                          long frameTime, long stamp) throws Exception {
@@ -1035,7 +1133,7 @@ public final class FarmService extends AccessibilityService {
         boolean local=(op.batch || op.pages!=null || op.scan==DailyScanDialog.TASKS || op.sale()) && width==720 && height==1280;
         // A real white loading screen may not pass the content-contrast test.
         // Recognize only a wait signal here, before any job-specific tap can be considered.
-        if (local && (op.batch || op.pages!=null)) {
+        if (local && (op.batch || op.pages!=null || op.shop!=null)) {
             if (reader==null) reader=new Ocr(getApplicationContext());
             int transition=DailyWait.detect(b::getPixel,(x,y,r,bot)->reader.read(b,x,y,r,bot));
             if (transition!=0) {
@@ -1043,6 +1141,9 @@ public final class FarmService extends AccessibilityService {
                     if (!valid(token) || daily!=op) return;
                     if (!foreground("游戏已离开前台")) return;
                     if (streaming && !sharedDaily() && !op.observe) {finish("共享已停止");return;}
+                    if (op.shop!=null && !op.interruptShopPair()) {
+                        finish("限时特卖 · 最后确认时画面加载，未提交，请核对");return;
+                    }
                     if (routine!=null) routine.interrupted();
                     if (op.pages!=null) op.pages.interrupted();
                     op.badFrames=op.lateFrames=0;
@@ -1217,7 +1318,7 @@ public final class FarmService extends AccessibilityService {
         // Drag through the list body only. Never send a tap or enter a reward/transfer control.
         Path path=new Path();
         path.moveTo(305,842);path.lineTo(305,600);
-        GestureDescription drag=new GestureDescription.Builder()
+        GestureDescription drag=gestureOnScreen()
                 .addStroke(new GestureDescription.StrokeDescription(path,0,580)).build();
         if (!valid(token) || daily!=op || !game() || !dispatchGesture(drag,new GestureResultCallback() {
             @Override public void onCompleted(GestureDescription gesture) {
@@ -1268,7 +1369,9 @@ public final class FarmService extends AccessibilityService {
             android.util.Log.i("UmaDaily","rechecking home and dialogs");
             again(400);return;
         }
-        if (flow.hint().isEmpty()) {finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;}
+        if (flow.hint().isEmpty() && (action==null || action.type!=DailyFlow.SHOP_EXISTING)) {
+            finish(flow.last.isEmpty() ? "已检查选中项目" : flow.last);return;
+        }
         // A failed whole-screen read may simply be the dock covering a label.
         // Move our own view at most once per unrecognized step. A verified target
         // under the dock also requires a new pair before any reservation.
@@ -1294,6 +1397,8 @@ public final class FarmService extends AccessibilityService {
                     action.type==DailyFlow.UNVERIFIED ? DailyChecklist.NAMES[action.job]+" · 等待回执，不重试" :
                     action.type==DailyFlow.SENT ? "社团 · 核对自己的请求" :
                     action.type==DailyFlow.UNREAD_CANCEL ? "未读邮件 · 核对取消" :
+                    action.type==DailyFlow.SHOP_CANCEL ? "特卖仅取消 · 核对按钮" :
+                    action.type==DailyFlow.SHOP_EXISTING ? "确认页已存在 · 不兑换" :
                     action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 核对关闭" :
                     action.type==DailyFlow.EVENT_OPEN ? "核对活动入口" :
                     action.type==DailyFlow.EVENT_SCROLL ? "读取任务进度" :
@@ -1350,7 +1455,8 @@ public final class FarmService extends AccessibilityService {
                     " action="+action.type+" job="+action.job);
             began=now;
             record(flow.last);
-            if (flow.hint().isEmpty() || action.type==DailyFlow.LEGEND_SAMPLE) finish(flow.last);
+            if (flow.hint().isEmpty() || action.type==DailyFlow.LEGEND_SAMPLE ||
+                    action.type==DailyFlow.SHOP_EXISTING) finish(flow.last);
             else again(850);
             return;
         }
@@ -1363,7 +1469,7 @@ public final class FarmService extends AccessibilityService {
         boolean scroll=action.type==DailyFlow.EVENT_SCROLL || action.type==DailyFlow.SHOP_SCROLL;
         if (action.type==DailyFlow.SHOP_SCROLL) path.lineTo(535,572);
         else if (scroll) path.lineTo(305,600);
-        GestureDescription tap=new GestureDescription.Builder()
+        GestureDescription tap=gestureOnScreen()
                 .addStroke(new GestureDescription.StrokeDescription(path,0,scroll?580:80)).build();
         if (!dispatchGesture(tap,new GestureResultCallback() {
             @Override public void onCompleted(GestureDescription gesture) {
@@ -1374,6 +1480,8 @@ public final class FarmService extends AccessibilityService {
                 flow.delivered(action,began);
                 dailyDock.progress();
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
+                        (action.type==DailyFlow.CLOSE_NOTICE ? " notice="+action.value : "")+
+                        (action.job==DailyChecklist.REWARD ? " tab="+action.value+" y="+action.y : "")+
                         (action.job==DailyChecklist.RACE ? " pt="+flow.support+" value="+action.value : ""));
                 if (action.type==DailyFlow.RACE_CLOSE || action.type==DailyFlow.LEGEND_SAMPLE || action.type==DailyFlow.LEGEND_CANCEL ||
                         action.type==DailyFlow.SHOP_RETURN || action.type==DailyFlow.SHOP_SOLD_OUT ||
@@ -1395,6 +1503,7 @@ public final class FarmService extends AccessibilityService {
                 flow.last=action.type==DailyFlow.HIGH_SCORE ? "已确认新高分，继续核对结算" :
                         action.type==DailyFlow.UNREAD_CANCEL ? "已取消邮件提醒，继续日常" :
                         action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 已点关闭，重新识别页面" :
+                        action.type==DailyFlow.SHOP_CANCEL ? "特卖未兑换 · 等待返回商品列表" :
                         action.type==DailyFlow.LOGIN_GIFT ? "登录奖励已显示，继续核对" :
                         action.type==DailyFlow.START_TITLE ? "已点开始，等待进入游戏" :
                         action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
@@ -1456,7 +1565,7 @@ public final class FarmService extends AccessibilityService {
         path.moveTo(frame.x,frame.y);
         count=1;
         try {
-            GestureDescription tap=new GestureDescription.Builder()
+            GestureDescription tap=gestureOnScreen()
                     .addStroke(new GestureDescription.StrokeDescription(path,0,80)).build();
             if (!dispatchGesture(tap,new GestureResultCallback() {
                 @Override public void onCompleted(GestureDescription gesture) {
@@ -1470,6 +1579,7 @@ public final class FarmService extends AccessibilityService {
     }
 
     private void returnFromShop(String result) {
+        routine.exitOrder=daily.shop;
         daily=new DailyCapture("daily_flow",null);
         began=SystemClock.elapsedRealtime();
         previousTaps+=count;
@@ -1480,18 +1590,26 @@ public final class FarmService extends AccessibilityService {
         again(1100);
     }
     private boolean checkShopExitOnly() {
-        // Only after a completed confirm gesture. The normal daily reader will
-        // require a fresh pair of receipt screens and then a sold-out list.
-        // The reserved purchase remains unverified, including after a restart.
-        if(routine==null || !routine.current(this) || !routine.flow.reviewExchange())return false;
-        android.util.Log.i("UmaDaily","shop receipt unresolved; checking exit only");
-        routine.last="特卖待核对，只检查关闭和返回";
+        if (routine==null || !routine.current(this) || !routine.enabled(DailyChecklist.SHOP)) return false;
+        if (routine.flow.reviewExchange()) {
+            // Already dispatched. Only the receipt and sold-out list may be used.
+            android.util.Log.i("UmaDaily","shop receipt unresolved, checking exit only");
+            routine.last="特卖待核对，只检查回执和返回";
+        } else if (daily!=null && daily.shop!=null && daily.shop.canCheckCancel() &&
+                !daily.verifying() && daily.unavailable()==null &&
+                routine.flow.deferUnsentOrder()) {
+            // Only after our own Decide callback and before any reservation.
+            // Obtain fresh, paired observations for both Cancel and Home.
+            android.util.Log.i("UmaDaily","shop unsubmitted, checking cancel only");
+            routine.last="库存等信息未能核对，未兑换。正在复核原订单和取消按钮";
+        } else return false;
+        routine.interrupted();
         returnFromShop(routine.last);
         return true;
     }
     private void dailyResult(ShopPolicy.Frame sale, ClubReader.Result club, LegendTarget.Frame target,
                              long captured, long stamp, int width, int height, int token) {
-        Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        Rect bounds = screenWindows().getMaximumWindowMetrics().getBounds();
         long now = SystemClock.elapsedRealtime();
         if (!game() || bounds.width() != width || bounds.height() != height || now - began > 30000 ||
                 !daily.accept(captured, now, stamp, width, height)) {
@@ -1529,6 +1647,7 @@ public final class FarmService extends AccessibilityService {
             return;
         }
         if (sale == null) {
+            android.util.Log.i("UmaDaily","shop unreadable verifying="+daily.verifying());
             if (daily.rereadShop()) {
                 record("特卖 · 等待画面清晰，重新核对两帧");
                 again(450);
@@ -1551,6 +1670,7 @@ public final class FarmService extends AccessibilityService {
                 return;
             }
             action = daily.decide(sale);
+            android.util.Log.i("UmaDaily","shop stage="+sale.stage+" decision="+action);
             if (action == ShopPolicy.Action.CONFIRM) {
                 if (!daily.reserve()) {
                     finish("限时特卖 · 无法预留当天兑换次数，未确认");
@@ -1590,7 +1710,9 @@ public final class FarmService extends AccessibilityService {
                 x = ShopReader.CONFIRM_X; y = ShopReader.CONFIRM_Y; label = "兑换，等待读取回执";
                 break;
             default:
-                if(!checkShopExitOnly())finish("限时特卖 · 两帧不符或兑换步骤异常，已停止");
+                // A readable contradiction may be a different order. Leave its
+                // dialog or receipt open even if an earlier gesture was delivered.
+                finish("限时特卖 · 商品、金额或步骤与本单不符，保留画面待核对");
                 return;
         }
         // Allow an intervening stop to invalidate this task before dispatch.
@@ -1599,7 +1721,7 @@ public final class FarmService extends AccessibilityService {
             try {
                 Path path = new Path();
                 path.moveTo(x, y);
-                GestureDescription tap = new GestureDescription.Builder()
+                GestureDescription tap = gestureOnScreen()
                         .addStroke(new GestureDescription.StrokeDescription(path, 0, 80)).build();
                 if (!game() || !execute || count >= limit || !stop.isShown() || !daily.canTap() ||
                         !prefs.getBoolean("shopAllCoins",false) || !DailyDialog.read(prefs).permits("shop") ||
@@ -1613,7 +1735,11 @@ public final class FarmService extends AccessibilityService {
                     @Override public void onCompleted(GestureDescription gesture) {
                         if (!valid(token)) return;
                         count++;
-                        if(action==ShopPolicy.Action.CONFIRM && routine!=null)routine.flow.exchangeDispatched();
+                        if (routine!=null) {
+                            if (action==ShopPolicy.Action.CONFIRM) routine.flow.exchangeDispatched();
+                            if (action==ShopPolicy.Action.DECIDE) routine.flow.saleDecisionDelivered();
+                        }
+                        android.util.Log.i("UmaDaily","shop delivered="+action);
                         record("限时特卖 · 已点按" + label);
                         again(1100);
                     }
@@ -1646,7 +1772,7 @@ public final class FarmService extends AccessibilityService {
         }
         Path path = new Path();
         path.moveTo(step.x, step.y);
-        GestureDescription tap = new GestureDescription.Builder()
+        GestureDescription tap = gestureOnScreen()
                 .addStroke(new GestureDescription.StrokeDescription(path, 0, 65)).build();
         try {
             boolean accepted = dispatchGesture(tap, new GestureResultCallback() {
@@ -1689,7 +1815,7 @@ public final class FarmService extends AccessibilityService {
         }
         Path path = new Path();
         path.moveTo(StadiumReader.RESULT_X, StadiumReader.RESULT_Y);
-        GestureDescription tap = new GestureDescription.Builder()
+        GestureDescription tap = gestureOnScreen()
                 .addStroke(new GestureDescription.StrokeDescription(path, 0, 80)).build();
         try {
             boolean accepted = dispatchGesture(tap, new GestureResultCallback() {
@@ -1750,11 +1876,11 @@ public final class FarmService extends AccessibilityService {
         }
         if (now - frameTime > 2200 || now - candidateTime > ScreenReview.MAX_AGE ||
                 stamp <= candidateStamp || !game()) { finish("画面过期、重复或前台变化，未点击"); return; }
-        Rect bounds = getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        Rect bounds = screenWindows().getMaximumWindowMetrics().getBounds();
         if (bounds.width()!=width || bounds.height()!=height) { finish("显示尺寸变化，已暂停"); return; }
         Path path = new Path();
         path.moveTo(step.x * width / 720f,step.offset + step.y * width / 720f);
-        GestureDescription gesture = new GestureDescription.Builder()
+        GestureDescription gesture = gestureOnScreen()
                 .addStroke(new GestureDescription.StrokeDescription(path,0,80)).build();
         candidate = null;
         sent = step.key;

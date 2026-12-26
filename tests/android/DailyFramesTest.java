@@ -8,6 +8,28 @@ public final class DailyFramesTest {
     private static void check(boolean ok) {if (!ok) throw new AssertionError("daily frames");}
     private static boolean visible(GameViewport.Source s) {return GameViewport.daily(720,1280,s)!=null;}
     public static void main(String[] args) {
+        FrameHealth.Pixels stripe=(x,y)->y>=80 && y<84 && x>=70 && x<118 ?
+                DailyFrames.stripe((x-70)/4,9751) : 0;
+        check(DailyFrames.sameScreen(stripe,70,80,9751));
+        check(!DailyFrames.sameScreen(stripe,70,80,9750));
+        check(!DailyFrames.sameScreen(stripe,70,90,9751));
+        check(!DailyFrames.sameScreen(stripe,680,80,9751));
+        check(!DailyFrames.sameScreen((x,y)->0,70,80,9751));
+        check(!DailyFrames.sameScreen((x,y)->x==72?0:stripe.getPixel(x,y),70,80,9751));
+        check(DailyFrames.displayAllowed(-1,0,false,true,false,true,true,true));
+        for (int id:new int[]{1,3,11}) {
+            check(DailyFrames.displayAllowed(-1,id,true,true,false,true,true,true));
+            check(DailyFrames.displayAllowed(id,id,true,true,false,true,true,true));
+            check(!DailyFrames.displayAllowed(0,id,true,true,false,true,true,true));
+            check(!DailyFrames.displayAllowed(id,0,true,true,false,true,true,true));
+            check(!DailyFrames.displayAllowed(id,id+1,true,true,false,true,true,true));
+            check(!DailyFrames.displayAllowed(-1,id,false,true,false,true,true,true));
+            check(!DailyFrames.displayAllowed(-1,id,true,true,true,true,true,true));
+            check(!DailyFrames.displayAllowed(-1,id,true,false,false,true,true,true));
+            check(!DailyFrames.displayAllowed(-1,id,true,true,false,false,true,true));
+            check(!DailyFrames.displayAllowed(-1,id,true,true,false,true,false,true));
+            check(!DailyFrames.displayAllowed(-1,id,true,true,false,true,true,false));
+        }
         DailyFrames.Dock dock=new DailyFrames.Dock();
         check(!dock.shouldSearch(false,true));
         check(!dock.shouldSearch(true,false));
@@ -65,7 +87,7 @@ public final class DailyFramesTest {
         }) for (boolean left : new boolean[]{true,false})
             check(!DailyFrames.overlapsStop(left,region[0],region[1],region[2],region[3]));
         check(DailyFrames.STOP_Y+DailyFrames.STOP_H<336);
-        check(DailyFrames.SALE_Y>131 && DailyFrames.SALE_Y+DailyFrames.STOP_H<316);
+        check(DailyFrames.SALE_Y>229 && DailyFrames.SALE_Y+DailyFrames.STOP_H<316);
         check(DailyFrames.overlapsStop(true,15,262,90,289));
         check(DailyFrames.overlapsStop(false,563,280,654,318));
         check(!DailyFrames.overlapsStop(true,453,354,654,379));

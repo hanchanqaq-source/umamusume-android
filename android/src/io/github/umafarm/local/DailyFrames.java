@@ -3,7 +3,28 @@ package io.github.umafarm.local;
 /** Quality gate for fixed-size daily screens. It never authorizes a gesture. */
 final class DailyFrames {
     static final int ATTEMPTS=12;
-    static final int STOP_Y=276, STOP_W=164, STOP_H=54, SALE_Y=194;
+    // A small stripe inside the stop button proves the mirrored frame
+    // actually contains this run's overlay on the verified game display.
+    private static final int[] STRIPE={0xfff9fbfd,0xff164e5a,0xffefaa53,0xff59eabd};
+    static int stripe(int i,int seed) {return STRIPE[i<4 ? i : (seed>>>(2*(i-4)))&3];}
+    static boolean sameScreen(FrameHealth.Pixels pixels,int x,int y,int seed) {
+        if (x<0 || y<0 || x+48>720 || y+4>1280) return false;
+        for (int i=0;i<12;i++) {
+            int a=pixels.getPixel(x+4*i+2,y+2),b=stripe(i,seed);
+            for(int shift=0;shift<24;shift+=8)
+                if (Math.abs(((a>>shift)&255)-((b>>shift)&255))>18) return false;
+        }
+        return true;
+    }
+    // Only an active and focused, package-verified game root can propose a
+    // screen. Never transfer a pending action or its screenshot to another one.
+    static boolean displayAllowed(int bound,int candidate,boolean routine,boolean available,
+                                  boolean restricted,boolean focused,boolean active,boolean sameRoot) {
+        return candidate>=0 && (bound<0 || bound==candidate) && available && !restricted &&
+                (candidate==0 || routine) && focused && active && sameRoot;
+    }
+    // Leave both the first inventory delta and the second item clear.
+    static final int STOP_Y=276, STOP_W=164, STOP_H=54, SALE_Y=248;
     // Fixed 720 x 1280 game surface. Keep OCR source regions and taps outside
     // the chosen dock, including text padding and a small edge margin.
     static boolean overlapsStop(boolean left,int x0,int y0,int x1,int y1) {

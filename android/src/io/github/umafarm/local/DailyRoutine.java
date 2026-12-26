@@ -27,6 +27,8 @@ final class DailyRoutine {
         return p.getBoolean("arenaItemsEnabled",false) ? p.getInt("arenaItems",1) : 0;
     }
     private DailyShortcut.Frame stadiumFirst;
+    ShopPolicy exitOrder;
+    private ShopPolicy.Frame firstPrompt;
     private DailyShortcut stadium=new DailyShortcut();
     private final LegendTarget approved;
     private final String approvedButton;
@@ -54,8 +56,13 @@ final class DailyRoutine {
         boolean oldBill=(pending & 1<<RACE)!=0 && p.getLong("ticketsDay",-1)==day;
         String target=oldBill ? p.getString("ticketsTarget","") : "";
         boolean known=target.equals("木星盃") || target.equals("月光賞");
-        String lines=DailyChecklist.runReport(original | visited | review,visited,started,pending,skipped,
+        int checked=flow.saleVerified ? visited | 1<<SHOP : visited;
+        String lines=DailyChecklist.runReport(original | visited | review,checked,started,pending,skipped,
                 known ? target.equals("木星盃") : support);
+        if (flow.saleVerified && (visited & 1<<SHOP)==0)
+            lines+="\n特卖已核对兑换，尚未核实离店";
+        if (flow.shopStep==SHOP_RETURN && flow.reviewedBeforePayment())
+            lines+="\n特卖未兑换，已取消本轮确认";
         if (oldBill && !known) lines=lines.replace(support ? "支援 Pt" : "金币赛","每日竞赛（旧记录缺少赛事）");
         if (oldBill && known && !target.equals(flow.race.target))
             lines+="\n上次预留给"+target+"，本次"+flow.race.target+"未用券";
@@ -210,6 +217,9 @@ final class DailyRoutine {
         return !(job==RACE && receiptOnly) && (original & (1<<job))!=0 && DailyDialog.read(p).pending(job) && (visited & (1<<job))==0;
     }
     boolean enabled(Step s) {
+        if (s.type==SHOP_EXISTING)
+            return (original & 1<<SHOP)!=0 && DailyDialog.read(p).pending(SHOP) &&
+                    flow.atOrderEntry() && DailyFlow.oldOrder().same(s);
         if (s.type==UNVERIFIED && s.job==RACE && receiptOnly)
             return flow.checkingBill() && DailyLedger.remaining(p,day)==flow.priorRemaining &&
                     DailyDialog.read(p).pending(RACE) && (visited & 1<<RACE)==0;
@@ -245,7 +255,11 @@ final class DailyRoutine {
     boolean arenaActive() {return enabled(ARENA) && flow.arena.inProgress();}
 
     String hint() {
+        if (enabled(REWARD) && flow.pendingClaim!=0 && !flow.mailReceipt)
+            return RewardPolicy.NAMES[Integer.numberOfTrailingZeros(flow.pendingClaim)]+"回执 · 不重领";
         if (leavingMissions || flow.awaitingHome()>=0) return "游戏主页";
+        if (flow.cancellingOrder()) return flow.shopStep==SHOP_CANCEL ?
+                "特卖未兑换 · 核对商品列表后返回" : "特卖未兑换 · 仅核对取消按钮";
         if (enabled(SHOP) && flow.leavingSale() && !flow.saleVerified) return "特卖待核对 · 等待兑换完毕和关闭按钮";
         if (flow.routeSale && enabled(SHOP) && flow.shopStep!=0)
             return flow.saleVerified ? "特卖已兑换 · 核对返回" : "限时特卖 · 核对商品和金币";
@@ -284,6 +298,7 @@ final class DailyRoutine {
         boolean title() {return DailyNavigation.START.equals(source) || DailyNavigation.BLINK.equals(source);}
         MissionRoute.Page page;
         ShopPolicy.Frame shop;
+        ShopPolicy.Frame prompt;
         DailyShortcut.Frame arena;
         LegendTarget.Frame sample;
         String button="",venue="";
@@ -405,6 +420,20 @@ final class DailyRoutine {
     private Screen fast(Bitmap image,Ocr reader,long stamp) throws Exception {
         Screen result=new Screen();
         int job=routeJob();
+        DailyPanels panels=panels(image,reader);
+        if (flow.cancellingOrder()) {
+            // Do not scan the background or route back into checkout.
+            result.checked=true;
+            result.reason=hint();
+            if (flow.shopStep==SHOP_CANCEL) {
+                if (panels.saleBackAfterCancel()) result.step=DailyPanels.storeStep(SHOP_RETURN);
+            } else if (exitOrder!=null && panels.saleCancelPrompt()) {
+                result.prompt=ShopReader.exitCandidate(image,reader);
+                if (exitOrder.ownsPrompt(result.prompt)) result.step=DailyFlow.cancelOrder();
+                else result.reason="无法确认是本次特卖的商品和金额，未点取消";
+            }
+            return result;
+        }
         result.source=DailyNavigation.title(image.getWidth(),image.getHeight(),image::getPixel,
                 (x,y,r,b)->reader.read(image,x,y,r,b));
         if (result.title()) {
@@ -412,7 +441,13 @@ final class DailyRoutine {
                 result.step=DailyNavigation.start(job);
             return result;
         }
-        DailyPanels panels=panels(image,reader);
+        if (flow.atOrderEntry() && (original & 1<<SHOP)!=0 &&
+                panels.saleCancelPrompt()) {
+            result.checked=true;
+            result.reason="已在兑换确认页，未操作。请先取消并回主页";
+            result.step=DailyFlow.oldOrder();
+            return result;
+        }
         if (job>=0 && flow.beforeFirstJob()) {
             Step notice=null;
             if (panels.passReminder()) notice=DailyRecovery.passReminder(job);
@@ -485,6 +520,15 @@ final class DailyRoutine {
         if (flow.routeSale && enabled(SHOP) && (flow.leavingSale() || flow.shopStep!=0 ||
                 job>=0 && flow.canReturn(SHOP) && flow.pendingClaim==0 && !waitingJelly)) {
             result.step=panels.store(flow);
+            if (result.step!=null && result.step.type==SHOP_CLOSE) {
+                result.prompt=ShopReader.exitCandidate(image,reader);
+                if (exitOrder==null || !exitOrder.ownsReceipt(result.prompt)) {
+                    result.checked=true;
+                    result.step=null;
+                    result.reason="回执与本单商品或金额未核对，未关闭、未重买";
+                    return result;
+                }
+            }
             if (result.step!=null || flow.leavingSale()) {
                 if (result.step==null) {result.checked=true;result.reason=hint();}
                 return result;
@@ -797,6 +841,7 @@ final class DailyRoutine {
 
     void interrupted() {
         recognized();
+        firstPrompt=null;
         pendingLegend=null;
         stadiumFirst=null;
         flow.interrupted();
@@ -811,6 +856,12 @@ final class DailyRoutine {
         }
         Step s=screen.step;
         boolean matched=flow.pair(s,DailyDialog.read(p),allowed(),captured,now);
+        ShopPolicy.Frame previous=firstPrompt;
+        firstPrompt=screen.prompt;
+        if (s!=null && s.type==SHOP_CANCEL)
+            return matched && exitOrder!=null && exitOrder.cancelPair(previous,screen.prompt);
+        if (s!=null && s.type==SHOP_CLOSE)
+            return matched && exitOrder!=null && exitOrder.receiptPair(previous,screen.prompt);
         if (screen.sample!=null) {
             LegendTarget.Verdict verdict=LegendTarget.compare(approved,pendingLegend,screen.sample);
             matchedLegend=verdict==LegendTarget.Verdict.MATCH && matched ? screen.sample : null;
@@ -851,6 +902,11 @@ final class DailyRoutine {
     }
 
     boolean reserve(Step step,Screen screen) {
+        if (step.type==REWARD_CLOSE && (screen==null || screen.step!=step ||
+                DailyLedger.open(p,day)!=step.value)) return false;
+        if ((step.type==SHOP_CANCEL || step.type==SHOP_RETURN && flow.cancellingOrder()) &&
+                (screen==null || !screen.checked || screen.step!=step || !enabled(step) ||
+                 !flow.cancellingOrder() || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==CLOSE_NOTICE && step.value!=0 &&
                 (screen==null || !screen.checked || screen.step!=step)) return false;
         if (step.type>=EVENT_LIMITED && step.type<=EVENT_EXIT && (!step.same(missions.next(screen.page)) ||
@@ -920,11 +976,17 @@ final class DailyRoutine {
 
     void observed(Context context,Step step) {
         started|=1<<step.job;
+        if (step.type==SHOP_EXISTING) {
+            review|=1<<SHOP;
+            last="启动前已有兑换确认页，未操作。请取消并回主页再启动";
+            return;
+        }
         if (step.type==REWARD_CLOSE && (step.value==0 || step.value==4)) return;
         if (step.type==NO_SALE || step.type==SHOP_RETURN || step.type==SHOP_SOLD_OUT) {
             if (step.type==SHOP_RETURN && !flow.saleVerified) {
                 review|=1<<SHOP;
-                last="已离开兑换页，金额或商品待核对，未重复兑换";
+                last=flow.reviewedBeforePayment() ? "特卖未兑换，已取消确认并点返回" :
+                        "已离开兑换页，金额或商品待核对，未重复兑换";
             }
             if (step.type==SHOP_SOLD_OUT) {skipped|=1<<SHOP;last="特卖列表已兑换，本轮未购买";}
             if (step.type==NO_SALE) {skipped|=1<<SHOP;last="商店未见限定标志，本轮跳过";}

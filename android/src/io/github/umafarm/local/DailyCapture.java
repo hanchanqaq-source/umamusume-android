@@ -123,6 +123,13 @@ final class DailyCapture {
     // confirmation must still agree immediately with the third sample.
     boolean rereadShop() {
         if (shop==null || verifying() || !shop.reread()) return false;
+        return interruptShopPair();
+    }
+
+    // A positive loading label invalidates the pair without consuming a read
+    // retry. Never extend the deadline or resume a reserved confirmation.
+    boolean interruptShopPair() {
+        if (shop==null || verifying()) return false;
         firstSale=null;
         waiting=false;
         return true;
