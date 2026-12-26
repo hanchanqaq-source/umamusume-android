@@ -1,0 +1,25 @@
+name: Arena formation simulation
+on:
+  push:
+    branches: ['codex/v0.6']
+    paths:
+      - 'android/src/io/github/umafarm/local/ArenaFormation.java'
+      - 'tests/android/ArenaFormationTest.java'
+      - '.github/workflows/arena-formation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Run fictional formation cases and offline regression tests
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          test -f tests/android/ArenaFormationTest.java
+          python3 -B -X utf8 tools/check_android.py
