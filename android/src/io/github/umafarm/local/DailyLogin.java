@@ -43,17 +43,44 @@ final class DailyLogin {
         int n=task(app);
         return n>0 && n==task(other);
     }
-    // A stale AccessibilityWindowInfo can outlive a login activity. Invalidate
-    // the local cache, then require a new, full foreground check on a later poll.
+    // MuMu can retain a destroyed welcome window in the system list, even
+    // after the service's own cache is cleared. Never delete an account ID
+    // or treat an empty list / window removal event as a successful login.
     static final class Refresh {
         private long since=-1;
         private int attempts;
+        void interrupted() {since=-1;}
+        void reset() {interrupted();attempts=0;}
         boolean due(long now,boolean overlap) {
             if (!overlap) {since=-1;return false;}
             if (since<0 || now<since) {since=now;return false;}
             if (attempts>=4 || now-since<(1500L<<attempts)) return false;
             attempts++;
             since=now;
+            return true;
+        }
+        int attempts() {return attempts;}
+        boolean cycleOutput() {return attempts==2 || attempts==4;}
+        // A no-op setServiceInfo does not restart the system window observer.
+        // Restore synchronously, even if updating the service throws. Never
+        // run a window check or yield to the event loop between these calls.
+        boolean relist(int flags,int interactive,java.util.function.IntConsumer apply,
+                       java.util.function.BooleanSupplier subscribed) {
+            if ((flags & interactive)==0) return false;
+            try {apply.accept(flags & ~interactive);}
+            finally {
+                // A failed or ignored second IPC must not leave window retrieval
+                // switched off for later runs. Retry only the original settings.
+                boolean restored=false;
+                try {
+                    apply.accept(flags);
+                    restored=subscribed.getAsBoolean();
+                } catch (RuntimeException transientFailure) { /* retry below */ }
+                if (!restored) {
+                    apply.accept(flags);
+                    if (!subscribed.getAsBoolean()) throw new IllegalStateException("window list unavailable");
+                }
+            }
             return true;
         }
     }
@@ -80,6 +107,7 @@ final class DailyLogin {
     private long began,missingSince=-1,stableSince;
     void begin(int id,long now) {
         accountIds.clear();
+        refresh.reset();
         original=id;
         began=now;
         main=login=candidate=-1;
@@ -106,8 +134,9 @@ final class DailyLogin {
         return false;
     }
     boolean mayRead(int id) {
-        return id>=0 && id!=login && (id==original || id==main);
+        return id>=0 && id!=login && !accountWindow(id) && (id==original || id==main);
     }
+    void interrupted() {candidate=-1;refresh.interrupted();}
     // Diagnose a persistent duplicate separately. It never authorizes input.
     static boolean sameSurface(CharSequence title,CharSequence other,boolean application,
                                boolean full,boolean focused,boolean active) {

@@ -1,6 +1,7 @@
 package io.github.umafarm.local;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
 import android.app.KeyguardManager;
 import android.content.SharedPreferences;
@@ -280,19 +281,44 @@ public final class FarmService extends AccessibilityService {
         main.postDelayed(()->pollLogin(token),350);
     }
 
-    private void refreshLoginWindows() {
+    private boolean refreshLoginWindows() {
+        DailyLogin.Refresh refresh=login.refresh;
         verifiedPeer=-1;
         mirror.reset();
-        try {
-            boolean cleared=android.os.Build.VERSION.SDK_INT>=33 && clearCache();
-            if (!cleared) {
-                android.accessibilityservice.AccessibilityServiceInfo info=getServiceInfo();
-                if (info!=null) setServiceInfo(info);
+        if (refresh.cycleOutput()) {
+            // Keep the same consent and VirtualDisplay. Disconnect its output
+            // for the new observation, not just the local accessibility cache.
+            if (!ProjectionProbe.pauseDaily()) {
+                finish("共享画面无法暂停，已保留日常进度");return false;
             }
-            android.util.Log.i("UmaDaily","refresh login windows "+(cleared?"cache":"service"));
-        } catch (RuntimeException e) {
-            android.util.Log.i("UmaDaily","refresh login windows unavailable");
+            outputRestored=false;
         }
+        int flag=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        boolean relisted=false;
+        try {
+            AccessibilityServiceInfo info=getServiceInfo();
+            if (info!=null) {
+                relisted=refresh.relist(info.flags,flag,flags->{
+                    info.flags=flags;
+                    setServiceInfo(info);
+                },()->{
+                    AccessibilityServiceInfo current=getServiceInfo();
+                    return current!=null && (current.flags & flag)!=0;
+                });
+            }
+            if (Build.VERSION.SDK_INT>=33) clearCache();
+        } catch (RuntimeException e) {
+            android.util.Log.i("UmaDaily","login window update failed "+e.getClass().getSimpleName());
+        }
+        // Another accessibility client may keep the old system list alive.
+        // Even a confirmed subscription is not evidence that a window is gone.
+        if (!relisted) {
+            finish("无法恢复窗口列表，请检查助手无障碍服务");return false;
+        }
+        android.util.Log.i("UmaDaily","login windows attempt="+refresh.attempts()+
+                " resubscribed=true outputPaused="+!outputRestored);
+        if (stop!=null) stop.setText("重查登录窗口 "+refresh.attempts()+"/4 · 停止");
+        return true;
     }
     private void pollLogin(int token) {
         if (!valid(token) || login==null) return;
@@ -307,6 +333,7 @@ public final class FarmService extends AccessibilityService {
             if (route==DailyLogin.EXHAUSTED) {finish("本轮已重开两次，进度已保留");return;}
             if (route==DailyLogin.TIMEOUT) {finish("重开后未见游戏窗口，请检查游戏");return;}
             if (route==DailyLogin.WAIT) {
+                login.interrupted();
                 if (owner==DailyLogin.HELPER && !returns.launching() && stop!=null)
                     stop.setText("即将重开游戏 · 停止");
                 main.postDelayed(()->pollLogin(token),300);return;
@@ -321,9 +348,15 @@ public final class FarmService extends AccessibilityService {
                 if (!outputRestored) {finish("共享取图未恢复，进度已保留");return;}
                 if (stop!=null) stop.setText("等待登录窗口恢复 · 停止");
             }
-            if (login.refresh.due(now,status==OVERLAPPED && sharedDaily() && outputRestored))
-                refreshLoginWindows();
             decision=login.poll(now,owner,id,status==CLEAR,status==OVERLAPPED && sharedDaily());
+            if (decision==DailyLogin.WAIT && login.refresh.due(now,
+                    status==OVERLAPPED && inGame && sharedDaily() && outputRestored)) {
+                if (!refreshLoginWindows()) return;
+                // Discard the pre-refresh observation. Never act on a transient
+                // empty list or on a window removal event caused by resubscribing.
+                main.postDelayed(()->pollLogin(token),outputRestored ? 300 : 900);
+                return;
+            }
         } catch (RuntimeException unavailable) { /* never resume on an unverified surface */ }
         if (decision==DailyLogin.WAIT) {
             main.postDelayed(()->pollLogin(token),300);
@@ -341,6 +374,7 @@ public final class FarmService extends AccessibilityService {
             finish("系统共享未恢复，请在游戏主页重新启动日常");return;
         }
         if (inGame && streaming) ProjectionProbe.discardBeforeResume();
+        android.util.Log.i("UmaDaily","login foreground verified after "+login.refresh.attempts()+" refreshes");
         returns.resumed();
         dailyWindow=id;
         login=null;
@@ -639,13 +673,15 @@ public final class FarmService extends AccessibilityService {
             if (login==null && other.getId()!=verifiedPeer) return BLOCKED;
             AccessibilityNodeInfo peer=other.getRoot();
             boolean gameRoot=peer!=null && owner(peer)==DailyLogin.GAME_WINDOW;
-            boolean gamePeer=gameRoot && peer.getWindowId()==other.getId();
+            boolean gamePeer=false;
             boolean signed=login==null || !login.accountWindow(other.getId());
             // MuMu can leave a rootless mirror of the login activity above the focused
             // game. Never use a title alone, or accept a live foreign/account root.
             boolean task=DailyLogin.sameTask(app.toString(),other.toString());
             boolean proxy=peer!=null && peer.getWindowId()==app.getId();
-            if (!gamePeer && DailyLogin.mirrorCandidate(sharedDaily(),
+            // An independent live root can be a real sign-in page, even if its
+            // package matches and its window-state event was coalesced.
+            if (DailyLogin.mirrorCandidate(sharedDaily(),
                     login!=null && outputRestored || verifiedPeer==other.getId(),signed,
                     task,peer==null,gameRoot,proxy)) {
                 gamePeer=mirror.accept(SystemClock.elapsedRealtime(),app.getId(),other.getId());
