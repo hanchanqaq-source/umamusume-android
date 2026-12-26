@@ -17,7 +17,7 @@ final class DailyRecovery {
             if (s.equals("關閉") && Math.abs(x-360)<=28 && y>=750 && y<=1210) closeY=y;
         }
         if (DailyText.sensitive(s) || s.matches(".*(條款|同意|隱私|個人資料|傳輸|下載|綁定|確認|確認要求|驗證|帳號|密碼).*")) unsafe=true;
-        if (s.matches(".*(連線失敗|無法連線|連線錯誤|連線逾時|網路錯誤|网络错误|通訊錯誤).*")) issue="网络异常，请检查连接";
+        if (s.matches(".*(連線失敗|無法連線|連線(?:發生)?錯誤|连线发生错误|連線環境|連線逾時|網路錯誤|网络错误|通訊錯誤).*")) issue="网络异常，请检查连接";
         else if (s.matches(".*(下載|更新版本|強制更新|資料更新).*")) issue="游戏更新，请核对下载";
         else if (s.matches(".*(登入獎勵|登錄獎勵|登入獎金).*")) issue="登录奖励，等待游戏返回";
         else if (s.matches(".*(條款|隱私|驗證|綁定帳號|同意書).*")) issue="账号或条款，请手动核对";
@@ -32,7 +32,18 @@ final class DailyRecovery {
         if (!lightButton || unsafe || !issue.isEmpty() || header.isEmpty() || buttons!=1 || closeY==0) return null;
         return new Step(CLOSE_NOTICE,job,360,closeY,0,header);
     }
+    static Step failedNotice(int job) {
+        return new Step(CLOSE_NOTICE,job,360,1180,1,"公告加载失败");
+    }
+    static Step passReminder(int job) {
+        return new Step(CLOSE_NOTICE,job,202,834,2,"训练通行证提醒");
+    }
+    // Regular and offline variants are the same announcement. The pass
+    // reminder is an independent prompt that may appear right afterwards.
+    static int noticeBit(Step s) {return s.value==2 ? 2 : 1;}
     static boolean valid(Step s) {
+        if (s.value==2) return DailyNavigation.routable(s.job) && passReminder(s.job).same(s);
+        if (s.value==1) return DailyNavigation.routable(s.job) && failedNotice(s.job).same(s);
         return s.type==CLOSE_NOTICE && DailyNavigation.routable(s.job) && s.x==360 &&
                 s.y>=750 && s.y<=1210 && s.value==0 && s.key.matches(NOTICE);
     }

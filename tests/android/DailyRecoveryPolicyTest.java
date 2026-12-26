@@ -11,8 +11,79 @@ public final class DailyRecoveryPolicyTest {
         page.add(button,360,1180);
         return page;
     }
-    public static void main(String[] a) {
+    private static void consecutiveNotices(DailyChecklist d) throws Exception {
+        int[][] points={{96,405,0x84d00a},{553,411,0x7fcd0a},{637,827,0x93d404},
+                {115,817,0xfbfafc},{87,851,0xe8e5ed},{612,860,0x89ce04}};
+        String[] lines={"訓練通行證","訓練通行證的統計期間就快重置了！","關閉","前往訓練通行證"};
+        DailyNavigation.Text text=(x,y,r,b)-> y==386 ? lines[0] : y==465 ? lines[1] :
+                y==810 ? lines[2] : y==809 ? lines[3] : "";
+        DailyPanels panel=new DailyPanels((x,y)->{
+            for(int[] pt:points) if(pt[0]==x && pt[1]==y) return pt[2];
+            return 0;
+        },text,text);
+        check(panel.passReminder() && !panel.failedNotice() && panel.saleNotice()==0);
+        for (String bad:new String[]{"取消","確認","購買","前往",""}) {
+            for(int i=0;i<4;i++){
+                String old=lines[i];lines[i]=bad;check(!panel.passReminder());lines[i]=old;
+            }
+        }
+        for(int[] pt:points) {
+            int old=pt[2];pt[2]=0;check(!panel.passReminder());pt[2]=old;
+        }
+        Step pass=DailyRecovery.passReminder(ARENA);
+        check(pass.x==202 && pass.y==834);
+        for (Step notice:new Step[]{dialog("公告","關閉").close(ARENA,true), DailyRecovery.failedNotice(ARENA)}) {
+            DailyFlow flow=new DailyFlow();
+            flow.submitted(DailyNavigation.start(ARENA));
+            flow.submitted(notice);
+            check(!flow.eligible(DailyRecovery.failedNotice(ARENA),d,15));
+            check(!flow.eligible(new Step(CLOSE_NOTICE,ARENA,519,834,2,pass.key),d,15));
+            check(!flow.pair(pass,d,15,100,130));
+            check(flow.pair(DailyRecovery.passReminder(ARENA),d,15,800,850));
+            flow.submitted(pass);
+            check(!flow.eligible(pass,d,15) && flow.attempted==0 && flow.beforeFirstJob());
+            check(flow.eligible(new Step(HOME,ARENA,525,1220,0,"竞技场"),d,15));
+        }
+    }
+    private static void failedNotice(DailyChecklist d) throws Exception {
+        String[] lines={"公告","關閉","連線發生錯誤。","請在連線環境良好的地方再試一次。"};
+        int[][] points={{90,57,0x83cf0a},{612,57,0x84cf0a},{188,283,0xf9f9f9},{361,1080,0xf9f9f9},
+                {219,1180,0x625d7d},{500,1180,0x625d7d},{359,1144,0x625d7d},{360,1219,0x625d7d}};
+        DailyNavigation.Text labels=(x,y,r,b)->y==36 ? lines[0] : y==1157 ? lines[1] :
+                y==556 ? lines[2] : y==592 ? lines[3] : "";
+        DailyPanels page=new DailyPanels((x,y)->{
+            for (int[] pt:points) if (pt[0]==x && pt[1]==y) return pt[2];
+            return 0;
+        },labels,labels);
+        check(page.failedNotice() && !page.datedNotice());
+        for(int[] pt:points) {
+            int color=pt[2];pt[2]=0;check(!page.failedNotice());pt[2]=color;
+        }
+        String[] unsafe={"登入","重試","是否購買","請先同意條款"};
+        for(int i=0;i<lines.length;i++){
+            String prev=lines[i];lines[i]=unsafe[i];check(!page.failedNotice());lines[i]=prev;
+        }
+        DailyRecovery generic=dialog(lines[0],lines[1]);
+        generic.add(lines[2],360,576);
+        check(generic.close(ARENA,true)==null && generic.reason().contains("网络"));
+        DailyFlow flow=new DailyFlow();
+        flow.submitted(DailyNavigation.start(ARENA));
+        Step failure=DailyRecovery.failedNotice(ARENA);
+        check(!flow.pair(dialog("公告","關閉").close(ARENA,true),d,15,100,130));
+        check(!flow.pair(failure,d,15,800,830));
+        check(flow.pair(DailyRecovery.failedNotice(ARENA),d,15,1500,1540));
+        check(!flow.eligible(new Step(CLOSE_NOTICE,ARENA,360,1070,1,failure.key),d,15));
+        flow.submitted(failure);
+        check(!flow.eligible(failure,d,15) && flow.beforeFirstJob() && flow.attempted==0);
+        check(flow.eligible(new Step(HOME,ARENA,525,1220,0,"竞技场"),d,15));
+        flow=new DailyFlow();
+        flow.submitted(new Step(HOME,ARENA,525,1220,0,"竞技场"));
+        check(!flow.eligible(failure,d,15));
+    }
+    public static void main(String[] a) throws Exception {
         DailyChecklist d=new DailyChecklist(255,5,0,0,0,0);
+        failedNotice(d);
+        consecutiveNotices(d);
         DailyFlow f=new DailyFlow();
         DailyRecovery p=dialog("公告","關閉");
         Step close=p.close(ARENA,true);

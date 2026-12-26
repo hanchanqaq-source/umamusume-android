@@ -1294,7 +1294,7 @@ public final class FarmService extends AccessibilityService {
                     action.type==DailyFlow.UNVERIFIED ? DailyChecklist.NAMES[action.job]+" · 等待回执，不重试" :
                     action.type==DailyFlow.SENT ? "社团 · 核对自己的请求" :
                     action.type==DailyFlow.UNREAD_CANCEL ? "未读邮件 · 核对取消" :
-                    action.type==DailyFlow.CLOSE_NOTICE ? "公告 · 核对关闭" :
+                    action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 核对关闭" :
                     action.type==DailyFlow.EVENT_OPEN ? "核对活动入口" :
                     action.type==DailyFlow.EVENT_SCROLL ? "读取任务进度" :
                     action.type==DailyFlow.EVENT_LIMITED ? "打开限定任务" :
@@ -1394,7 +1394,7 @@ public final class FarmService extends AccessibilityService {
                 }
                 flow.last=action.type==DailyFlow.HIGH_SCORE ? "已确认新高分，继续核对结算" :
                         action.type==DailyFlow.UNREAD_CANCEL ? "已取消邮件提醒，继续日常" :
-                        action.type==DailyFlow.CLOSE_NOTICE ? "已关闭公告，重新识别页面" :
+                        action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 已点关闭，重新识别页面" :
                         action.type==DailyFlow.LOGIN_GIFT ? "登录奖励已显示，继续核对" :
                         action.type==DailyFlow.START_TITLE ? "已点开始，等待进入游戏" :
                         action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :

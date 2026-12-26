@@ -299,7 +299,7 @@ final class DailyRoutine {
         if (seen.step!=null) {
             Step s=seen.step;
             switch(s.type) {
-                case CLOSE_NOTICE:return "游戏公告 · 已找到关闭按钮";
+                case CLOSE_NOTICE:return s.key+" · 已找到关闭按钮";
                 case EVENT_LIMITED:return "任务 · 可查看限定活动";
                 case EVENT_OPEN:case EVENT_EXIT:return "限定活动 · 已识别 "+seen.page.rows.size()+" 组";
                 case EVENT_SCROLL:case EVENT_BACK:return "活动任务 · 已识别 "+seen.page.rows.size()+" 条";
@@ -413,11 +413,19 @@ final class DailyRoutine {
             return result;
         }
         DailyPanels panels=panels(image,reader);
-        if (job>=0 && flow.beforeFirstJob() && light(image,265,1180) && light(image,454,1180) && panels.datedNotice()) {
-            result.checked=true;
-            Step notice=new Step(CLOSE_NOTICE,job,360,1180,0,"公告");
-            if (flow.eligible(notice,DailyDialog.read(p),allowed())) result.step=notice;
-            return result;
+        if (job>=0 && flow.beforeFirstJob()) {
+            Step notice=null;
+            if (panels.passReminder()) notice=DailyRecovery.passReminder(job);
+            else if (light(image,265,1180) && light(image,454,1180)) {
+                if (panels.datedNotice()) notice=new Step(CLOSE_NOTICE,job,360,1180,0,"公告");
+                else if (panels.failedNotice()) notice=DailyRecovery.failedNotice(job);
+            }
+            if (notice!=null) {
+                result.checked=true;
+                if (flow.eligible(notice,DailyDialog.read(p),allowed())) result.step=notice;
+                else result.reason=notice.key+"仍在，未重复点击关闭";
+                return result;
+            }
         }
         boolean loginReceipt=job>=0 && flow.beforeFirstJob() && panels.loginReceipt();
         if (loginReceipt || job>=0 && flow.beforeFirstJob() && panels.loginCalendar()) {
@@ -843,6 +851,8 @@ final class DailyRoutine {
     }
 
     boolean reserve(Step step,Screen screen) {
+        if (step.type==CLOSE_NOTICE && step.value!=0 &&
+                (screen==null || !screen.checked || screen.step!=step)) return false;
         if (step.type>=EVENT_LIMITED && step.type<=EVENT_EXIT && (!step.same(missions.next(screen.page)) ||
                 !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==HOME) {leavingMissions=false;leavePreview="";previewCancelled=false;}

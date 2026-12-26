@@ -36,7 +36,8 @@ final class DailyFlow {
         }
     }
 
-    private boolean submittedAny,noticeClosed,unreadClosed,taskStarted;
+    private boolean submittedAny,unreadClosed,taskStarted;
+    private int noticesClosed;
     boolean beforeFirstJob() {return !taskStarted && completed==0;}
     boolean titleSent;
     // Multiple calendars and receipts can follow each other. Only the two
@@ -241,7 +242,8 @@ final class DailyFlow {
         if (s.type==NO_TICKETS) return (s.job==LEGEND && !legendEntered && legendCourse.isEmpty() && s.key.equals("传奇券已用完") ||
                 s.job==RACE && !race.billed()) && attempted==0 && s.x==0 && s.y==0 && s.value==0;
         if (s.type==CLOSE_NOTICE)
-            return !noticeClosed && claimed==0 && picked==0 && !racing && canReturn(s.job) && DailyRecovery.valid(s);
+            return (noticesClosed & DailyRecovery.noticeBit(s))==0 && claimed==0 && picked==0 && !racing && canReturn(s.job) &&
+                    (s.value==0 || beforeFirstJob() && pendingClaim==0 && attempted==0) && DailyRecovery.valid(s);
         if (s.type==START_TITLE) return canStart(s.job) && DailyNavigation.validStart(s);
         if (s.type==RETURN_HOME) return canReturn(s.job) && DailyNavigation.valid(s) &&
                 (!DailyNavigation.TEAM.equals(s.key) || (completed & 1<<ARENA)!=0) &&
@@ -339,7 +341,7 @@ final class DailyFlow {
         if (s.type==MAIL_OPEN) {mailOpened=true;return;}
         if (s.type==RACE_CLOSE) {resultClosed=true;return;}
         if (roster(s.type)) {race.submit(s);return;}
-        if (s.type==CLOSE_NOTICE) {noticeClosed=true;return;}
+        if (s.type==CLOSE_NOTICE) {noticesClosed|=DailyRecovery.noticeBit(s);return;}
         if (s.type==START_TITLE) {titleSent=true;return;}
         if (s.type==RETURN_HOME) {homeJob=s.job;return;}
         if (s.type==HOME) {homeJob=-1;routes|=1<<s.job;return;}

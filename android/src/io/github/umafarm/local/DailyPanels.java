@@ -144,6 +144,18 @@ final class DailyPanels {
         return label(279,36,436,94).equals("公告") && label(65,106,232,151).matches("更新公告|最新公告")
                 && label(302,1157,424,1204).equals("關閉");
     }
+    // The announcement page can fail while the game itself stays online.
+    // Only this full-page error has a single, wide, non-transactional close.
+    boolean failedNotice() throws Exception {
+        return at(90,57,0x83cf0a) && at(612,57,0x84cf0a) &&
+                at(188,283,0xf9f9f9) && at(361,1080,0xf9f9f9) &&
+                at(219,1180,0x625d7d) && at(500,1180,0x625d7d) &&
+                at(359,1144,0x625d7d) && at(360,1219,0x625d7d) &&
+                label(279,36,436,94).equals("公告") &&
+                label(302,1157,424,1204).equals("關閉") &&
+                label(267,556,453,592).matches("連線發生錯誤[。.]?") &&
+                label(159,592,565,628).matches("請在連線環境良好的地方再試一次[。.]?");
+    }
     static Step loginGift(int job) {
         return new Step(LOGIN_GIFT,job,656,1214,0,"已获得登录奖励");
     }
@@ -183,10 +195,20 @@ final class DailyPanels {
                 ? cancelUnread(job) : null;
     }
 
+    private boolean twoButtonPrompt() {
+        return at(96,405,0x84d00a) && at(553,411,0x7fcd0a) && at(637,827,0x93d404) &&
+                at(115,817,0xfbfafc);
+    }
+    boolean passReminder() throws Exception {
+        return twoButtonPrompt() && at(87,851,0xe8e5ed) && at(612,860,0x89ce04) &&
+                label(245,386,479,438).equals("訓練通行證") &&
+                label(145,465,565,510).matches("訓練通行證的統計期間就快重置了[!！]?") &&
+                label(138,810,266,859).equals("關閉") &&
+                label(400,809,630,859).equals("前往訓練通行證");
+    }
     // Both figures identify the prompt across two reads. Neither authorizes a purchase.
     int saleNotice() throws Exception {
-        if (!at(96,405,0x84d00a) || !at(553,411,0x7fcd0a) || !at(637,827,0x93d404) ||
-                !at(115,817,0xfbfafc) || !at(300,526,0xe7141c) || !at(299,600,0xffb128) ||
+        if (!twoButtonPrompt() || !at(300,526,0xe7141c) || !at(299,600,0xffb128) ||
                 !at(350,451,0xfafafa) || !label(245,386,479,438).equals("限時特賣開放") ||
                 !read(157,814,244,856).equals("取消") || !label(412,811,620,859).equals("前往限時特賣")) return 0;
         String body=label(139,660,585,711),remaining=label(230,743,492,786);
