@@ -37,7 +37,7 @@ final class UraPanel {
         int selected=-1;
         Strip(LinearLayout parent,String[] labels,int margin,IntConsumer choose) {
             LinearLayout row=h.row(parent,margin);
-            row.setBackground(h.shape(0xffe8f0ec,14));
+            row.setBackground(h.shape(0xffd8eee8,14));
             int pad=h.dp(3);
             row.setPadding(pad,pad,pad,pad);
             buttons=new Button[labels.length];
@@ -56,7 +56,7 @@ final class UraPanel {
                 if(selected!=value) {
                     b.setSelected(i==value);
                     b.setTextColor(i==value?WHITE:INK);
-                    b.setBackground(h.shape(i==value?GREEN:0,11));
+                    b.setBackground(i==value?h.theme.tile(RaceTheme.TRAIN,true,11):h.shape(0,11));
                 }
                 b.setEnabled(editable);
             }
@@ -74,21 +74,22 @@ final class UraPanel {
         p=h.getSharedPreferences(UraSession.HISTORY,0);
         path=new Strip(page,new String[]{"小栗帽 · 普通 URA","已保存的计划"},10,i->select(i==0));
         pilot=stack(page);other=stack(page);
-        LinearLayout guide=h.featureCard(pilot);
+        LinearLayout hero=h.card(pilot,WHITE);
+        h.theme.heading(hero,RaceTheme.TRAIN,"种马  ·  普通 URA","小栗帽［星光躍動］");
+        LinearLayout guide=h.theme.body(hero);
         LinearLayout top=h.row(guide,0);
-        LinearLayout info=new LinearLayout(h);
-        info.setOrientation(LinearLayout.VERTICAL);
-        top.addView(info,h.weighted(0));
-        h.label(info,"种马   /   普通 URA",14,MINT,true,0);
-        h.label(info,"小栗帽［星光躍動］",19,WHITE,true,5);
-        h.label(info,"草地一哩 · 前列   主耐力，副智力",13,WHITE,false,4);
         ImageView portrait=new ImageView(h);
         h.runners.dailyPortrait("小栗帽［星光躍動］",portrait);
-        top.addView(portrait,h.dp(61),h.dp(70));
-        go=h.button("启动普通 URA · 15 TP",INK,MINT,v->start.run());
-        guide.addView(go,h.full(12));
-        live=h.label(guide,"",13,WHITE,false,7);
-        live.setGravity(Gravity.CENTER);
+        top.addView(portrait,h.dp(45),h.dp(49));
+        LinearLayout info=new LinearLayout(h);
+        info.setOrientation(LinearLayout.VERTICAL);
+        top.addView(info,h.weighted(9));
+        h.label(info,"草地一哩 · 前列   主耐力，副智力",14,INK,true,0);
+        live=h.label(info,"",13,MUTED,false,3);
+        go=h.action("启动普通 URA · 15 TP",RaceTheme.TRAIN,true,v->start.run());
+        go.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_play,0,0,0);
+        go.setPadding(h.dp(14),0,h.dp(32),0);
+        guide.addView(go,h.full(9));
         LinearLayout panel=h.card(pilot,WHITE);
         h.label(panel,"怎么练",18,INK,true,0);
         mode=new Strip(panel,new String[]{"自动调优","自己调 DIY"},9,this::changeMode);

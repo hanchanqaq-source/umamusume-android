@@ -98,8 +98,11 @@ final class StableDialog {
     }
 
     private void ranked(LinearLayout list,String rows,int current,String skills,int focus) {
-        Report r = list==main && !host.hall.entries.isEmpty() ?
-                host.hall.rank(rows,current,skills,focus) : automatic(rows,current,skills,focus);
+        Report r;
+        if (list==main && !host.hall.entries.isEmpty()) {
+            java.util.List<ArenaLineup.Pick> pool=ArenaTeams.pool(host,rows);
+            r=host.hall.rank(rows,current,skills,focus,ArenaLineup.arrange(pool),host.registered,pool);
+        } else r=automatic(rows,current,skills,focus);
         if (r.rows.isEmpty()) {
             host.label(list,"本机还没有马库记录",16,INK,true,16);
             hint(list,"先录入结算白因子、蓝星和用途。每次打开会重新排序。这里不会扫描或更改游戏。");
@@ -108,7 +111,7 @@ final class StableDialog {
         if (!r.warning.isEmpty()) hint(list,r.warning);
         host.label(list,"共 " + r.rows.size() + " 匹 · 例外复核 " + r.counts[2] +
                 " · 清理候选 " + r.counts[3] + " · 保护 " + r.protectedCount(),16,GREEN,true,14);
-        hint(list,"原标记、大赛马和待核对项受保护。候选只供本人复查，助手不会删除或转籍。");
+        hint(list,"竞技场登记队员、同衣装待核对项、建议首发、原标记和大赛马受保护。助手不会删除或转籍。");
         LinearLayout cards = new LinearLayout(host);
         cards.setOrientation(LinearLayout.VERTICAL);
         list.addView(cards,host.full(0));

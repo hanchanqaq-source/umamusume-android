@@ -19,6 +19,13 @@ public final class ArenaAnchorsTest {
             frame[top+212][243]=0xfffcfbfe;
         }
         check(frame[461][243]!=PURPLE && ArenaAnchors.opponents(pixels));
+        frame[471][110]=0xffd37bde;
+        frame[471][160]=0xffd584e0;
+        frame[471][210]=0xffffffff;
+        check(ArenaAnchors.opponents(pixels));
+        frame[471][160]=PURPLE;
+        check(!ArenaAnchors.opponents(pixels));
+        frame[471][110]=frame[471][210]=PURPLE;
         for (int top=249;top<=789;top+=270) {
             int[] strip=frame[top+222];
             for (int x:new int[]{110,160,210}) {
@@ -33,6 +40,14 @@ public final class ArenaAnchorsTest {
             check(!ArenaAnchors.opponents(pixels));
             frame[top][36]=WHITE;
         }
+        for (int x:new int[]{161,210,259}) frame[541][x]=0xff2893e7;
+        for (int x:new int[]{415,464,513}) frame[541][x]=0xfff33c7d;
+        frame[547][415]=frame[550][161]=WHITE;
+        check(ArenaAnchors.versus(pixels));
+        frame[541][415]=WHITE;
+        check(ArenaAnchors.versus(pixels));
+        frame[541][513]=WHITE;
+        check(!ArenaAnchors.versus(pixels));
         check(!ArenaAnchors.scoreboard(pixels));
         for (int y=190;y<=846;y+=164)
             java.util.Arrays.fill(frame[y],200,480,GREEN);

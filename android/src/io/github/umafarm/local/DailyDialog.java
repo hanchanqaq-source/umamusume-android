@@ -94,20 +94,20 @@ final class DailyDialog {
     }
 
     void build(LinearLayout page) {
-        LinearLayout top=host.featureCard(page);
-        LinearLayout copy=host.featureHeading(top,"今日安排    /    05:00 更新进度",R.drawable.track);
-        summary=host.label(copy,"",21,WHITE,true,5);
-        summary.setAccessibilityHeading(true);
-        following=host.label(top,"",14,0xffe2fff3,false,6);
-        start=host.button("启动日常",INK,MINT,v->startDaily(false));
+        int accent=RaceTheme.DAILY,blue=RaceTheme.INK[accent];
+        LinearLayout hero=host.card(page,WHITE);
+        summary=host.theme.heading(hero,accent,"今日安排  ·  05:00 更新进度","");
+        LinearLayout top=host.theme.body(hero);
+        following=host.label(top,"",14,INK,true,0);
+        start=host.action("启动日常",accent,true,v->startDaily(false));
         LinearLayout run=host.row(top,10);
         LinearLayout.LayoutParams main=host.weighted(0);
         main.weight=1.35f;
         run.addView(start,main);
-        one=host.button("只做一项",INK,WHITE,v->singleTask());
+        one=host.action("只做一项",accent,false,v->singleTask());
         one.setPadding(0,host.dp(6),0,host.dp(6));
         run.addView(one,host.weighted(6));
-        inspect=host.button("只识别",INK,WHITE,v->{
+        inspect=host.action("只识别",accent,false,v->{
             if (!host.canEditScenario()) return;
             if (p.getBoolean("dailyProjection",true)) host.requestProjection(DailyFrames.OBSERVE);
             else host.start("daily_probe");
@@ -117,24 +117,26 @@ final class DailyDialog {
         LinearLayout settings=host.row(top,3);
         share=check(settings,"系统连续读屏",p.getBoolean("dailyProjection",true));
         share.setLayoutParams(host.weighted(0));
-        android.widget.Button info=host.button("？",MINT,0x00000000,v->explainScreen());
+        android.widget.Button info=host.button("？",blue,0x00000000,v->explainScreen());
         info.setMinWidth(0);info.setMinHeight(host.dp(42));info.setPadding(0,0,0,0);
         info.setContentDescription("系统连续读屏有什么用");
         settings.addView(info,new LinearLayout.LayoutParams(host.dp(44),host.dp(44)));
-        android.widget.Button help=host.button("运行说明",MINT,0x00000000,v->guide());
+        android.widget.Button help=host.button("运行说明",blue,0x00000000,v->guide());
         help.setMinHeight(host.dp(40));
         help.setMinWidth(0);help.setTextSize(13);
         help.setPadding(host.dp(8),0,host.dp(3),0);
         settings.addView(help);
         share.setMinHeight(host.dp(38));
-        share.setTextColor(WHITE);
+        share.setTextColor(INK);
         share.setTextSize(14);
-        share.setButtonTintList(android.content.res.ColorStateList.valueOf(MINT));
+        share.setButtonTintList(android.content.res.ColorStateList.valueOf(blue));
         share.setOnClickListener(v->{
             if (host.canEditScenario()) p.edit().putBoolean("dailyProjection",share.isChecked()).apply();
             host.render();
         });
-        report=host.label(top,"",13,0xffffe4a6,false,3);
+        report=host.label(top,"",13,0xff84420b,false,2);
+        report.setBackground(host.shape(0xfffff4df,11));
+        report.setPadding(host.dp(11),host.dp(7),host.dp(11),host.dp(7));
         String[] actions={"选道具","选角色","竞技场设置","选商品","查看活动","地点与材料","领取范围","选比赛"};
         for (int i : new int[]{EVENT,ARENA,CLUB,RACE,LEGEND,SHOP,REWARD,TOUR}) {
             if (i==TOUR) host.label(page,"手动安排",15,MUTED,true,19);
@@ -144,6 +146,8 @@ final class DailyDialog {
             final int id=i;
             LinearLayout line=host.row(tile,0);
             CheckBox toggle=enabled[i]=new CheckBox(host);
+            toggle.setButtonTintList(new android.content.res.ColorStateList(
+                    new int[][]{{android.R.attr.state_checked},{}},new int[]{blue,MUTED}));
             toggle.setText(i==EVENT ? "自动识别活动" : NAMES[i]);
             toggle.setTextColor(INK);
             toggle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -160,7 +164,7 @@ final class DailyDialog {
                 }
                 host.render();
             });
-            config[i]=host.button(actions[i],GREEN,PALE,v->configure(id));
+            config[i]=host.action(actions[i],accent,false,v->configure(id));
             config[i].setTextSize(14);
             config[i].setMinHeight(host.dp(42));
             line.addView(config[i]);
@@ -172,14 +176,20 @@ final class DailyDialog {
             status[i].setTextSize(14);
             status[i].setTextColor(MUTED);
             detail.addView(status[i],host.weighted(8));
-            records[i]=host.button("",GREEN,0x00000000,v->{if (id!=ARENA) receipt(id);});
+            records[i]=host.button("",blue,0x00000000,v->{if (id!=ARENA) receipt(id);});
             records[i].setMinWidth(0);
             records[i].setPadding(host.dp(5),host.dp(4),host.dp(5),host.dp(4));
             records[i].setMinHeight(host.dp(42));
             records[i].setTextSize(13);
             if (i!=ARENA) detail.addView(records[i]);
+            if (i==ARENA) {
+                android.widget.Button team=host.action("一键配队  ·  扫描本机马库",accent,false,v->ArenaTeams.show(host));
+                team.setTextSize(14);
+                team.setMinHeight(host.dp(42));
+                tile.addView(team,host.full(6));
+            }
             if (i==LEGEND) {
-                legendCheck=host.button("",GREEN,PALE,v->{if(host.canEditScenario()) LegendTargetDialog.show(host);});
+                legendCheck=host.action("",accent,false,v->{if(host.canEditScenario()) LegendTargetDialog.show(host);});
                 legendCheck.setTextSize(14);
                 tile.addView(legendCheck,host.full(6));
             }
@@ -302,7 +312,8 @@ final class DailyDialog {
         switch(i) {
             case CLUB:return ClubRequestDialog.summary(host);
             case LEGEND:return legend(host);
-            case ARENA:return d.arenaStatus()+(d.rounds>0 && !d.limited ? " · 已打 "+d.rounds+" 轮" : "")+
+            case ARENA:return d.arenaStatus(p.getBoolean("arenaUseSmall",false),p.getBoolean("arenaAutoSmall",false),
+                    p.getLong("arenaPendingSmall",-1)==d.day)+(d.rounds>0 && !d.limited ? " · 已打 "+d.rounds+" 轮" : "")+
                     "\n第"+ArenaRound.slot(p.getInt("arenaOpponent",3))+"位 · "+
                     (p.getBoolean("arenaAutoShort",true)?"自动缩短":"沿用游戏")+" · "+(p.getBoolean("arenaItemsEnabled",false) ? itemNames(p.getInt("arenaItems",1)) : "不使用道具");
             case RACE:
@@ -361,7 +372,7 @@ final class DailyDialog {
             enabled[i].setChecked(on);
             if (i==SHOP) update(enabled[i],SaleDialog.policy(p)==SaleItems.ALL ? "特卖 · 全部购买" : "限时特卖");
             enabled[i].setTextColor(on ? INK : MUTED);
-            config[i].setTextColor(on ? GREEN : MUTED);
+            config[i].setTextColor(on ? RaceTheme.INK[RaceTheme.DAILY] : MUTED);
             ((android.view.View)status[i].getParent()).setVisibility(on ? 0 : 8);
             if (i==LEGEND) legendCheck.setVisibility(on && !LegendTargetDialog.selected(host).isEmpty() ? 0 : 8);
             if (!on) continue;
@@ -498,8 +509,16 @@ final class DailyDialog {
         CheckBox jelly=check(extra,"允许用小果冻补 RP",p.getBoolean("arenaUseSmall",false));
         EditText budget=counter(extra,"一天最多用几个",d.budget,0);
         ((android.view.View)budget.getParent()).setVisibility(jelly.isChecked()?0:8);
-        jelly.setOnCheckedChangeListener((v,on)->((android.view.View)budget.getParent()).setVisibility(on?0:8));
-        host.label(extra,"1 个补 1 RP，填 0 不补。今天已预留 "+d.refills+" 个。不会使用宝石。",13,MUTED,false,4);
+        CheckBox automatic=check(extra,"RP 用完后自动打开补给并使用",p.getBoolean("arenaAutoSmall",false));
+        automatic.setVisibility(jelly.isChecked()?0:8);
+        jelly.setOnCheckedChangeListener((v,on)->{
+            ((android.view.View)budget.getParent()).setVisibility(on?0:8);
+            automatic.setVisibility(on?0:8);
+            if (!on) automatic.setChecked(false);
+        });
+        host.label(extra,"自动补给每次只用 1 个小果冻，填 0 不补。今天已预留 "+d.refills+" 个。手动补给请自行确认数量，回到大厅后继续。",13,MUTED,false,4);
+        if (p.getLong("arenaPendingSmall",-1)==d.day)
+            host.label(extra,"上次小果冻回执未核实，今天不再自动补给。仍可用自然 RP。",13,0xff95430b,true,4);
         Runnable refresh=()->{
             for(int i=0;i<modes.length;i++) {
                 boolean selected=limited[0]==(i==1);
@@ -601,6 +620,7 @@ final class DailyDialog {
             today(d).putBoolean("arenaItemsEnabled",mask[0]!=0).putInt("arenaItems",mask[0]==0 ? p.getInt("arenaItems",1) : mask[0])
                     .putInt("arenaOpponent",opponent[0]).putBoolean("arenaAutoShort",shortMode.isChecked())
                     .putBoolean("arenaUseSmall",limited[0] && jelly.isChecked() && cap>0)
+                    .putBoolean("arenaAutoSmall",limited[0] && jelly.isChecked() && cap>0 && automatic.isChecked())
                     .putBoolean("arenaLimited",limited[0]).putBoolean("arenaEmpty",false)
                     .putInt("arenaGoal",target).putInt("arenaLimitRP",cap).apply();
             dialog.dismiss();

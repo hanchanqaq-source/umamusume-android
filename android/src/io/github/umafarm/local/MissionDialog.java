@@ -41,7 +41,8 @@ final class MissionDialog {
         }
         MissionBook recent=new MissionBook();
         if (p.getLong("autoScanDay",-1)==d.day) recent.merge(p.getString("autoMissions",""),p.getBoolean("eventSpecial",false));
-        String label=!recent.items.isEmpty() ? "今天读到 "+recent.items.size()+" 条 · 查看进度和做法" :
+        String label=!recent.items.isEmpty() ? (p.getBoolean("autoScanPartial",false)?"部分待核对 · 已读 ":"今天读到 ")+recent.items.size()+" 条 · 查看进度和做法" :
+                p.getLong("autoScanDay",-1)==d.day?"未读到进度 · 待核对":
                 book.items.isEmpty() ? "从主页查限定任务 · 只读进度" :
                 left==0 ? "没有待办，请核对奖励" : next+(left>1 ? "等 "+left+" 项" : "");
         return label+(aim>0 ? " · 培育 "+finished+" / "+aim+" 局" : "");
@@ -68,6 +69,7 @@ final class MissionDialog {
         host.label(hero,"从游戏主页进「任务」看限定活动，读进度和条件。只查活动不会参赛、领奖或花道具。",14,INK,false,5);
         android.widget.Button refresh=host.button("只查活动",WHITE,GREEN,v->runScan());
         hero.addView(refresh,host.full(9));
+        hero.addView(host.button("任务模式怎么用？",GREEN,WHITE,v->guide()),host.full(6));
         special=new CheckBox(host);
         special.setText("显示特殊任务 · 只提醒");
         special.setChecked(prefs.getBoolean("eventSpecial",false));
@@ -113,6 +115,15 @@ final class MissionDialog {
         dialog.getButton(-1).setOnClickListener(v->{if (save()) dialog.dismiss();});
     }
 
+    private void guide() {
+        new AlertDialog.Builder(host).setTitle("任务模式 · 看进度，再安排")
+                .setMessage("1　查限定活动\n点「只查活动」读取进度。也可以勾选日常里的活动识别，让助手在启动时检查。\n\n"+
+                        "2　合并同类次数\n例如两条竞技场参赛任务各差 2 次和 5 次，如果两条能同时累计，先按 5 次估算。胜场、分数和指定条件分开看。\n\n"+
+                        "3　按需执行\n到日常选择竞技场或每日竞赛。需要养马时，到培育确认剧本和目标。查看进度不会代你开局、加次数或改补给。\n\n"+
+                        "4　复查和领奖\n做完再查一次。进度满了还要核对是否可领，领取范围由「任务与邮箱」控制。转籍、购买等只提醒。")
+                .setPositiveButton("知道了",null).show();
+    }
+
     private void runScan() {
         if (!FarmService.connected()) {host.message("请先在首页开启无障碍服务");return;}
         DailyChecklist d=host.jobsEditor.read();
@@ -146,12 +157,20 @@ final class MissionDialog {
             host.label(results,"本次没有读到进度。可以打开活动详情，用下方「读当前页」核对。",14,MUTED,false,9);
             return;
         }
-        host.label(results,(prefs.getBoolean("autoScanPartial",false)?"上次中断 · ":"今天识别 · ")+latest.items.size()+" 条",15,INK,true,9);
+        boolean partial=prefs.getBoolean("autoScanPartial",false);
+        LinearLayout plan=ScenarioDialog.tile(host,results,partial?0xfffff4df:0xffecf2ff,false);
+        host.label(plan,(partial?"只读到部分任务":"今天读到的任务")+"  ·  "+latest.items.size()+" 条",15,INK,true,2);
+        host.label(plan,new MissionPlan(latest.rows()).summary(),14,INK,false,5);
+        if (partial) host.label(plan,"未读全。打开剩余活动详情，再用「读当前页」复核。",13,0xff914619,true,5);
         for (String row:latest.rows()) {
             int split=row.lastIndexOf("  ");
             String name=split>0?row.substring(0,split):row;
             String progress=split>0?row.substring(split+2):"";
-            LinearLayout box=ScenarioDialog.tile(host,results,0xfff2f6f4,false);
+            int type=MissionBook.type(name);
+            boolean met=MissionBook.met(row);
+            LinearLayout box=ScenarioDialog.tile(host,results,type==8?0xfffff4df:met?0xffe6f7ec:0xfff2f6f9,false);
+            host.label(box,MissionBook.TYPES[type]+(type==8?" · 只提醒":met?" · 进度已满":""),13,
+                    type==8?0xff914619:met?GREEN:RaceTheme.INK[0],true,2);
             LinearLayout top=host.row(box,0);
             host.label(top,name,14,INK,true,0).setLayoutParams(host.weighted(0));
             if (!progress.isEmpty()) {

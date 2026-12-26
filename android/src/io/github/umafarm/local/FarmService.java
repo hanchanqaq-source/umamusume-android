@@ -44,6 +44,7 @@ public final class FarmService extends AccessibilityService {
     private long began, uncertainSince, lastTap;
     private long runBegan;
     private int previousTaps;
+    private final DailyFrames.ArenaTaps arenaTaps=new DailyFrames.ArenaTaps();
     private String candidate, sent;
     private Coach plan;
     private UraSession ura;
@@ -309,6 +310,8 @@ public final class FarmService extends AccessibilityService {
         android.content.Intent intent=MainActivity.gameEntry(getPackageManager());
         if (intent==null) {finish("找不到繁中服游戏，进度已保留");return;}
         routine=new DailyRoutine(routine);
+        arenaTaps.result(false);
+        if (!syncSupplyDock()) return;
         dailyWindow=verifiedPeer=-1;
         dailyDock.progress();
         login.begin(-1,now);
@@ -502,6 +505,8 @@ public final class FarmService extends AccessibilityService {
         boolean run = ura!=null || paging || batch || reward || single || "run".equals(mode) || stadium != null || shop || race != null;
         execute = !inspect && run;
         count = 0;
+        arenaTaps.reset();
+        supplyDock=false;
         limit = ura!=null ? 1500 : paging ? 4 : batch ? (routine.enabled(DailyChecklist.ARENA) ? 100 : 32) : race != null ? RaceFlow.LIMIT : shop ? 3 : reward || single || stadium != null ? 1
                 : Math.max(1, Math.min(200, prefs.getInt("limit",10)));
         plan = new Coach(prefs.getString("focus","speed"), prefs.getInt("alternate",-1), prefs.getInt("stamina",40),
@@ -523,7 +528,7 @@ public final class FarmService extends AccessibilityService {
         prefs.edit().putBoolean("running",running).putInt("count",count)
                 .putString("status",line).putString("log",report.substring(0,Math.min(2500,report.length()))).apply();
         if (stop != null) {
-            String mode = execute ? "执行 "+count+"/"+limit : "只读";
+            String mode = execute ? "执行 "+arenaTaps.spent(count)+"/"+limit : "只读";
             if (daily!=null && daily.pages!=null) mode="只翻页 "+count+"/4";
             if (daily != null && daily.legend) mode = daily.bind ? "只读取样" : "只读核对";
             stop.setText(ura==null ? "停止 · "+mode : "停止 "+count);
@@ -579,6 +584,7 @@ public final class FarmService extends AccessibilityService {
         android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
     }
     private long stopMovedAt;
+    private boolean supplyDock;
     private String lastLegendCheck="";
     private final DailyFrames.Dock dailyDock=new DailyFrames.Dock();
     private void moveDailyStop(boolean remember) {
@@ -596,16 +602,22 @@ public final class FarmService extends AccessibilityService {
         routine.stopLeft=left;
         if (remember) prefs.edit().putBoolean("dailyStopLeft",left).apply();
         dailyDock.moved();
+        invalidateDockFrames();
+        if (login==null) stop.setText(remember ? "停止 · 长按换边" : "停止 · 换边重读");
+        android.util.Log.i("UmaDaily",remember ? "dock manual" : "dock clear and reread");
+    }
+    private void invalidateDockFrames() {
         stopMovedAt=SystemClock.elapsedRealtime();
         routine.interrupted();
         worker.execute(()->{if (reader!=null) reader.clearCache();});
         if (streaming) ProjectionProbe.discardBeforeResume();
-        if (login==null) stop.setText(remember ? "停止 · 长按换边" : "停止 · 换边重读");
-        android.util.Log.i("UmaDaily",remember ? "dock manual" : "dock clear and reread");
+    }
+    private boolean syncSupplyDock() {
+        return supplyDock==routine.supplying() || placeDailyDock(false);
     }
     // Keep a single overlay window for the whole daily run. Replacing it can
     // leave the old window in getWindows() after the new button is attached.
-    private boolean shiftShopDock(boolean sale) {
+    private boolean placeDailyDock(boolean sale) {
         if (routine==null || stop==null || !stop.isShown()) {
             finish("停止按钮不可用，已暂停");
             return false;
@@ -613,18 +625,18 @@ public final class FarmService extends AccessibilityService {
         try {
             WindowManager.LayoutParams p=(WindowManager.LayoutParams)stop.getLayoutParams();
             p.gravity=(!sale && routine.stopLeft ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
-            p.y=sale ? DailyFrames.SALE_Y : DailyFrames.STOP_Y;
+            supplyDock=!sale && routine.supplying();
+            p.y=sale ? DailyFrames.SALE_Y : DailyFrames.stopY(supplyDock);
             stop.setLongClickable(!sale);
             stop.setContentDescription(sale ? "轻点停止特卖" : "轻点停止日常，长按左右换边");
             screenWindows().updateViewLayout(stop,p);
         } catch(RuntimeException lost) {
-            finish("特卖切换时无法移动停止按钮，已暂停");
+            finish("无法移动停止按钮，已暂停");
             return false;
         }
         dailyDock.progress();
-        stopMovedAt=SystemClock.elapsedRealtime();
-        if(streaming)ProjectionProbe.discardBeforeResume();
-        android.util.Log.i("UmaDaily",sale?"shop dock enter":"shop dock exit");
+        invalidateDockFrames();
+        android.util.Log.i("UmaDaily",sale?"shop dock enter":supplyDock?"refill dock enter":"daily dock restored");
         return true;
     }
     private void showStop() {
@@ -674,7 +686,7 @@ public final class FarmService extends AccessibilityService {
         if (daily!=null && daily.roster==null) {
             boolean left=routine!=null && !daily.sale() && routine.stopLeft;
             p.gravity=(left ? Gravity.LEFT : Gravity.RIGHT)|Gravity.TOP;
-            p.y=daily.sale() ? DailyFrames.SALE_Y : DailyFrames.STOP_Y;
+            p.y=daily.sale() ? DailyFrames.SALE_Y : DailyFrames.stopY(supplyDock);
             stop.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,18);
             stop.setIncludeFontPadding(false);
             stop.setMaxLines(2);
@@ -1391,7 +1403,6 @@ public final class FarmService extends AccessibilityService {
         if (op.observe || !execute || streaming && !sharedDaily() || !flow.current(this)) {
             finish("前台或日常设置有变化，已暂停");return;
         }
-        if (count>=limit) {finish("本次操作已到上限，请核对进度");return;}
         if (stopMovedAt>=0 && captured<=stopMovedAt+280) {
             flow.interrupted();
             again(400);return;
@@ -1408,6 +1419,14 @@ public final class FarmService extends AccessibilityService {
         op.badFrames=0;
         flow.recovery.accepted();
         DailyFlow.Step action=screen.step;
+        // Tap 100 may have been the return button. Allow the two fresh lobby
+        // reads to settle that round, never another gesture on a spent budget.
+        boolean lobbyReceipt=action!=null && action.type==DailyFlow.RESULT && action.x==0 &&
+                flow.confirmedArenaRound(action);
+        boolean waitingForLobby=action==null && flow.flow.arena.returning();
+        if (!arenaTaps.allows(count,limit,lobbyReceipt || waitingForLobby)) {
+            finish("本次操作已到上限，请核对进度");return;
+        }
         if (!lastLegendCheck.equals(screen.legendCheck)) {
             lastLegendCheck=screen.legendCheck;
             if (!lastLegendCheck.isEmpty()) android.util.Log.i("UmaDaily","legend check="+lastLegendCheck);
@@ -1426,9 +1445,9 @@ public final class FarmService extends AccessibilityService {
         // Move our own view at most once per unrecognized step. A verified target
         // under the dock also requires a new pair before any reservation.
         boolean obscured=action!=null && action.x>0 &&
-                DailyFrames.overlapsStop(flow.stopLeft,action.x,action.y,action.x,action.y);
+                DailyFrames.overlapsStop(flow.stopLeft,supplyDock,action.x,action.y,action.x,action.y);
         if (dailyDock.shouldMove(flow.stopLeft,flow.flow.needsLeftClear(),screen.checked,
-                action==null && (flow.stopLeft || screen.reason.isEmpty()),obscured)) {
+                !supplyDock && action==null && (flow.stopLeft || screen.reason.isEmpty()),obscured)) {
             if (stop==null || !stop.isShown()) {finish("停止按钮不可见，已暂停");return;}
             moveDailyStop(false);
             if (valid(token)) again(480);
@@ -1491,14 +1510,17 @@ public final class FarmService extends AccessibilityService {
             previousTaps+=count;
             began=now;
             count=0;
+            arenaTaps.reset();
             limit=3;
             prefs.edit().putString("mode","shop").apply();
-            if(!shiftShopDock(true))return;
+            if(!placeDailyDock(true))return;
             again(850);
             return;
         }
         if (action.x==0) {
             flow.observed(this,action);
+            if (action.type==DailyFlow.RESULT && action.job==DailyChecklist.ARENA) arenaTaps.result(lobbyReceipt);
+            if (!syncSupplyDock()) return;
             dailyDock.progress();
             op.transition.reset();
             android.util.Log.i("UmaDaily",(action.type==DailyFlow.UNVERIFIED ? "deferred" : "observed")+
@@ -1528,6 +1550,9 @@ public final class FarmService extends AccessibilityService {
                 began=SystemClock.elapsedRealtime();
                 op.transition.reset();
                 flow.delivered(action,began);
+                if (action.job==DailyChecklist.ARENA && (flow.arenaActive() || action.type==DailyFlow.RP_RECEIPT))
+                    arenaTaps.delivered(action.type==DailyFlow.ARENA_JOIN);
+                if (!syncSupplyDock()) return;
                 dailyDock.progress();
                 android.util.Log.i("UmaDaily","submitted action="+action.type+" count="+count+" job="+action.job+
                         (action.type==DailyFlow.CLOSE_NOTICE ? " notice="+action.value : "")+
@@ -1566,7 +1591,10 @@ public final class FarmService extends AccessibilityService {
                         action.type>=DailyFlow.CLUB_OPEN && action.type<=DailyFlow.CHALLENGE_RACE ? action.key :
                         action.job==DailyChecklist.RACE && action.type>=DailyFlow.COURSE && action.type<=DailyFlow.FEWER ? flow.flow.race.hint() :
                         action.type>=DailyFlow.TRIALS && action.job==DailyChecklist.ARENA ? "竞技场 · "+action.key :
+                            action.type==DailyFlow.RP_OPEN ? "0 RP · 核对小果冻库存" :
+                            action.type==DailyFlow.RP_SELECT ? "只选 1 RP 小果冻 · 核对数量" :
                             action.type==DailyFlow.ARENA_REFILL ? "已尝试使用 1 个小果冻，等待 RP 更新" :
+                            action.type==DailyFlow.RP_RECEIPT ? "小果冻已扣 1 个 · 核对大厅 RP" :
                         action.type==DailyFlow.ARENA_JOIN ? "已尝试用 1 RP 参赛，等待赛况" :
                         action.type==DailyFlow.ARENA_RESULT ? "竞技场 · 第 "+action.value+" 场，等结果" :
                         action.type==DailyFlow.HOME ? "已点主页入口，请核对"+DailyChecklist.NAMES[action.job]+"页面" :
@@ -1633,9 +1661,10 @@ public final class FarmService extends AccessibilityService {
         daily=new DailyCapture("daily_flow",null);
         began=SystemClock.elapsedRealtime();
         previousTaps+=count;
+        arenaTaps.reset();
         count=0;limit=routine.enabled(DailyChecklist.ARENA) ? 100 : 32;
         prefs.edit().putString("mode","daily_flow").apply();
-        if(!shiftShopDock(false))return;
+        if(!placeDailyDock(false))return;
         record(result);
         again(1100);
     }

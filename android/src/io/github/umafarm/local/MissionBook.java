@@ -37,6 +37,7 @@ final class MissionBook {
         String s=key(text);
         if (DailyText.sensitive(text)) return 8;
         if (s.matches(".*(活動|事件)(PT|點數|積分).*")) return 0;
+        if (s.matches(".*(指定劇本|劇本|技能|支援卡|因子).*")) return 5;
         if (s.matches(".*(完成培育|完成育成)[0-9]+次.*")) return 1;
         if (s.matches(".*(聲援任務|声援任務|朝日盃FS|希望S|東京大賞典|有馬紀念).*")) return 3;
         if (s.matches(".*(競技場|競技塲|隊伍競技|RP比賽).*")) return 2;
@@ -66,6 +67,9 @@ final class MissionBook {
         if (s.contains("每日競賽")) return times+"在日常勾选每日竞赛，使用现有券";
         if (s.contains("每日傳奇")) return times+"在日常选择每日传奇的对手";
         if (s.contains("完成所有") && s.contains("任務")) return "先完成这一组里的其他任务";
+        if (type(text)==5) return "先核对剧本和技能条件，不能只看培育次数";
+        if (type(text)==2 && s.matches(".*(勝|贏|第1名|第一名).*"))
+            return "先核对胜利条件，参赛一次不一定增加进度";
         if (s.contains("完成培育") || s.contains("完成育成"))
             return times+"按要求完成培育，结算后核对进度";
         if (s.matches(".*(紀念任務|纪念任務|特別任務|聲援任務|特别任務).*") && left>0)

@@ -35,6 +35,8 @@ final class DailyRoutine {
     private final int grade;
     private final boolean met;
     private boolean waitingJelly;
+    private final boolean autoSmall;
+    private final int smallBudget,arenaGoal;
     private long legendOpened,enteredAt;
     private LegendTarget.Frame pendingLegend,matchedLegend;
     private String leavePreview="";
@@ -122,6 +124,9 @@ final class DailyRoutine {
         recovery=new DailyFrames.Recovery();
         DailyChecklist d=DailyDialog.read(p);
         day=d.day;
+        autoSmall=p.getBoolean("arenaAutoSmall",false) && p.getBoolean("arenaUseSmall",false) && d.limited;
+        smallBudget=d.budget;
+        arenaGoal=d.goal;
         int available=mask(c,p,d);
         original=DailyFrames.observe(mode) ? available : DailyFrames.scope(mode,available);
         if ((original & 1<<SHOP)!=0 && !DailyFrames.observe(mode)) {
@@ -180,6 +185,7 @@ final class DailyRoutine {
     // progress and the original selection into a new, independent navigation.
     DailyRoutine(DailyRoutine old) {
         p=old.p;day=old.day;original=old.original;recovery=old.recovery;
+        autoSmall=old.autoSmall;smallBudget=old.smallBudget;arenaGoal=old.arenaGoal;
         receiptOnly=old.receiptOnly;
         if (receiptOnly && (old.visited & 1<<RACE)==0) review|=1<<RACE;
         request=old.request;legend=old.legend;support=old.support;requested=old.requested;
@@ -253,6 +259,8 @@ final class DailyRoutine {
         flow.entryDelivered(s,now);
     }
     boolean arenaActive() {return enabled(ARENA) && flow.arena.inProgress();}
+    boolean supplying() {return waitingJelly && enabled(ARENA);}
+    boolean confirmedArenaRound(Step s) {return enabled(ARENA) && flow.arena.completedHere(s);}
 
     String hint() {
         if (enabled(REWARD) && flow.pendingClaim!=0 && !flow.mailReceipt)
@@ -266,7 +274,8 @@ final class DailyRoutine {
         if (flow.checkingBill() && (visited & 1<<RACE)==0) return "核对"+flow.race.target+"上次用券回执";
         if (enabled(REWARD) && flow.pendingClaim!=0 && routeJob()==REWARD)
             return RewardPolicy.NAMES[Integer.numberOfTrailingZeros(flow.pendingClaim)]+"回执 · 不重领";
-        if (waitingJelly && enabled(ARENA)) return "小果冻确认页";
+        if (waitingJelly && enabled(ARENA)) return flow.arena.restoring()?flow.arena.hint():
+                autoSmall?"竞技场 · 核对 RP":"请手动补给后回竞技场大厅";
         if (flow.choosingItem) return "核对社团请求";
         if (flow.waitingFor(CLUB)) return "社团请求回执";
         if (flow.waitingFor(RACE)) return "每日竞赛结果";
@@ -426,8 +435,47 @@ final class DailyRoutine {
         return null;
     }
 
+    private boolean consent(DailyChecklist d) {
+        return autoSmall && d.day==day && d.pending(ARENA) && d.limited &&
+                d.budget==smallBudget && d.goal==arenaGoal &&
+                p.getBoolean("arenaUseSmall",false) && p.getBoolean("arenaAutoSmall",false);
+    }
+
+    // Never use the generic dialog closer or a background control during a refill.
+    private Screen supply(Bitmap image,Ocr reader,Screen result) throws Exception {
+        result.checked=true;
+        result.reason=hint();
+        DailyChecklist d=DailyDialog.read(p);
+        if (!enabled(ARENA) || flow.pendingClaim!=0 || flow.attempted!=0 || flow.choosingItem) return result;
+        if (!autoSmall) {
+            // In manual mode allow only a verified return to the lobby with usable RP.
+            Step lobby=ArenaScreen.read(image,reader,flow.arena,loadout,arenaIcons);
+            if (lobby!=null && lobby.type==MATCH) result.step=lobby;
+            return result;
+        }
+        if (!consent(d)) return result;
+        if (!flow.arena.restoring()) {
+            Step lobby=ArenaScreen.read(image,reader,flow.arena,loadout,arenaIcons);
+            if (lobby!=null && lobby.type==MATCH) result.step=lobby;
+            if (lobby!=null && lobby.type==EMPTY_RP && "RP".equals(lobby.key) &&
+                    ArenaRefill.emptyBar(image.getWidth(),image.getHeight(),image::getPixel,
+                            (x,y,r,b)->reader.readCaption(image,x,y,r,b))) result.step=ArenaRound.openRp();
+            return result;
+        }
+        ArenaRefill.Evidence e=ArenaRefill.read(image.getWidth(),image.getHeight(),image::getPixel,
+                (x,y,r,b)->reader.readEvent(image,x,y,r,b),(x,y,r,b)->reader.readCaption(image,x,y,r,b));
+        if (e==null) return result;
+        Step step=null;
+        if (e.type==ArenaRefill.LIST) step=ArenaRound.selectSmall(e.before);
+        if (e.type==ArenaRefill.CONFIRM && e.before-e.after==1) step=ArenaRound.restoreOne(e.before);
+        if (e.type==ArenaRefill.RECEIPT && e.before-e.after==1) step=ArenaRound.closeReceipt(e.after);
+        if (step!=null && step.x==e.x && step.y==e.y && flow.arena.accepts(step,d)) result.step=step;
+        return result;
+    }
+
     private Screen fast(Bitmap image,Ocr reader,long stamp) throws Exception {
         Screen result=new Screen();
+        if (waitingJelly) return supply(image,reader,result);
         int job=routeJob();
         DailyPanels panels=panels(image,reader);
         if (flow.cancellingOrder()) {
@@ -800,16 +848,6 @@ final class DailyRoutine {
                 Step receipt=new Step(RESULT,ARENA,0,0,0,title);
                 if (flow.arena.accepts(receipt,DailyDialog.read(p))) {result.step=receipt;return result;}
             }
-            if (!title.isEmpty()) {
-                int[] control=RewardReader.find(image,920,1260,145);
-                if (control!=null) {
-                    String text=RewardReader.control(reader,image,control,23,null);
-                    Step candidate=ArenaRound.button(title,rows,text,control[0],control[1],waitingJelly && p.getBoolean("arenaUseSmall",false));
-                    if (candidate!=null && candidate.type==ARENA_REFILL && flow.arena.accepts(candidate,DailyDialog.read(p))) {
-                        result.step=candidate;return result;
-                    }
-                }
-            }
         }
         for (String line:rows) {
             String v=DailyFlow.normalize(line);
@@ -893,14 +931,16 @@ final class DailyRoutine {
             String data=missions.book.text();
             DailyScanDialog.store(DailyScanDialog.TASKS,data,c);
             p.edit().putString("autoMissions",data).putLong("autoScanDay",day)
-                    .putBoolean("autoScanPartial",!missions.finished).apply();
+                    .putBoolean("autoScanPartial",!missions.finished || missions.partial).apply();
         }
         if (missions.finished) {
             if (n==0) p.edit().putString("autoMissions","").putLong("autoScanDay",day)
-                    .putBoolean("autoScanPartial",false).apply();
+                    .putBoolean("autoScanPartial",true).apply();
+            if (n==0 || missions.partial) review|=1<<EVENT;
             complete(EVENT);
             leavingMissions=routeJob()>=0;
-            return n==0 ? "本次未读到活动进度" : "活动 · 已读 "+n+" 条，回「查看活动」核对";
+            return n==0 ? "未读到活动进度，待核对" :
+                    (missions.partial?"部分活动待核对 · 已读 ":"活动 · 已读 ")+n+" 条，回「查看活动」核对";
         }
         return screen.step.type==EVENT_LIMITED ? "正在打开限定活动" : "活动 · 已读 "+n+" 条";
     }
@@ -939,12 +979,25 @@ final class DailyRoutine {
                 !DailyLedger.reserve(p,day,step.value))) return false;
         if (step.type==SUPPLY && (step.value&loadout)==0) return false;
         if (step.type==ARENA_JOIN && (!flow.arena.picking() || flow.arena.picked()!=loadout)) return false;
-        if (step.type==ARENA_REFILL) {
-            if (!waitingJelly) return false;
+        if (step.type==RP_OPEN || step.type==RP_SELECT || step.type==RP_RECEIPT || step.type==ARENA_REFILL) {
             DailyChecklist d=DailyDialog.read(p);
-            if (!p.getBoolean("arenaUseSmall",false) || !flow.arena.accepts(step,d) ||
-                    !p.edit().putLong("jobsDay",day).putInt("jobsDone",d.done).putInt("arenaRounds",d.rounds)
-                        .putInt("arenaRefills",d.refills+1).commit()) return false;
+            if (!waitingJelly || screen==null || !screen.checked || screen.step!=step ||
+                    !enabled(ARENA) || !consent(d) || !flow.eligible(step,d,allowed())) return false;
+            if (step.type==RP_RECEIPT) {
+                if (p.getLong("arenaPendingSmall",-1)!=day ||
+                        !p.edit().remove("arenaPendingSmall").commit()) return false;
+                waitingJelly=false;
+            } else if (p.getLong("arenaPendingSmall",-1)==day) return false;
+        }
+        if (step.type==ARENA_REFILL) {
+            if (!waitingJelly || !autoSmall || !flow.arena.restoring()) return false;
+            DailyChecklist d=DailyDialog.read(p);
+            if (d.day!=day || !p.getBoolean("arenaUseSmall",false) || !flow.arena.accepts(step,d) ||
+                    p.getLong("arenaPendingSmall",-1)==day) return false;
+            SharedPreferences.Editor reservation=p.edit().putLong("jobsDay",day).putInt("jobsDone",d.done)
+                    .putInt("arenaRounds",d.rounds).putInt("arenaRefills",d.refills+1);
+            reservation.putLong("arenaPendingSmall",day);
+            if (!reservation.commit()) return false;
         }
         if (step.type==LEGEND_SAMPLE && (approved!=null || screen.sample==null || screen.sample!=pendingLegend ||
                 !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
@@ -972,7 +1025,7 @@ final class DailyRoutine {
             if (!reservation.commit()) return false;
         }
         if (step.type==PICK && (saleMode<=0 || step.x!=611 || step.y<500 || step.y>900 || (saleMode & step.value)==0)) return false;
-        if (step.type==ARENA_REFILL || step.type==ARENA_JOIN || step.type==ARENA_RESULT) waitingJelly=false;
+        if (step.type==MATCH || step.type==ARENA_JOIN || step.type==ARENA_RESULT) waitingJelly=false;
         flow.submitted(step);
         if (step.type==PICK && flow.picked==saleMode) visited|=1<<SHOP;
         return true;
@@ -1063,9 +1116,16 @@ final class DailyRoutine {
                 if (d.limited && d.rounds+1>=d.goal) complete(ARENA);
             } else {
                 flow.arena.submit(step);
-                boolean refill=d.limited && d.refills<d.budget && p.getBoolean("arenaUseSmall",false);
+                boolean unresolved=p.getLong("arenaPendingSmall",-1)==day;
+                boolean requested=d.limited && d.refills<d.budget && p.getBoolean("arenaUseSmall",false);
+                boolean blocked=requested && (flow.pendingClaim!=0 || flow.attempted!=0 || flow.choosingItem);
+                boolean refill=!unresolved && requested && !blocked && "RP".equals(step.key) &&
+                        (!autoSmall || consent(d) && flow.eligible(ArenaRound.openRp(),d,allowed()));
                 waitingJelly=refill;
-                last=refill ? "RP 用完，请打开小果冻确认页" : "RP 用完，等自然恢复";
+                last=unresolved?"上次小果冻回执待核对，未重复使用":blocked?"还有未核对的任务，已跳过补给":refill ?
+                        (autoSmall?"RP 用完，核对 1 RP 小果冻":"请手动补给后回竞技场大厅"):requested?
+                        "补给条件未核实，已跳过补给":"RP 用完，等自然恢复";
+                if (unresolved) review|=1<<ARENA;
                 if (!refill) {
                     if (!arenaSettled) skipped|=1<<ARENA;
                     complete(ARENA);

@@ -64,7 +64,7 @@ final class ArenaScreen {
                         at(b,590,743,0xe5e4fc) && at(b,590,1013,0xe5e4fc) && at(b,651,1076,0xffffff))))
                     return round.opponent(rp);
             }
-            if (at(b,161,550,0x2893e7) && at(b,415,547,0xf33c7d) &&
+            if (ArenaAnchors.versus(b::getPixel) &&
                     at(b,100,661,0x69c10c) && at(b,544,661,0x69c10c) && at(b,100,804,0x69c10c) &&
                     at(b,544,804,0x69c10c) && next(b,o,1083) && stadium(b,o) &&
                     text(b,o,46,1063,114,1097).equals("返回")) {

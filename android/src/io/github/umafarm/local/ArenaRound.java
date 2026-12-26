@@ -6,11 +6,21 @@ import static io.github.umafarm.local.DailyFlow.*;
 
 /** Daily team trials use the game's current lineup. No team selection or paid refill. */
 final class ArenaRound {
-    private boolean joined,refilled,advanced;
+    private boolean joined,refilled,advanced,submittedJoin;
     private int lastRace;
     private boolean results;
 
     private int stage,items,expected,skips;
+    private int stock;
+    private boolean zero;
+    private static boolean canRestore(DailyChecklist d) {
+        return d.pending(ARENA) && d.limited && d.refills<d.budget;
+    }
+    static Step openRp() {return new Step(RP_OPEN,ARENA,578,61,0,"0 RP");}
+    static Step selectSmall(int n) {return new Step(RP_SELECT,ARENA,610,321,n,"1 RP");}
+    static Step restoreOne(int n) {return new Step(ARENA_REFILL,ARENA,518,918,1,"small:"+n);}
+    static Step closeReceipt(int n) {return new Step(RP_RECEIPT,ARENA,360,834,n,"1 RP");}
+    boolean restoring() {return stage==RP_OPEN || stage==RP_SELECT || stage==ARENA_REFILL;}
     int opponent=3;
     boolean autoShort=true;
     static int slot(int choice) {return choice>=1 && choice<=3 ? choice : 3;}
@@ -40,11 +50,18 @@ final class ArenaRound {
                 stage==SCOREBOARD || stage==BONUS || stage==PRESENT || stage==RETURN_TEAM;
     }
     boolean returning() {return stage==RETURN_TEAM;}
+    boolean completedHere(Step s) {
+        return submittedJoin && joined && returning() && s!=null && s.type==RESULT && s.job==ARENA &&
+                s.x==0 && s.y==0 && s.value>=0 && s.value<=5 && "队伍竞技场".equals(s.key);
+    }
     boolean picking() {return stage==LINEUP || stage==SUPPLY;}
     int skipAttempt() {return skips;}
     int picked() {return items;}
     String hint() {
         switch(stage) {
+            case RP_OPEN:return "核对小果冻和库存";
+            case RP_SELECT:return "核对使用 1 个小果冻";
+            case ARENA_REFILL:return "等待 1 RP 回执";
             case TRIALS:return "队伍竞赛";
             case MATCH:return "选对手";
             case OPPONENT:return "核对阵容";
@@ -58,6 +75,15 @@ final class ArenaRound {
     }
     boolean accepts(Step s,DailyChecklist d) {
         if (!d.pending(ARENA) || s.job!=ARENA) return false;
+        // Pin the exact balance and page sequence across the two independent reads.
+        if (restoring()) {
+            if (stage==ARENA_REFILL) return refilled && s.same(closeReceipt(stock-1));
+            if (joined || refilled || !canRestore(d)) return false;
+            if (stage==RP_OPEN) return s.value>0 && s.value<=99999 && s.same(selectSmall(s.value));
+            return stock>0 && s.same(restoreOne(stock));
+        }
+        if (s.type==RP_OPEN) return zero && !joined && !refilled && stage==0 &&
+                canRestore(d) && s.same(openRp());
         switch (s.type) {
             case STORY_CLOSE:return !storyDismissed && s.same(DailyPanels.closeStory()) &&
                     (stage==PRESENT || stage==BONUS || stage==SCOREBOARD ||
@@ -89,12 +115,18 @@ final class ArenaRound {
             case ARENA_RESULT:return s.value>=1 && s.value<=5 && s.value>lastRace;
             case RESULT:return stage==RETURN_TEAM || lastRace==5 && stage==ARENA_RESULT;
             case ARENA_NEXT:return results && !advanced && !joined && lastRace==0;
-            case ARENA_REFILL:return !joined && !refilled && lastRace==0 && d.limited && d.refills<d.budget && s.value==1;
+            case ARENA_REFILL:return !joined && !refilled && lastRace==0 && stage==0 && canRestore(d) &&
+                    s.value==1 && "small".equals(s.key) && s.x>=116 && s.x<=612 && s.y>=938 && s.y<=1235;
             case EMPTY_RP:return !joined && lastRace==0 && (stage==0 || stage==TRIALS);
             default:return false;
         }
     }
     void submit(Step s) {
+        zero=s.type==EMPTY_RP && s.x==0 && s.y==0 && s.value==0 && "RP".equals(s.key);
+        if (s.type==RP_OPEN) {stage=RP_OPEN;stock=0;return;}
+        if (s.type==RP_SELECT) {stage=RP_SELECT;stock=s.value;return;}
+        if (s.type==RP_RECEIPT) {stage=0;stock=0;return;}
+        if (s.type==ARENA_REFILL && stage==RP_SELECT) {stage=ARENA_REFILL;refilled=true;return;}
         if (s.type==STORY_CLOSE) {
             // This is not a round receipt. Wait for the return button and the lobby RP.
             storyDismissed=true;
@@ -116,14 +148,14 @@ final class ArenaRound {
         if (s.type==FAST_FORWARD) skips++;
         if (s.type==ALL_RESULTS) joined=true;
         if (s.type>=TRIALS && s.type<=LATER || s.type==ARENA_JOIN || s.type==ARENA_RESULT) stage=s.type;
-        if (s.type==ARENA_JOIN) {joined=true;results=false;}
+        if (s.type==ARENA_JOIN) {submittedJoin=true;joined=true;results=false;}
         if (s.type==ARENA_RESULT) lastRace=s.value;
         if (s.type==ARENA_NEXT) advanced=true;
         if (s.type==ARENA_REFILL) refilled=true;
         if (s.type==RESULT) {
             stage=items=expected=skips=0;
             switched=saleDismissed=recordSeen=storyDismissed=false;
-            joined=false;
+            joined=submittedJoin=false;
             refilled=false;
             advanced=false;
             results=true;

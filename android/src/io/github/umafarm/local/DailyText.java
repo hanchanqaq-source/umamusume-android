@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 final class DailyText {
     private static final Pattern AMOUNT=Pattern.compile("(?:持有數(?:量)?|持有量|擁有數(?:量)?|所持數|持有|持有数量|持有数|持有個數)[：:×x]?(0|[1-9][0-9]{0,5}|[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2})");
     static boolean sensitive(String line) {
+        if (line.matches(".*(转籍|轉讓|交換|交换|消費|消费|招攬|转蛋|轉蛋|抽獎|抽奖|解雇|解僱).*")) return true;
         return line.matches(".*(轉移|转移|移籍|轉會|转会|出售|賣出|卖出|轉籍|解約|解约|繼承轉讓|移除|贈送|赠送|转出|轉讓|轉出|转让|解鎖|解锁|刪除|删除|購買|购买|消耗|寶石|宝石|花費|花费|付費|付费|兌換|兑换|招募|抽卡).*");
     }
     static String find(List<String> lines,boolean tasks,boolean special) {

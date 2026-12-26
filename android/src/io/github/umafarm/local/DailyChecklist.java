@@ -74,9 +74,17 @@ final class DailyChecklist {
     }
 
     String arenaStatus() {
+        return arenaStatus(budget>0,false,false);
+    }
+    String arenaStatus(boolean useSmall,boolean automatic,boolean reserved) {
         String progress=limited ? "活动 · "+rounds+" / "+goal+" 轮" : "现有队伍 · 自然 RP";
-        return progress+(capped() ? " · 已达上限" : empty ? " · 等待恢复" :
-            limited ? " · "+(budget==0 ? "不补 RP" : "补充上限 "+budget+" RP") : "");
+        if (reserved) return progress+" · 补给待核对";
+        if (capped()) return progress+" · 已达上限";
+        if (empty) return progress+" · 等待恢复";
+        if (!limited) return progress;
+        if (!useSmall || budget==0) return progress+" · 不补 RP";
+        if (refills>=budget) return progress+" · 补给已达上限";
+        return progress+(automatic?" · 小果冻 "+refills+" / "+budget:" · 手动补给");
     }
 
     static String sequence(int bits,int first,boolean pt,String separator) {

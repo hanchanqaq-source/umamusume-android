@@ -20,10 +20,17 @@ final class ArenaAnchors {
         // Keep the white corner of every card. Sample below the variable-length name.
         for (int row=0;row<3;row++) {
             int dy=270*row;
+            // Mixed UF and UE opponents have violet and pink strips on the same page.
             if (!near(pixels.getPixel(36,249+dy),0xffffff,18) ||
-                    !strip(pixels,110,471+dy,50,0xa48be5)) return false;
+                    !(strip(pixels,110,471+dy,50,0xa48be5) ||
+                      strip(pixels,110,471+dy,50,0xd585e0))) return false;
         }
         return true;
+    }
+
+    static boolean versus(FrameHealth.Pixels pixels) {
+        // The top edge of each banner is above the player name and clear of the grade badge.
+        return strip(pixels,161,541,49,0x2893e7) && strip(pixels,415,541,49,0xf33c7d);
     }
 
     static boolean scoreboard(FrameHealth.Pixels pixels) {

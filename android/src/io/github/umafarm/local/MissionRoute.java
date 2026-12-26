@@ -23,7 +23,7 @@ final class MissionRoute {
     private final HashSet<String> opened=new HashSet<>(), seen=new HashSet<>();
     private int expect=-1,scrolls,detailScrolls;
     private boolean fromDetail;
-    boolean finished;
+    boolean finished,partial;
     boolean active() {return !finished && expect>=0;}
 
     Step next(Page p) {
@@ -48,6 +48,16 @@ final class MissionRoute {
     void accept(Step s,Page p) {
         if (!valid(s) || !s.same(next(p))) throw new IllegalStateException("Mission page changed");
         book.merge(p.text(),true);
+        if (book.items.size()>=MissionBook.MAX || p.tab==3 && p.rows.isEmpty()) partial=true;
+        if (s.type==EVENT_BACK || s.type==EVENT_EXIT) {
+            for (Map.Entry<String,Integer> e:p.rows.entrySet()) {
+                String k=MissionBook.key(e.getKey());
+                if (!seen.contains(k) && (scrolls>=4 || p.tab==3 && detailScrolls>=2)) partial=true;
+                if (p.tab==1 && !opened.contains(k) && !MissionBook.met(e.getKey()) &&
+                        !DailyText.sensitive(e.getKey()) && (fromDetail || opened.size()>=5 || e.getValue()==0))
+                    partial=true;
+            }
+        }
         if (s.type==EVENT_OPEN) {
             for (Map.Entry<String,Integer> e:p.rows.entrySet())
                 if (e.getValue()==s.y) opened.add(MissionBook.key(e.getKey()));

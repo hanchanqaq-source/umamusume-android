@@ -41,8 +41,10 @@ public final class MainActivity extends Activity {
     private static final String GAME = "com.komoe.umamusumeofficial";
     private static final String[] FOCUS = {"speed", "stamina", "power", "guts", "wisdom"};
     private static final String[] LABELS = {"速度", "耐力", "力量", "毅力", "智力"};
-    static final int INK = 0xff15352f, MUTED = 0xff516761, GREEN = 0xff00765e;
-    static final int WHITE = 0xffffffff, MINT = 0xffa6f2d3, PALE = 0xffe4f2eb;
+    static final int INK = 0xff192f52, MUTED = 0xff51647e, GREEN = 0xff00765e;
+    static final int WHITE = 0xffffffff, MINT = 0xffa6f2d3, PALE = 0xffe1f7ef;
+    final RaceTheme theme = new RaceTheme(this);
+    private ImageView mark;
 
     private static final String[] TABS = {"日常", "培育", "种马", "工具"};
     private static final int[] ICONS = {R.drawable.ic_daily, R.drawable.ic_train,
@@ -54,12 +56,22 @@ public final class MainActivity extends Activity {
     private SharedPreferences plan;
     RunnerPicker runners;
     HallBook hall=new HallBook();
+    RegisteredTeam registered;
+    ArenaForm arenaForm;
+    long hallModified;
     private String hallWarning="";
 
     private void readHall() {
         hallWarning="";
+        hallModified=0;
+        registered=null;
+        arenaForm=null;
         try {
-            hall=HallBook.load(getExternalFilesDir(null));
+            java.io.File dir=getExternalFilesDir(null);
+            hall=HallBook.load(dir);
+            registered=RegisteredTeam.load(dir,hall);
+            arenaForm=ArenaForm.load(dir,registered);
+            if (!hall.entries.isEmpty()) hallModified=new java.io.File(dir,"hall.tsv").lastModified();
         } catch (java.io.IOException | IllegalArgumentException | SecurityException e) {
             hall=new HallBook();
             hallWarning="殿堂快照未通过核对，仅显示手动记录";
@@ -118,10 +130,13 @@ public final class MainActivity extends Activity {
 
     private void buildHeader() {
         LinearLayout header = row(root, 0);
-        header.setPadding(dp(18), dp(12), dp(16), dp(2));
-        ImageView mark = new ImageView(this);
-        mark.setImageResource(getApplicationInfo().icon);
-        header.addView(mark, dp(42), dp(42));
+        header.setPadding(dp(15), dp(10), dp(14), dp(8));
+        header.setBackgroundColor(WHITE);
+        header.setElevation(dp(2));
+        mark = new ImageView(this);
+        mark.setPadding(dp(7),dp(7),dp(7),dp(7));
+        mark.setImageTintList(ColorStateList.valueOf(WHITE));
+        header.addView(mark, dp(40), dp(40));
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(10), 0, dp(6), 0);
@@ -130,7 +145,9 @@ public final class MainActivity extends Activity {
         title.setAccessibilityHeading(true);
         subtitle = label(brand, "", 12, MUTED, false, 0);
         settings = button("", GREEN, PALE, v -> openSettings());
-        settings.setTextSize(14);
+        settings.setTextSize(13);
+        settings.setMinHeight(dp(40));
+        settings.setBackground(new RippleDrawable(ColorStateList.valueOf(0x1800765e),shape(PALE,22),null));
         settings.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_next, 0);
         settings.setPadding(dp(12), 0, dp(4), 0);
         header.addView(settings, WRAP_CONTENT, WRAP_CONTENT);
@@ -143,7 +160,7 @@ public final class MainActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         int width = getResources().getConfiguration().screenWidthDp;
-        int gutter = dp(Math.max(16, (width - 600) / 2));
+        int gutter = dp(Math.max(width<370?10:14, (width - 570) / 2));
         page.setPadding(gutter, 0, gutter, dp(18));
         scroll.addView(page, MATCH_PARENT, WRAP_CONTENT);
         return page;
@@ -167,22 +184,26 @@ public final class MainActivity extends Activity {
         }), weighted(8));
 
         LinearLayout nav = row(root, 0);
-        nav.setPadding(dp(10), dp(6), dp(10), dp(6));
+        nav.setPadding(dp(10), dp(7), dp(10), dp(7));
         nav.setElevation(dp(5));
         nav.setBackgroundColor(WHITE);
         for (int i = 0; i < tabs.length; i++) {
             final int index = i;
             Button tab = tabs[i] = button(TABS[i], MUTED, WHITE, v -> selectPage(index));
             tab.setCompoundDrawablesRelativeWithIntrinsicBounds(0, ICONS[i], 0, 0);
-            tab.setCompoundDrawablePadding(dp(2));
-            tab.setPadding(0, dp(5), 0, dp(5));
+            tab.setCompoundDrawablePadding(dp(1));
+            tab.setPadding(0, dp(4), 0, dp(4));
             tab.setTextSize(13);
-            nav.addView(tab, weighted(i == 0 ? 0 : 4));
+            nav.addView(tab, weighted(i == 0 ? 0 : 6));
         }
     }
 
     void selectPage(int index) {
         currentPage = index;
+        mark.setImageResource(ICONS[index]);
+        mark.setBackground(theme.tile(index,true,13));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{RaceTheme.LIGHT[index],0xfff2f6fc}));
         update(title, new String[]{"日常任务", "培育计划", "种马筛选", "本地工具"}[index]);
         update(subtitle, new String[]{"繁中服 · 0.6 开发版", "选择角色、剧本与目标",
                 "成品马库与本局因子", "只读识别与离线资料"}[index]);
@@ -190,12 +211,9 @@ public final class MainActivity extends Activity {
             boolean selected = index == i;
             pages[i].setVisibility(selected ? View.VISIBLE : View.GONE);
             Button tab = tabs[i];
-            int color = selected ? GREEN : MUTED;
             tab.setSelected(selected);
-            tab.setTextColor(color);
-            tab.setCompoundDrawableTintList(ColorStateList.valueOf(color));
-            tab.setBackground(new RippleDrawable(ColorStateList.valueOf(0x1800765e),
-                    shape(selected ? PALE : WHITE, 15), null));
+            theme.action(tab,i,selected);
+            tab.setCompoundDrawableTintList(ColorStateList.valueOf(selected?WHITE:RaceTheme.INK[i]));
         }
         if (Build.VERSION.SDK_INT >= 33) updateBackHandler();
     }
@@ -293,18 +311,6 @@ public final class MainActivity extends Activity {
         surface.setColors(new int[]{0xff123d35, 0xff116751});
         surface.setOrientation(GradientDrawable.Orientation.TL_BR);
         return box;
-    }
-
-    LinearLayout featureHeading(LinearLayout box, String caption, int drawable) {
-        LinearLayout top = row(box, 0);
-        LinearLayout copy = new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        top.addView(copy, weighted(0));
-        label(copy, caption, 12, MINT, true, 0);
-        ImageView art = new ImageView(this);
-        art.setImageResource(drawable);
-        top.addView(art, dp(59), dp(56));
-        return copy;
     }
 
     private void startUra() {
@@ -597,24 +603,26 @@ public final class MainActivity extends Activity {
     }
 
     private void buildBreeding(LinearLayout page) {
-        LinearLayout stable = featureCard(page);
-        LinearLayout heading = featureHeading(stable, "本机马库    /    标记建议", R.drawable.picks);
-        label(heading, "先看技能，再比蓝星", 21, WHITE, true, 5).setAccessibilityHeading(true);
-        label(stable, "按跑法分别筛选。大赛马单列，未标记也不会被删除。", 14, 0xffe2fff3, false, 6);
+        int accent=RaceTheme.BREED;
+        LinearLayout hero = card(page,WHITE);
+        theme.heading(hero,accent,"本机马库  ·  标记建议","先看技能，再比蓝星");
+        LinearLayout stable=theme.body(hero);
+        label(stable, "按跑法分别筛选。大赛马单列，未标记也不会被删除。", 14, MUTED, false, 0);
         LinearLayout actions = row(stable, 12);
-        actions.addView(button("一键筛选", INK, MINT, v -> StableDialog.show(this)), weighted(0));
-        actions.addView(button("图标含义", WHITE, 0x26ffffff, v -> BreedingDialog.legend(this)), weighted(8));
+        actions.addView(action("一键筛选",accent,true,v -> StableDialog.show(this)), weighted(0));
+        actions.addView(action("图标含义",accent,false,v -> BreedingDialog.legend(this)), weighted(8));
+        stable.addView(action("竞技场一键配队  ·  扫描本机马库",accent,false,v -> ArenaTeams.show(this)),full(8));
         LinearLayout panel = card(page,WHITE);
         LinearLayout summary = row(panel,0);
         summary.setOrientation(LinearLayout.VERTICAL);
         BreedingDialog.summary(this,summary);
-        panel.addView(button("手动核对本局因子",GREEN,PALE,
+        panel.addView(action("手动核对本局因子",accent,false,
                 v -> BreedingDialog.show(this,() -> BreedingDialog.summary(this,summary))),full(12));
         label(panel,"输入结算数据获取建议。游戏内收藏需要自己点。",14,MUTED,false,6);
         LinearLayout review = card(page,WHITE);
         section(review,"训练还差多少").setText("离线试算");
         label(review,"输入当前五维、剩余回合和体力，比较距目标的差距和事件收益。不预测出货率。",14,MUTED,false,7);
-        review.addView(button("试算巅峰杯属性差距",GREEN,PALE,v -> CareerReviewDialog.show(this)), full(10));
+        review.addView(action("试算巅峰杯属性差距",accent,false,v -> CareerReviewDialog.show(this)), full(10));
     }
 
     private void setActionsEnabled(Button[] actions, boolean enabled) {
@@ -625,37 +633,38 @@ public final class MainActivity extends Activity {
     }
 
     private void buildRecognition(LinearLayout page) {
-        LinearLayout test = featureCard(page);
-        LinearLayout heading = featureHeading(test, "离线自检    /    不进游戏", R.drawable.recognition);
-        label(heading, "本机运行检查", 21, WHITE, true, 5).setAccessibilityHeading(true);
-        label(test, "本机核对任务、邮箱、竞赛券和角色碎片。", 14, 0xffe2fff3, false, 6);
-        test.addView(button("检查日常识别", INK, MINT, v -> DailyCheck.open(this)), full(12));
+        int accent=RaceTheme.TOOLS;
+        LinearLayout hero=card(page,WHITE);
+        theme.heading(hero,accent,"离线自检  ·  不进游戏","本机运行检查");
+        LinearLayout test=theme.body(hero);
+        label(test, "本机核对任务、邮箱、竞赛券和角色碎片。", 14, MUTED, false, 0);
+        test.addView(action("检查日常识别",accent,true,v -> DailyCheck.open(this)), full(10));
 
         LinearLayout panel = card(page, WHITE);
         section(panel, "识别游戏画面").setText("只读测试");
         label(panel, "切到游戏后读取当前画面。测速只比较取图和识别耗时。", 14, MUTED, false, 6);
-        Button check = button("检查当前画面", WHITE, GREEN, v -> start("screen"));
+        Button check = action("检查当前画面",accent,true,v -> start("screen"));
         panel.addView(check, full(12));
         LinearLayout speed = row(panel, 8);
-        Button probe = button("无障碍测速", GREEN, PALE, v -> start("probe"));
-        Button share = button("共享取图测速", GREEN, PALE, v -> requestProjection());
+        Button probe = action("无障碍测速",accent,false,v -> start("probe"));
+        Button share = action("共享取图测速",accent,false,v -> requestProjection());
         speed.addView(probe, weighted(0));
         speed.addView(share, weighted(8));
         probes = new Button[]{check, probe, share};
-        ordinaryButton = button("", GREEN, PALE, v -> ordinaryDialog());
+        ordinaryButton = action("",accent,false,v -> ordinaryDialog());
         panel.addView(ordinaryButton, full(8));
 
         LinearLayout library = card(page, WHITE);
         section(library, "事件与资料").setText("仅本机");
-        library.addView(button("查攻略资料 · 手动补充",WHITE,GREEN,v -> ReferenceDialog.open(this)),full(9));
-        library.addView(button("数据列表与用途",GREEN,PALE,v -> DataGuide.open(this)),full(8));
+        library.addView(action("查攻略资料 · 手动补充",accent,true,v -> ReferenceDialog.open(this)),full(9));
+        library.addView(action("数据列表与用途",accent,false,v -> DataGuide.open(this)),full(8));
         label(library, "遇到有两个选项的事件时，用 OCR 读取屏幕文字，并连续看两张图核对。查不到规则的会记到本机，方便你补充。", 14, MUTED, false, 7);
-        calibration = button("", GREEN, PALE, v -> editEvent());
+        calibration = action("",accent,false,v -> editEvent());
         library.addView(calibration, full(12));
         LinearLayout resources = row(library, 8);
-        resources.addView(button("未匹配事件", GREEN, PALE,
+        resources.addView(action("未匹配事件",accent,false,
                 v -> EventNotebookDialog.show(this)), weighted(0));
-        resources.addView(button("规则库与导入", GREEN, PALE,
+        resources.addView(action("规则库与导入",accent,false,
                 v -> openLibrary(null)), weighted(8));
     }
 
@@ -1222,9 +1231,15 @@ public final class MainActivity extends Activity {
     LinearLayout card(LinearLayout parent, int background) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(shape(background, 20));
-        box.setPadding(dp(18), dp(18), dp(18), dp(18));
-        parent.addView(box, full(14));
+        GradientDrawable face=shape(background,18);
+        if (background==WHITE) {
+            face.setStroke(1,0xffd6e3f2);
+            box.setElevation(dp(2));
+            box.setOutlineSpotShadowColor(0xff708daf);
+        }
+        box.setBackground(face);
+        box.setPadding(dp(16), dp(15), dp(16), dp(15));
+        parent.addView(box, full(11));
         return box;
     }
 
@@ -1259,6 +1274,14 @@ public final class MainActivity extends Activity {
         TextView label = text(value, size, color, bold);
         parent.addView(label, full(margin));
         return label;
+    }
+
+    Button action(String title,int page,boolean vivid,View.OnClickListener click) {
+        Button b=button(title,INK,WHITE,click);
+        theme.action(b,page,vivid);
+        b.setMinWidth(0);
+        b.setPadding(dp(8),dp(7),dp(8),dp(7));
+        return b;
     }
 
     Button button(String title, int color, int fill, View.OnClickListener click) {

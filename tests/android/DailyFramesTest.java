@@ -7,7 +7,39 @@ import static io.github.umafarm.local.DailyFlow.*;
 public final class DailyFramesTest {
     private static void check(boolean ok) {if (!ok) throw new AssertionError("daily frames");}
     private static boolean visible(GameViewport.Source s) {return GameViewport.daily(720,1280,s)!=null;}
+    private static void arenaLimits() {
+        DailyFrames.ArenaTaps taps=new DailyFrames.ArenaTaps();
+        int count=9; // other daily tasks must stay charged
+        for (int round=0;round<250;round++) {
+            for (int i=0;i<16;i++) {
+                check(taps.allows(count,100,false));
+                taps.delivered(i==7);
+                count++;
+            }
+            check(taps.spent(count)==25);
+            taps.result(true);
+            check(taps.spent(count)==9);
+        }
+        taps.delivered(false);
+        taps.result(true); // resumed at the results without a delivered join
+        check(taps.spent(++count)==10);
+        taps.delivered(true);
+        taps.result(false); // plain text, no verified lobby
+        check(taps.spent(++count)==11);
+        for (int i=0;i<89;i++) {taps.delivered(i==5);count++;}
+        check(!taps.allows(count,100,false));
+        check(taps.allows(count,100,true)); // the last tap returned to the lobby
+        check(!taps.allows(count+1,100,true));
+        taps.result(true);
+        check(taps.spent(count)==11);
+        taps.reset();
+        check(taps.spent(0)==0 && !taps.allows(32,32,true));
+        taps.delivered(true);
+        taps.reset();
+        check(!taps.allows(100,100,true));
+    }
     public static void main(String[] args) {
+        arenaLimits();
         FrameHealth.Pixels stripe=(x,y)->y>=80 && y<84 && x>=70 && x<118 ?
                 DailyFrames.stripe((x-70)/4,9751) : 0;
         check(DailyFrames.sameScreen(stripe,70,80,9751));
@@ -90,6 +122,17 @@ public final class DailyFramesTest {
         check(DailyFrames.SALE_Y>229 && DailyFrames.SALE_Y+DailyFrames.STOP_H<316);
         check(DailyFrames.overlapsStop(true,15,262,90,289));
         check(DailyFrames.overlapsStop(false,563,280,654,318));
+        check(DailyFrames.overlapsStop(false,false,610,321,610,321));
+        check(DailyFrames.overlapsStop(true,false,89,299,89,299));
+        for (boolean left:new boolean[]{true,false}) {
+            // List item, use, confirmation, receipt, and empty RP lobby.
+            for (int[] r:new int[][]{{55,271,397,374},{575,305,649,349},{150,316,602,347},
+                    {79,896,630,954},{145,683,620,868},{18,28,601,192},{219,715,426,865},
+                    {46,1063,114,1097},{314,1160,410,1204}})
+                check(!DailyFrames.overlapsStop(left,true,r[0],r[1],r[2],r[3]));
+            check(DailyFrames.overlapsStop(left,true,0,990,720,1044));
+            check(!DailyFrames.overlapsStop(left,false,0,990,720,1044));
+        }
         check(!DailyFrames.overlapsStop(true,453,354,654,379));
         check(!DailyFrames.overlapsStop(false,15,262,90,289));
         for (int[] region : new int[][]{

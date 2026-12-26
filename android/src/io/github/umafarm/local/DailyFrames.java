@@ -25,11 +25,36 @@ final class DailyFrames {
     }
     // Leave both the first inventory delta and the second item clear.
     static final int STOP_Y=276, STOP_W=164, STOP_H=54, SALE_Y=248;
+    // In the refill list the normal left dock covers the bottle, the right one covers Use.
+    static int stopY(boolean supplying) {return supplying ? 990 : STOP_Y;}
     // Fixed 720 x 1280 game surface. Keep OCR source regions and taps outside
     // the chosen dock, including text padding and a small edge margin.
     static boolean overlapsStop(boolean left,int x0,int y0,int x1,int y1) {
-        return y1>=STOP_Y-4 && y0<=STOP_Y+STOP_H+4 &&
+        return overlapsStop(left,false,x0,y0,x1,y1);
+    }
+    static boolean overlapsStop(boolean left,boolean supplying,int x0,int y0,int x1,int y1) {
+        int y=stopY(supplying);
+        return y1>=y-4 && y0<=y+STOP_H+4 &&
                 (left ? x0<=STOP_W+4 : x1>=720-STOP_W-4);
+    }
+
+    // Keep total taps for the log. Only a verified return from a race entered by
+    // this run releases its own taps. Other jobs and incomplete rounds stay charged.
+    static final class ArenaTaps {
+        private int settled,open;
+        private boolean entered;
+        void delivered(boolean join) {open++;entered|=join;}
+        int spent(int total) {return total-settled;}
+        boolean allows(int total,int limit,boolean readingLobby) {
+            int n=spent(total);
+            return n<limit || n==limit && entered && readingLobby;
+        }
+        void result(boolean lobbyReceipt) {
+            if (entered && lobbyReceipt) settled+=open;
+            open=0;
+            entered=false;
+        }
+        void reset() {settled=0;result(false);}
     }
     // Only one exploratory move while waiting on the same step. A previous
     // title-screen move must not disable recovery later in the run.
