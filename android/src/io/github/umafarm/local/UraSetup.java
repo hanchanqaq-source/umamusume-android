@@ -18,6 +18,14 @@ final class UraSetup {
     private int turns,guide;
     private String last="",candidate="";
     private long sent,seen;
+    void interrupted() {
+        candidate="";
+        seen=0;
+        preview=null;
+        pairPreview=null;
+        reviewPage=-1;
+        selector.interrupted();
+    }
     private UraStep tap(UraFrame f,int x,int y,String label,int delay) {
         if(last.equals(label) && (label.contains("登录") || label.contains("标题") || f.now-sent<15000)) return UraStep.waitFor("等待 · "+label,350);
         if (!label.equals(candidate) || f.now-seen>5500) {
@@ -29,14 +37,21 @@ final class UraSetup {
     }
     private UraStep cards(UraFrame f) throws Exception {
         int slot=UraTeam.slot(f);
-        if (!UraTeam.deckPage(f) || slot==lastPage) {
+        boolean preset=UraTeam.presetPage(f);
+        if ((!preset && !UraTeam.deckPage(f)) || slot==lastPage) {
             candidate="";
             reviewPage=-1;
             if (slot>0 && slot==lastPage && f.now-pageAt>12000)
                 return UraStep.stop("牌组分页未变化，未重复翻页或开局");
             return UraStep.waitFor("等待支援卡分页稳定",340);
         }
-        UraTeam.Deck team=UraTeam.deck(f);
+        if (parents==null) {
+            if (f.text(45,1050,116,1106).equals("返回"))
+                return tap(f,76,1077,"返回双亲页重新核对编组",1200);
+            candidate="";
+            return UraStep.waitFor("核对返回双亲页的按钮",420);
+        }
+        UraTeam.Deck team=preset ? null : UraTeam.deck(f);
         if(pool==null)pool=UraDeckPool.from(f.context);
         boolean complete=team!=null && f.green(292,1082) && f.text(289,1046,441,1103).equals("開始培育");
         // A page dot can change before the artwork, levels or action button.
@@ -49,7 +64,7 @@ final class UraSetup {
             ready=complete;
             return UraStep.waitFor("核对第 "+slot+" 套支援卡",200);
         }
-        if (!complete && (goingBack<0 || slot==goingBack) && f.now-reviewAt<2400)
+        if (!preset && !complete && (goingBack<0 || slot==goingBack) && f.now-reviewAt<2400)
             return UraStep.waitFor("等待第 "+slot+" 套支援卡完整显示",350);
         if (origin<0) origin=slot;
         if (goingBack<0) {
@@ -80,7 +95,8 @@ final class UraSetup {
             // candidate for this page only, still requiring two visible reads.
             return UraStep.waitFor("等待牌组右侧翻页箭头",350);
         }
-        UraStep step=tap(f,693,571,(complete?"已核对第 ":"未核实，跳过第 ")+slot+" 套，查看下一套",1150);
+        UraStep step=tap(f,693,571,preset ? "跳过租借预设，查看下一套" :
+                (complete?"已核对第 ":"未核实，跳过第 ")+slot+" 套，查看下一套",1150);
         if (step.kind==UraStep.TAP) {turns++;lastPage=slot;pageAt=f.now;}
         return step;
     }
@@ -153,11 +169,38 @@ final class UraSetup {
         candidate="";
         return UraStep.waitFor("仅允许 15 自然 TP，请核对费用、余额和道具",420);
     }
+    private boolean returnedHome;
+    private UraStep fromDaily(UraFrame f,DailyPanels panels) throws Exception {
+        if (returnedHome || guide!=0 || parents!=null || pool!=null) return null;
+        String source=DailyNavigation.source(720,1280,f::pixel,
+                (x,y,r,b)->f.ocr.readEvent(f.b,x,y,r,b));
+        int x=DailyNavigation.X,y=DailyNavigation.Y;
+        if (source.isEmpty() && MissionCards.tab(f.b,f.ocr)>=0) {
+            source=DailyNavigation.TASKS;
+            x=79;y=1081;
+        }
+        if (source.isEmpty() && DailyNavigation.homeIcon(f::pixel)) {
+            DailyFlow.Step arena=ArenaScreen.read(f.b,f.ocr,new ArenaRound(),0,null);
+            if (arena!=null && (arena.type==DailyFlow.EMPTY_RP || arena.type==DailyFlow.MATCH))
+                source=DailyNavigation.TEAM_LOBBY;
+            else if (panels.canLeaveRace()) source=DailyNavigation.COURSES;
+            else if (panels.menu(DailyChecklist.RACE)!=null) source=DailyNavigation.HUB;
+            else if (panels.clubHome()) source=DailyNavigation.SOCIETY;
+        }
+        if (source.isEmpty()) return null;
+        UraStep step=tap(f,x,y,source+" · 回主页核对培育入口",1300);
+        if (step.kind==UraStep.TAP) returnedHome=true;
+        return step;
+    }
+    static final String TITLE="游戏标题 · 进入";
     UraStep read(UraFrame f) throws Exception {
         if (DailyNavigation.START.equals(DailyNavigation.title(720,1280,f.b::getPixel,f::alt)))
-            return tap(f,360,1125,"游戏标题 · 进入",1500);
+            return tap(f,360,1125,TITLE,1500);
         DailyPanels panels=DailyRoutine.panels(f.b,f.ocr);
-        if (panels.datedNotice()) return tap(f,360,1180,"关闭游戏公告",1350);
+        if (parents==null && pool==null && guide==0) {
+            DailyFlow.Step notice=DailyRoutine.openingNotice(f.b,panels,DailyChecklist.REWARD);
+            if (notice!=null) return tap(f,notice.x,notice.y,"关闭"+notice.key,1350);
+        }
         if (panels.loginCalendar()) return tap(f,656,1214,"今日登录奖励 · 继续",1500);
         if (panels.loginReceipt()) return tap(f,656,1214,"登录奖励已到账 · 继续",1210);
         if (f.green(24,74) && f.text(264,36,462,88).equals("最後確認")) return confirm(f);
@@ -191,7 +234,7 @@ final class UraSetup {
         }
         if(f.text(474,1067,611,1131).equals("培育") && f.text(584,45,711,107).equals("選單"))
             return tap(f,543,1098,"主页进入培育",1180);
-        return null;
+        return fromDaily(f,panels);
     }
     UraStep intro(UraFrame f,boolean fresh) throws Exception {
         if (f.green(255,922) && f.text(241,302,494,352).equals("事件縮短設定")

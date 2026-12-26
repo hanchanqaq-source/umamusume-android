@@ -6,6 +6,7 @@ final class UraParents {
     private UraTeam.Pair preview;
     private String prior="",summary="";
     private long seen;
+    void interrupted() {preview=null;prior="";seen=0;}
 
     UraParents(HallBook hall) {
         plan=UraLineup.automatic(hall);

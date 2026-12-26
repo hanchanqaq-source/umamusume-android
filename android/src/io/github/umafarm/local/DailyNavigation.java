@@ -5,7 +5,7 @@ import static io.github.umafarm.local.DailyFlow.*;
 
 /** Only leave a recognized, unobscured tab via the game's own central home button. */
 final class DailyNavigation {
-    private static final int X=358, Y=1216;
+    static final int X=358, Y=1216;
     private static final String DRAW="转蛋", FORM="编组强化";
     static final String SOCIETY="社团大厅", TASKS="任务列表", TEAM_LOBBY="竞技场大厅";
     static final String HUB="竞赛大厅", CHALLENGE_MENU="每日挑战", COURSES="赛事列表";

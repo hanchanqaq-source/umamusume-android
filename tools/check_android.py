@@ -38,7 +38,16 @@ def main():
             "-d", classes, "-sourcepath", str(SOURCE), *map(str, suites))
         for suite in suites:
             run(tool("java"), "-Dfile.encoding=UTF-8", "-cp", classes, PACKAGE + "." + suite.stem)
-    print(f"PASS: {len(suites)} JVM suites + synthetic contract. No Android device test.")
+    # Run frame fixtures separately so the JVM-only pixel source cannot shadow
+    # the real Android UraFrame in another suite or in the application.
+    frames = TESTS / "frames"
+    with TemporaryDirectory(prefix="umafarm-frames-") as classes:
+        run(tool("javac"), "-encoding", "UTF-8", "--release", "8", "-proc:none",
+            "-d", classes, "-sourcepath", str(frames),
+            str(SOURCE.joinpath(*PACKAGE.split("."), "UraTeam.java")),
+            str(frames / "UraDeckPageTest.java"))
+        run(tool("java"), "-cp", classes, PACKAGE + ".UraDeckPageTest")
+    print(f"PASS: {len(suites)+1} JVM suites + synthetic contract. No Android device test.")
 
 
 if __name__ == "__main__":

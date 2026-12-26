@@ -18,6 +18,15 @@ final class UraSession {
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
     private Map<String,byte[]> colors;
     private volatile boolean entered;
+    private boolean leftTitle;
+    private volatile boolean titleSent;
+    boolean beforeSetup() {return !entered && !leftTitle;}
+    // Called in OCR queue order after the invalidated frame has finished.
+    void interrupted(boolean login) {
+        stillSince=0;
+        if (login && beforeSetup()) setup=null;
+        else if (setup!=null) setup.interrupted();
+    }
     private volatile long submitted;
     private long stillSince;
     private String previous="未见已核实的游戏页";
@@ -30,12 +39,19 @@ final class UraSession {
         settings=UraSettings.read(prefs);
         int decisions=0;
         if(entered) {
+            // A restored paid-in run never returns to selection, but can
+            // still encounter the intro before training or a race.
+            setup=new UraSetup();
             decisions=prefs.getInt("runDecisions",-1);
             if(decisions<0) decisions=UraRecap.decisions(prefs.getString("trace",""));
         }
         training=new UraTraining(settings.policy,decisions);
     }
     boolean reserve(UraStep step) {
+        if (!entered) {
+            if (UraSetup.TITLE.equals(step.msg)) titleSent=true;
+            else leftTitle=true;
+        }
         if(!UraSetup.SUBMIT.equals(step.msg)) return true;
         if (entered || setup==null || prefs.getBoolean("started",false)) return false;
         String header=setup.confirmation()+"练法 · "+settings.description()+"\n";
@@ -126,6 +142,7 @@ final class UraSession {
                 setup=new UraSetup(hall);
             }
             step=setup.read(f);
+            if (titleSent && UraSetup.TITLE.equals(step.msg)) step=UraStep.waitFor("等待登录完成",500);
         }
         else if (step==null) {
             if (!underway && submitted==0) step=skills.recover(f);

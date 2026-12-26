@@ -106,10 +106,21 @@ final class UraTeam {
         return slot(f)>0;
     }
 
+    // The final cyan page advertises a rental preset. It can be browsed past
+    // but must never be scored or accepted as one of the user's saved decks.
+    static boolean presetPage(UraFrame f) {
+        if (slot(f)!=11) return false;
+        for(int x=145;x<=445;x+=60) {
+            int c=f.pixel(x,213);
+            if(red(c)>85 || green(c)<155 || blue(c)<200 || blue(c)<green(c)+12) return false;
+        }
+        return true;
+    }
+
     // The right chevron shifts horizontally. Require both sides of the green
     // outline and the white middle at the same offset before browsing.
     static boolean nextArrow(UraFrame f) {
-        if(!deckPage(f))return false;
+        if(!deckPage(f) && !presetPage(f))return false;
         // At the rightmost offset the middle row checks pixel 719 including tolerance.
         for(int x=664;x<=683;x++) {
             int matches=0;

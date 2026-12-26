@@ -27,6 +27,9 @@ public final class FarmService extends AccessibilityService {
     private TextView stop;
     private int boundScreen=-1;
     private int stripeSeed,missingStripe;
+    private boolean verifiedStripe;
+    private boolean checkGameScreen() {return routine!=null || ura!=null && trainingStream();}
+    private String screenLog() {return ura==null ? "UmaDaily" : "UmaUra";}
     private boolean needSharedScreen;
     private android.content.Context displayContext;
     private int screenId() {return boundScreen<0 ? Display.DEFAULT_DISPLAY : boundScreen;}
@@ -45,7 +48,7 @@ public final class FarmService extends AccessibilityService {
     private Coach plan;
     private UraSession ura;
     private String uraLast="";
-    private long uraLastFrame;
+    private DailyFrames.StreamWatch uraWatch;
     private ScreenReview review;
     private DailyShortcut stadium;
     private RaceFlow race;
@@ -148,7 +151,12 @@ public final class FarmService extends AccessibilityService {
     private boolean dailyRunning() {
         return running && execute && routine!=null && daily!=null && daily.batch && !daily.observe && !daily.sale();
     }
-    private boolean mayWaitForLogin() {return dailyRunning() && routine.flow.beforeFirstJob();}
+    private boolean uraLogin() {
+        return running && execute && inGame && ura!=null && trainingStream() && ura.beforeSetup();
+    }
+    private boolean mayWaitForLogin() {return uraLogin() || dailyRunning() && routine.flow.beforeFirstJob();}
+    private boolean loginCurrent() {return uraLogin() || dailyRunning() && routine.current(this);}
+    private boolean sharedGame() {return sharedDaily() || ura!=null && execute && trainingStream();}
 
     private int returnOwner(AccessibilityNodeInfo root) {
         int current=owner(root);
@@ -174,7 +182,7 @@ public final class FarmService extends AccessibilityService {
             if (login==null && DailyLogin.signIn(name)) pauseBeforeJob(false);
             if (login!=null) login.window(name,e.getWindowId());
         }
-        if (login==null && inGame && (review!=null || stadium!=null || daily!=null || race!=null || probe!=null))
+        if (login==null && inGame && (review!=null || stadium!=null || daily!=null || race!=null || probe!=null || ura!=null))
             foreground("窗口已改变，停止核对");
     }
 
@@ -182,10 +190,10 @@ public final class FarmService extends AccessibilityService {
     private boolean foreground(String reason) {
         if (login!=null) return false;
         if (game()) return true;
-        if (inGame && dailyRunning()) {
+        if (inGame && (dailyRunning() || uraLogin())) {
             try {
                 int current=returnOwner(getRootInActiveWindow());
-                if (current==DailyLogin.HELPER || current==DailyLogin.MISSING ||
+                if (dailyRunning() && (current==DailyLogin.HELPER || current==DailyLogin.MISSING) ||
                         current==DailyLogin.GAME_WINDOW && mayWaitForLogin()) {
                     pauseWindow(false,current!=DailyLogin.GAME_WINDOW);
                     return false;
@@ -206,17 +214,24 @@ public final class FarmService extends AccessibilityService {
         outputRestored=false;
         overlapReason="";
         login.begin(dailyWindow,SystemClock.elapsedRealtime());
-        routine.interrupted();
-        daily.transition.reset();
-        daily.firstText=null;
-        daily.badFrames=daily.lateFrames=0;
-        daily.watch.reset();
+        DailyFrames.StreamWatch watch=ura!=null ? uraWatch : daily.watch;
+        if (routine!=null) {
+            routine.interrupted();
+            daily.transition.reset();
+            daily.firstText=null;
+            daily.badFrames=daily.lateFrames=0;
+        }
+        watch.reset();
         if (inGame && streaming) {
-            if (!sharedDaily() || (!lost && !daily.watch.reconnect(stalled)) || !ProjectionProbe.pauseDaily()) {
-                finish("共享取图未恢复，请在游戏主页重新启动日常");return;
+            if (!sharedGame() || (!lost && !watch.reconnect(stalled)) || !ProjectionProbe.pauseDaily()) {
+                finish("共享取图未恢复，请在游戏主页重新启动助手");return;
             }
-            worker.execute(()->{if (reader!=null) reader.clearCache();});
-            android.util.Log.i("UmaDaily",stalled ? "shared paused · no frames" : "shared paused · login");
+            UraSession pilot=ura;
+            worker.execute(()->{
+                if (reader!=null) reader.clearCache();
+                if (pilot!=null) pilot.interrupted(true);
+            });
+            android.util.Log.i(screenLog(),stalled ? "shared paused · no frames" : "shared paused · login");
         }
         if (lost) {
             record("游戏窗口已离开，正在核实是否回到助手");
@@ -227,7 +242,7 @@ public final class FarmService extends AccessibilityService {
         } else {
             record("等待游戏登录 · 账号和条款请自行核对，回游戏后继续");
             if (stop!=null) stop.setText("停止 · 等待游戏登录");
-            android.util.Log.i("UmaDaily","login hold");
+            android.util.Log.i(screenLog(),"login hold");
         }
         main.postDelayed(()->pollLogin(token),300);
     }
@@ -249,6 +264,19 @@ public final class FarmService extends AccessibilityService {
     }
 
     private boolean recoverStalledStream() {
+        if (ura!=null && trainingStream() && uraWatch.reconnect(true) && game()) {
+            // Preserve the current session and its TP receipt. Replace only the
+            // reader on this consent, never replay the last gesture.
+            if (!ProjectionProbe.pauseDaily() || !ProjectionProbe.resumeDaily()) {
+                finish("本局无法重连读屏，已保留进度");return true;
+            }
+            uraWatch.reset();
+            UraSession pilot=ura;
+            worker.execute(()->{if (reader!=null) reader.clearCache();pilot.interrupted(false);});
+            android.util.Log.i("UmaUra","shared stream reattached display="+screenId());
+            again(550);
+            return true;
+        }
         if (!sharedDaily() || !canReadAgain()) return false;
         if (mayWaitForLogin()) {
             pauseBeforeJob(true);
@@ -319,14 +347,14 @@ public final class FarmService extends AccessibilityService {
             }
             if (Build.VERSION.SDK_INT>=33) clearCache();
         } catch (RuntimeException e) {
-            android.util.Log.i("UmaDaily","login window update failed "+e.getClass().getSimpleName());
+            android.util.Log.i(screenLog(),"login window update failed "+e.getClass().getSimpleName());
         }
         // Another accessibility client may keep the old system list alive.
         // Even a confirmed subscription is not evidence that a window is gone.
         if (!relisted) {
             finish("无法恢复窗口列表，请检查助手无障碍服务");return false;
         }
-        android.util.Log.i("UmaDaily","login windows attempt="+refresh.attempts()+
+        android.util.Log.i(screenLog(),"login windows attempt="+refresh.attempts()+
                 " resubscribed=true outputPaused="+!outputRestored);
         if (stop!=null) stop.setText("重查登录窗口 "+refresh.attempts()+"/4 · 停止");
         return true;
@@ -338,8 +366,9 @@ public final class FarmService extends AccessibilityService {
         try {
             AccessibilityNodeInfo root=getRootInActiveWindow();
             int owner=returnOwner(root);
-            if (!dailyRunning() || !routine.current(this)) {finish("日常设置变化，已暂停");return;}
-            int route=returns.poll(now,owner);
+            if (!loginCurrent()) {finish("计划变化，已暂停");return;}
+            // Training shares the login window checks, never the daily relaunch path.
+            int route=ura!=null ? DailyLogin.RESUME : returns.poll(now,owner);
             if (route==DailyLogin.REOPEN) {reopenGame(token,now);return;}
             if (route==DailyLogin.EXHAUSTED) {finish("本轮已重开两次，进度已保留");return;}
             if (route==DailyLogin.TIMEOUT) {finish("重开后未见游戏窗口，请检查游戏");return;}
@@ -353,15 +382,15 @@ public final class FarmService extends AccessibilityService {
             if (login.mayRead(id)) status=windowStatus(root);
             // Reattach the existing output while waiting for a stale mirror to disappear.
             // Do not read a frame until the foreground window passes the full gate.
-            if (status==OVERLAPPED && inGame && sharedDaily() && !outputRestored) {
+            if (status==OVERLAPPED && inGame && sharedGame() && !outputRestored) {
                 outputRestored=ProjectionProbe.resumeDaily();
-                android.util.Log.i("UmaDaily","overlap hold, output="+outputRestored);
+                android.util.Log.i(screenLog(),"overlap hold, output="+outputRestored);
                 if (!outputRestored) {finish("共享取图未恢复，进度已保留");return;}
                 if (stop!=null) stop.setText("等待登录窗口恢复 · 停止");
             }
-            decision=login.poll(now,owner,id,status==CLEAR,status==OVERLAPPED && sharedDaily());
+            decision=login.poll(now,owner,id,status==CLEAR,status==OVERLAPPED && sharedGame());
             if (decision==DailyLogin.WAIT && login.refresh.due(now,
-                    status==OVERLAPPED && inGame && sharedDaily() && outputRestored)) {
+                    status==OVERLAPPED && inGame && sharedGame() && outputRestored)) {
                 if (!refreshLoginWindows()) return;
                 // Discard the pre-refresh observation. Never act on a transient
                 // empty list or on a window removal event caused by resubscribing.
@@ -373,26 +402,27 @@ public final class FarmService extends AccessibilityService {
             main.postDelayed(()->pollLogin(token),300);
             return;
         }
-        if (decision!=DailyLogin.RESUME || !dailyRunning() || !routine.current(this)) {
-            android.util.Log.i("UmaDaily","login stop reason="+decision+" window="+status);
+        if (decision!=DailyLogin.RESUME || !loginCurrent()) {
+            android.util.Log.i(screenLog(),"login stop reason="+decision+" window="+status);
             if (decision==DailyLogin.OVERLAP_TIMEOUT || decision==DailyLogin.TIMEOUT && status==OVERLAPPED) {
-                finish("登录窗口仍重叠。请保留游戏，在主页重新启动日常");return;
+                finish("登录窗口仍重叠。请保留游戏，在主页重新启动助手");return;
             }
             finish(decision==DailyLogin.TIMEOUT ? "登录等待超时，请回游戏主页再启动" : "登录期间游戏离开前台或设置变化，已停止");
             return;
         }
-        if (inGame && streaming && (!sharedDaily() || !outputRestored && !ProjectionProbe.resumeDaily())) {
-            finish("系统共享未恢复，请在游戏主页重新启动日常");return;
+        if (inGame && streaming && (!sharedGame() || !outputRestored && !ProjectionProbe.resumeDaily())) {
+            finish("系统共享未恢复，请在游戏主页重新启动助手");return;
         }
         if (inGame && streaming) ProjectionProbe.discardBeforeResume();
-        android.util.Log.i("UmaDaily","login foreground verified after "+login.refresh.attempts()+" refreshes");
+        android.util.Log.i(screenLog(),"login foreground verified after "+login.refresh.attempts()+" refreshes");
         returns.resumed();
         dailyWindow=id;
         login=null;
-        routine.interrupted();
+        if (routine!=null) routine.interrupted();
+        if (ura!=null && stop!=null) stop.setText("停止 "+count);
         began=now;
         record("已回到游戏，重新核对当前页面");
-        android.util.Log.i("UmaDaily","login resume source="+(streaming ? "shared" : "accessibility"));
+        android.util.Log.i(screenLog(),"login resume source="+(streaming ? "shared" : "accessibility"));
         if (inGame) monitorReview(token);
         if (valid(token)) again(350);
     }
@@ -468,7 +498,7 @@ public final class FarmService extends AccessibilityService {
         }
         single = "native".equals(mode);
         ura=UraSession.MODE.equals(mode) ? new UraSession(this) : null;
-        uraLast="";uraLastFrame=SystemClock.elapsedRealtime();
+        uraLast="";uraWatch=ura==null ? null : new DailyFrames.StreamWatch();
         boolean run = ura!=null || paging || batch || reward || single || "run".equals(mode) || stadium != null || shop || race != null;
         execute = !inspect && run;
         count = 0;
@@ -600,7 +630,8 @@ public final class FarmService extends AccessibilityService {
     private void showStop() {
         stripeSeed=(int)SystemClock.elapsedRealtime();
         missingStripe=0;
-        if (boundScreen>0 && streaming && routine!=null) {
+        verifiedStripe=false;
+        if (boundScreen>0 && streaming && checkGameScreen()) {
             stop=new TextView(displayContext) {
                 final Paint stripe=new Paint();
                 @Override protected void onDraw(Canvas canvas) {
@@ -676,7 +707,7 @@ public final class FarmService extends AccessibilityService {
         android.util.SparseArray<List<AccessibilityWindowInfo>> groups=getWindowsOnAllDisplays();
         for (int i=0;i<groups.size();i++) {
             int id=groups.keyAt(i);
-            if (id!=0 && routine==null) continue;
+            if (id!=0 && !checkGameScreen()) continue;
             List<AccessibilityWindowInfo> windows=groups.valueAt(i);
             for (AccessibilityWindowInfo w:windows) {
                 if (w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION || w.getDisplayId()!=id ||
@@ -685,7 +716,7 @@ public final class FarmService extends AccessibilityService {
                 // A new display is eligible only after our own confirmed reopen.
                 // pauseWindow invalidated all captures and actions before that launch.
                 boolean relaunch=login!=null && returns.launching() && login.mayRead(w.getId()) && sharedDaily();
-                if (!DailyFrames.displayAllowed(relaunch ? -1 : boundScreen,id,routine!=null,
+                if (!DailyFrames.displayAllowed(relaunch ? -1 : boundScreen,id,checkGameScreen(),
                         display!=null && display.isValid() && display.getState()==Display.STATE_ON,
                         display==null || (display.getFlags() & Display.FLAG_PRIVATE)!=0,
                         w.isFocused(),w.isActive(),w.getId()==root.getWindowId())) return BLOCKED;
@@ -695,7 +726,7 @@ public final class FarmService extends AccessibilityService {
                         stop.getDisplay()==null || stop.getDisplay().getDisplayId()!=id)) return BLOCKED;
                 android.content.Context target=!changing ? displayContext :
                         id==Display.DEFAULT_DISPLAY ? null : createDisplayContext(display);
-                int status=(stadium==null && daily==null && race==null && probe==null) ? CLEAR :
+                int status=(ura==null && stadium==null && daily==null && race==null && probe==null) ? CLEAR :
                         dailyWindowStatus(w,windows,target==null ? this : target);
                 if (!changing || status!=CLEAR) return status;
                 boolean replace=stop!=null;
@@ -706,7 +737,7 @@ public final class FarmService extends AccessibilityService {
                 }
                 displayContext=target;
                 boundScreen=id;
-                if (routine!=null) android.util.Log.i("UmaDaily","game display="+id);
+                if (checkGameScreen()) android.util.Log.i(screenLog(),"game display="+id);
                 if (replace) {
                     showStop();
                     ProjectionProbe.discardBeforeResume();
@@ -724,7 +755,7 @@ public final class FarmService extends AccessibilityService {
         Rect area = new Rect();
         app.getBoundsInScreen(area);
         if (!area.equals(display)) return BLOCKED;
-        if ((stadium != null || race != null || daily != null && (routine!=null || daily.pages!=null || daily.shop != null || !daily.claim.isEmpty()))
+        if ((ura!=null || stadium != null || race != null || daily != null && (routine!=null || daily.pages!=null || daily.shop != null || !daily.claim.isEmpty()))
                 && !area.equals(new Rect(0, 0, 720, 1280))) return BLOCKED;
         int own = stop == null ? -1 : stop.createAccessibilityNodeInfo().getWindowId();
         boolean twin=false;
@@ -748,17 +779,17 @@ public final class FarmService extends AccessibilityService {
             boolean proxy=peer!=null && peer.getWindowId()==app.getId();
             // An independent live root can be a real sign-in page, even if its
             // package matches and its window-state event was coalesced.
-            if (DailyLogin.mirrorCandidate(sharedDaily(),
+            if (DailyLogin.mirrorCandidate(sharedGame(),
                     login!=null && outputRestored || verifiedPeer==other.getId(),signed,
                     task,peer==null,gameRoot,proxy)) {
                 gamePeer=mirror.accept(SystemClock.elapsedRealtime(),app.getId(),other.getId());
-                if (gamePeer && verifiedPeer<0) android.util.Log.i("UmaDaily","verified stable same-task mirror");
+                if (gamePeer && verifiedPeer<0) android.util.Log.i(screenLog(),"verified stable same-task mirror");
             } else mirror.reset();
-            if (!DailyLogin.verifiedTwin(sharedDaily(),true,gamePeer,signed)) {
+            if (!DailyLogin.verifiedTwin(sharedGame(),true,gamePeer,signed)) {
                 String state=(peer==null?"missing":!gameRoot?"foreign":proxy?"main-proxy":"other")+
                         " signed="+signed+" task="+task;
                 if (!state.equals(overlapReason)) {
-                    android.util.Log.i("UmaDaily","overlap state="+state);
+                    android.util.Log.i(screenLog(),"overlap state="+state);
                     overlapReason=state;
                 }
                 return OVERLAPPED;
@@ -801,6 +832,10 @@ public final class FarmService extends AccessibilityService {
     private void advanceUra(int token,UraSession pilot,UraStep step,long sampled) {
         if (!valid(token) || pilot!=ura || !trainingStream()) return;
         if(step.kind==UraStep.DONE || step.kind==UraStep.STOP) {
+            if (step.kind==UraStep.DONE) {
+                if (!foreground("结算时已离开游戏，保留本局")) return;
+                if (SystemClock.elapsedRealtime()-sampled>3100) {finish("结算画面已过期，保留本局");return;}
+            }
             if(step.kind==UraStep.DONE && !pilot.complete(step.msg)) {
                 finish("已回主页，记录保存待核对，保留本局保护。");return;
             }
@@ -823,6 +858,10 @@ public final class FarmService extends AccessibilityService {
         GestureDescription g=gestureOnScreen()
                 .addStroke(new GestureDescription.StrokeDescription(path,0,step.duration)).build();
         if (!pilot.reserve(step)) {finish("开局已提交或本机记录失败，未再次开局");return;}
+        if (!valid(token) || pilot!=ura || !foreground("窗口已变化，单局暂停")) return;
+        if (SystemClock.elapsedRealtime()-sampled>3100 || stop==null || !stop.isShown()) {
+            finish("画面已过期或停止按钮不可见，保留进度");return;
+        }
         uraLast="";
         if (!dispatchGesture(g,new GestureResultCallback(){
             @Override public void onCompleted(GestureDescription gesture) {
@@ -863,7 +902,7 @@ public final class FarmService extends AccessibilityService {
                     return;
                 }
                 inGame = true;
-                if (routine!=null) android.util.Log.i("UmaDaily","stop attached display="+screenId());
+                if (checkGameScreen()) android.util.Log.i(screenLog(),"stop attached display="+screenId());
                 if (stadium != null || daily != null || race != null || trainingStream()) {
                     if (streaming && !ProjectionProbe.open()) {finish("无法建立共享，请确认系统授权");return;}
                     if (daily != null) {
@@ -923,7 +962,10 @@ public final class FarmService extends AccessibilityService {
                     return;
                 }
                 if (frame==null) {
-                    if (pilot!=null && frameTime-uraLastFrame>18000) {finish("单局未收到新画面，已保留进度");return;}
+                    if (pilot!=null && uraWatch.missing(frameTime)) {
+                        if (!recoverStalledStream()) finish("本局读屏重连后仍未收到新画面，已保留进度");
+                        return;
+                    }
                     if (operation!=null && operation.batch && operation.watch.missing(frameTime) && recoverStalledStream()) return;
                     again(90);
                     return;
@@ -934,18 +976,20 @@ public final class FarmService extends AccessibilityService {
                     if (frame.getWidth()!=720 || frame.getHeight()!=1280 ||
                             !DailyFrames.sameScreen(frame::getPixel,origin[0]+stop.getWidth()/2-24,origin[1]+1,stripeSeed)) {
                         frame.recycle();
-                        routine.interrupted();
-                        if (operation.shop!=null && !operation.interruptShopPair() || ++missingStripe>=8) {
-                            android.util.Log.i("UmaDaily","projection screen not verified display="+boundScreen);
-                            finish("共享画面与游戏不在同一屏，请在 MuMu 主屏运行日常");return;
+                        if (routine!=null) routine.interrupted();
+                        if (pilot!=null && verifiedStripe ||
+                                operation!=null && operation.shop!=null && !operation.interruptShopPair() || ++missingStripe>=8) {
+                            android.util.Log.i(screenLog(),"projection screen not verified display="+boundScreen);
+                            finish("未能核对共享画面与游戏在同一屏，已暂停");return;
                         }
                         again(400);return;
                     }
-                    if (missingStripe>0 || previousTaps+count==0)
-                        android.util.Log.i("UmaDaily","projection verified display="+boundScreen);
+                    if (missingStripe>0 || !verifiedStripe)
+                        android.util.Log.i(screenLog(),"projection verified display="+boundScreen);
+                    verifiedStripe=true;
                     missingStripe=0;
                 }
-                if (pilot!=null) uraLastFrame=frameTime;
+                if (pilot!=null) uraWatch.reset();
                 if (operation!=null) operation.watch.reset();
                 final long timestamp = ProjectionProbe.stamp();
                 final long sampled=ProjectionProbe.captureStart(frameTime);
@@ -954,7 +998,13 @@ public final class FarmService extends AccessibilityService {
                         if (pilot!=null) {
                             if(reader==null) reader=new Ocr(getApplicationContext());
                             UraStep step=pilot.next(frame,reader,frameTime);
-                            main.post(()->advanceUra(token,pilot,step,frameTime));
+                            main.post(()->{
+                                try { advanceUra(token,pilot,step,sampled); }
+                                catch(RuntimeException e) {
+                                    if (valid(token) && pilot==ura)
+                                        finish("单局操作中断，保留进度 · "+e.getClass().getSimpleName());
+                                }
+                            });
                         } else if (train) {
                             int w=frame.getWidth(),h=frame.getHeight();
                             Coach.Step step=coach.inspect(frame,reader);

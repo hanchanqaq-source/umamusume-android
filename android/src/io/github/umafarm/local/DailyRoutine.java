@@ -417,6 +417,15 @@ final class DailyRoutine {
         return (c>>16&255)>216 && (c>>8&255)>216 && (c&255)>216;
     }
 
+    static Step openingNotice(Bitmap image,DailyPanels panels,int job) throws Exception {
+        if (panels.passReminder()) return DailyRecovery.passReminder(job);
+        if (light(image,265,1180) && light(image,454,1180)) {
+            if (panels.datedNotice()) return new Step(CLOSE_NOTICE,job,360,1180,0,"公告");
+            if (panels.failedNotice()) return DailyRecovery.failedNotice(job);
+        }
+        return null;
+    }
+
     private Screen fast(Bitmap image,Ocr reader,long stamp) throws Exception {
         Screen result=new Screen();
         int job=routeJob();
@@ -449,12 +458,7 @@ final class DailyRoutine {
             return result;
         }
         if (job>=0 && flow.beforeFirstJob()) {
-            Step notice=null;
-            if (panels.passReminder()) notice=DailyRecovery.passReminder(job);
-            else if (light(image,265,1180) && light(image,454,1180)) {
-                if (panels.datedNotice()) notice=new Step(CLOSE_NOTICE,job,360,1180,0,"公告");
-                else if (panels.failedNotice()) notice=DailyRecovery.failedNotice(job);
-            }
+            Step notice=openingNotice(image,panels,job);
             if (notice!=null) {
                 result.checked=true;
                 if (flow.eligible(notice,DailyDialog.read(p),allowed())) result.step=notice;
