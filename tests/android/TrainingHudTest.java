@@ -4,6 +4,9 @@ public final class TrainingHudTest {
     static void check(boolean pass) {if (!pass) throw new AssertionError();}
     public static void main(String[] args) {
         for(int accent:new int[]{0x5992df,0xff7fdd,0xee6b46,0x42c878,0x9769dd}) {
+            check(TrainingHud.statsBand((x,y)->y<834 || x==40?0xffffff:accent));
+            check(!TrainingHud.statsBand((x,y)->y==841 || x==40 || x==580?0xffffff:accent));
+            check(!TrainingHud.statsBand((x,y)->y==846?0x161616:accent));
             check(TrainingHud.ribbon(accent,accent,accent,accent));
             check(TrainingHud.ribbon(0xffffff,accent,accent,accent));
             check(!TrainingHud.ribbon(0xffffff,accent,0x151515,accent));

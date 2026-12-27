@@ -2,6 +2,13 @@ package io.github.umafarm.local;
 
 /** 720 × 1280 Traditional Chinese career HUD. Unknown values never become zero. */
 final class TrainingHud {
+    interface Pixel {int get(int x,int y);}
+    static boolean statsBand(Pixel p) {
+        // Floating +gains overlap the top edge in several columns at once.
+        // The column gutters stay clear, even with three or four gains.
+        return ribbon(p.get(40,841),p.get(261,841),p.get(374,841),p.get(580,841))
+                && ribbon(p.get(40,846),p.get(147,846),p.get(487,846),p.get(580,846));
+    }
     // Each character has a different accent colour. Require a consistent,
     // bright ribbon across the stats without using a particular hue as a key.
     static boolean ribbon(int... samples) {

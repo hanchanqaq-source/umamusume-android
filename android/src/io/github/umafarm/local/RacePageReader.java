@@ -11,6 +11,22 @@ final class RacePageReader {
     interface Pixels { int get(int x, int y); }
     interface Labels { boolean matches(int l,int t,int r,int b,String text) throws Exception; }
 
+    // Without a retry control the ranking table has one centred Continue.
+    // Both outer areas must be blank, and the two inner sides of that one button green.
+    static boolean centeredRanking(int width,int height,Pixels image) {
+        if(width!=720 || height!=1280 || image==null)return false;
+        RacePageReader r=new RacePageReader(image);
+        return r.area(Ink.GREEN,150,722,192,746,4,78,100) &&
+                r.area(Ink.GREEN,262,722,300,746,4,78,100) &&
+                r.area(Ink.WHITE,65,722,118,746,4,90,100) &&
+                r.area(Ink.WHITE,337,722,388,746,4,90,100) && !r.transparent;
+    }
+    static boolean rankingLabels(String heading,String button,String... rows) {
+        if(!"發動技能".equals(heading) || !"繼續".equals(button) || rows==null || rows.length!=3)return false;
+        for(String row:rows)if(row==null || !row.matches("支持度第([1-9]|1[0-8])"))return false;
+        return !rows[0].equals(rows[1]) && !rows[0].equals(rows[2]) && !rows[1].equals(rows[2]);
+    }
+
     // A gift-box overflow sentence is conditional. Use the stable parts of the
     // result instead. Two adjacent actions and one centred action are exclusive.
     enum RewardLayout { NONE, CONCERT_AND_NEXT, NEXT_ONLY }

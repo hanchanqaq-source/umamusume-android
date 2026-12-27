@@ -58,8 +58,13 @@ final class UraSkills {
     UraSkills(String targets) {
         this(targets,UraProfile.OGURI);
     }
+    private final boolean mechanical;
     UraSkills(String targets,UraProfile runner) {
+        this(targets,runner,false);
+    }
+    UraSkills(String targets,UraProfile runner,boolean mechanical) {
         this.runner=runner;
+        this.mechanical=mechanical;
         finish=new UraFinish(targets,runner);
         if (targets!=null) for (String name:SkillPlan.parse(targets).values()) wanted.add(id(name));
         for (String name:wanted) {
@@ -109,8 +114,9 @@ final class UraSkills {
         // Costly OCR is gated by the training menu's right-hand skill button.
         int c=f.pixel(543,1018);
         if(red(c)>=95 || green(c)<=164 || blue(c)<=181)return false;
-        String date=f.text(6,30,205,70);
-        if(!UraSkillWindow.date(runner,date))date=f.alt(6,30,205,70);
+        boolean upper=mechanical && TrainingHud.uge(f.text(35,139,145,161));
+        String date=upper?f.text(153,34,373,67):f.text(6,30,205,70);
+        if(!UraSkillWindow.date(runner,date))date=upper?f.alt(153,34,373,67):f.alt(6,30,205,70);
         if(!UraSkillWindow.date(runner,date))return false;
         warmup=UraSkillWindow.match(runner,date,f.text(171,77,451,119));
         if(warmup.isEmpty())warmup=UraSkillWindow.match(runner,date,f.alt(171,77,451,119));

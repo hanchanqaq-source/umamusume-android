@@ -17,6 +17,9 @@ final class UraTraining {
     private int requested=-1, confirming=-1, misses;
     private long changedAt, committedAt, eventAt;
     private boolean opening, returning, summerSent;
+    private int driveDecision=-1;
+    private long driveAt;
+    private boolean pendingDrive;
 
     UraTraining() {this(UraPolicy.DEFAULT);}
     UraTraining(UraPolicy policy) {this(policy,0);}
@@ -63,8 +66,7 @@ final class UraTraining {
     }
     // -1 unverified, 0 standard HUD, positive for the two-clock layout.
     private int header(UraFrame f) throws Exception {
-        if (lo(f.pixel(480,898))<203 || !TrainingHud.ribbon(f.pixel(44,829),f.pixel(317,829),
-                f.pixel(421,829),f.pixel(580,829)))return -1;
+        if (lo(f.pixel(480,898))<203 || !TrainingHud.statsBand(f::pixel))return -1;
         if(!mechanical && f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08)return 0;
         if(!f.alt(166,146,224,176).matches("[體体]力"))return -1;
         int goal=0;
@@ -166,7 +168,7 @@ final class UraTraining {
     }
     private UraStep delay(UraFrame f,String reason) {
         if (changedAt==0) changedAt=f.now;
-        if (f.now-changedAt>13000) return UraStep.stop("URA · "+reason+"，已暂停");
+        if (f.now-changedAt>13000) return UraStep.stop((mechanical?"机械":"URA")+" · "+reason+"，已暂停");
         return UraStep.waitFor(reason,190);
     }
     private void clearPreview() {
@@ -179,13 +181,24 @@ final class UraTraining {
     }
     private UraStep home(UraFrame f,int[] now) throws Exception {
         if (opening && sameTurn(hud,now)) return delay(f,"等待训练预览打开");
+        boolean charged=mechanical && now[0]>0 && !returning && MechaGear.charged(f::pixel);
         if (!sameTurn(pendingMenu,now)) {
-            pendingMenu=now;changedAt=f.now;
+            pendingMenu=now;changedAt=f.now;pendingDrive=charged;
             return UraStep.waitFor("核对回合与五维",110);
         }
         int energy=energy(f,false);
         int[] values=stats(f);
         if (energy<0 || values==null) return delay(f,"核对体力和属性");
+        // Only from the verified menu. Rebuild the entire preview after the
+        // effect to avoid comparing gains from before and after activation.
+        if(charged && pendingDrive && driveDecision!=decisions &&
+                MechaGear.drive(energy,policy.rest,f.text(35,696,134,723),f.text(60,655,104,674))) {
+            driveDecision=decisions;driveAt=f.now;pendingMenu=null;pendingDrive=false;
+            clearPreview();
+            return UraStep.tap(81,658,"机械 · 发动驱动加速 "+energy+"%",1200);
+        }
+        if(driveDecision==decisions && f.now-driveAt<2500)
+            return UraStep.waitFor("等待驱动加速效果",340);
         hud=now;round=new UraWeights(energy,values,policy,decisions);
         if (returning || energy<policy.rest) {
             if (!rest(f)) return delay(f,"核对休息入口");
@@ -230,7 +243,7 @@ final class UraTraining {
         if (next>=0) return switchTo(f,next);
         int best=round.best();
         if (best<0) {
-            if (round.energy>60) return UraStep.stop("URA · 所有训练收益或风险未达要求");
+            if (round.energy>60) return UraStep.stop((mechanical?"机械":"URA")+" · 所有训练收益或风险未达要求");
             return closePreview(f,"没有合格训练，返回休息");
         }
         confirming=best;
@@ -397,7 +410,7 @@ final class UraTraining {
         if (!menu && tab<0) return null;
         int[] now=hud(f,goal);
         if (sameTurn(lastCommitted,now)) {
-            if (f.now-committedAt>18000) return UraStep.stop("URA · 回合没有变化，未重复提交");
+            if (f.now-committedAt>18000) return UraStep.stop((mechanical?"机械":"URA")+" · 回合没有变化，未重复提交");
             return UraStep.waitFor("等待回合推进",400);
         }
         summerSent=false;sentEvent=null;

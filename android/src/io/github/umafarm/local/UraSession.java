@@ -49,8 +49,8 @@ final class UraSession {
         settings=UraSettings.read(prefs);
         mechanical=settings.scenario==UraScenario.MECHA?new MechaCareer(
                 entered?prefs.getInt("runMechaStage",0):0,settings.policy.focus==1):null;
-        skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile);
-        races=new UraRaces(settings.profile,entered?prefs.getInt("runDebutFans",-1):-1);
+        skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile,mechanical!=null);
+        races=new UraRaces(settings.profile,entered?prefs.getInt("runDebutFans",-1):-1,mechanical!=null);
         int decisions=0;
         if(entered) {
             // A restored paid-in run never returns to selection, but can
@@ -200,7 +200,8 @@ final class UraSession {
             if(!RacePageReader.nextGoalRow(720,1280,f::pixel))return "目标清单等待核对 NEXT 和高亮行";
             return "目标清单等待核对「继续」按钮状态";
         }
-        if(f.text(13,98,143,171).equals("上場"))return "目标日等待核对参赛入口";
+        if(f.text(13,98,143,171).equals("上場") || mechanical!=null && f.text(12,60,151,126).equals("上場"))
+            return "目标日等待核对参赛入口";
         if(f.alt(166,146,224,176).matches("[體体]力")) {
             if(f.text(101,194,364,244).contains("事件"))return "等待事件演出或选项";
             if(f.text(319,990,399,1036).matches("[訓训][練练]"))return "训练主页等待核对回合和按钮";

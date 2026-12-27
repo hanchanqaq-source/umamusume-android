@@ -25,6 +25,12 @@ final class MechaGearTest {
         }
         check(MechaGear.mask((x,y)->0xff129dc3)==0);
         check(MechaGear.mask((x,y)->0xffee55d5)==0);
+        check(MechaGear.charged((x,y)->y>700?0xffff3275:0xffff9a00));
+        check(!MechaGear.charged((x,y)->y>700?0xffff3275:0xff406969));
+        check(!MechaGear.charged((x,y)->0xffff9a00));
+        check(MechaGear.drive(64,40,"可發動","加速"));
+        check(!MechaGear.drive(35,40,"可發動","加速") && !MechaGear.drive(55,50,"可發動","加速"));
+        check(!MechaGear.drive(80,40,"","加速") && !MechaGear.drive(90,40,"可發動",""));
         check(MechaGear.reward(100,6,20)==0 && MechaGear.reward(-999,0,0)==0 &&
                 MechaGear.reward(55,0,10)<=8 && MechaGear.reward(55,0,100)==0);
         check(sample(0,0).best()==0);

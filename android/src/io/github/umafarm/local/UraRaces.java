@@ -13,9 +13,14 @@ final class UraRaces {
     private final boolean oguri;
     private final UraProfile profile;
     private int debutFans=-1;
+    private final boolean mechanical;
     UraRaces(UraProfile profile) {this(profile,-1);}
     UraRaces(UraProfile profile,int savedFans) {
+        this(profile,savedFans,false);
+    }
+    UraRaces(UraProfile profile,int savedFans,boolean mechanical) {
         this.profile=profile;
+        this.mechanical=mechanical;
         oguri=profile==UraProfile.OGURI;
         if(profile==UraProfile.SCARLET && savedFans>=1000 && savedFans<1750)debutFans=savedFans;
     }
@@ -161,6 +166,9 @@ final class UraRaces {
         return UraFans.derbyShortage(profile,read(f,230,73,569,103),
                 read(f,399,102,522,130),read(f,526,100,614,134));
     }
+    private boolean upperRace(UraFrame f)throws Exception {
+        return mechanical && TrainingHud.uge(f.text(35,139,145,161)) && is(f,12,60,151,126,"上場");
+    }
     private UraStep list(UraFrame f) throws Exception {
         if(!is(f,307,1055,418,1105,"參賽"))return null;
         boolean first=selected(f,false), second=selected(f,true);
@@ -169,7 +177,7 @@ final class UraRaces {
         if(day.isEmpty())return UraStep.waitFor("重读赛期",350);
         String category="自选赛";
         String place;
-        if(first && is(f,101,706,189,735,"目標") && is(f,13,98,143,171,"上場")) {
+        if(first && is(f,101,706,189,735,"目標") && (is(f,13,98,143,171,"上場") || upperRace(f))) {
             category="目标赛";
             place=track(f,320,724,504,757);
         } else if(HANS.equals(day) && (oguri && read(f,230,73,478,102).contains("3000名粉絲")
@@ -214,12 +222,20 @@ final class UraRaces {
     }
 
     private UraStep schedule(UraFrame f) throws Exception {
+        // The extra laboratory button moves the mandatory race into the centre.
+        // Both red banners, both neighbouring labels and the pink panel must agree.
+        if(mechanical && ink(f,Ink.PINK,256,1102,466,1127,39) &&
+                ink(f,Ink.RED,265,990,450,1023,28) && upperRace(f) && is(f,8,4,76,33,"培育") &&
+                is(f,300,979,420,1030,"上場") && is(f,63,1080,177,1139,"技能") &&
+                is(f,535,1083,670,1137,"實驗室"))
+            return act(f,360,1107,"目标日 · 打开比赛",850,true);
         if(ink(f,Ink.PINK,419,1110,578,1130,38) && is(f,13,98,143,171,"上場")
                 && is(f,8,4,76,33,"培育") && is(f,446,976,581,1032,"上場"))
             return act(f,511,1107,"目标日 · 打开比赛",850,true);
         if((!oguri && profile!=UraProfile.SPECIAL && (profile!=UraProfile.SCARLET || debutFans<1000 || debutFans>=1750))
                 || !ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
-        String date=read(f,6,30,205,70);
+        String date=mechanical && TrainingHud.uge(f.text(35,139,145,161))
+                ?read(f,153,34,373,67):read(f,6,30,205,70);
         if(profile==UraProfile.SPECIAL) {
             if(UraFans.qualifyingTrack(date).isEmpty() || !is(f,8,4,76,33,"培育"))return null;
             int gap=derbyGap(f);
@@ -259,6 +275,10 @@ final class UraRaces {
     }
 
     private UraStep raceResult(UraFrame f) throws Exception {
+        if(RacePageReader.centeredRanking(720,1280,f::pixel) &&
+                RacePageReader.rankingLabels(read(f,574,454,691,491),read(f,310,1150,414,1207),read(f,562,710,688,746),
+                        read(f,571,854,680,890),read(f,568,995,681,1030)))
+            return act(f,360,1176,"排名表 · 继续",2100,true);
         RacePageReader.Page page=RacePageReader.read(720,1280,f::pixel);
         switch(page) {
             case WATCH:

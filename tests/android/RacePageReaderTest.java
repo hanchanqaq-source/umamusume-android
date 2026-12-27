@@ -185,6 +185,18 @@ public final class RacePageReaderTest {
     }
 
     public static void main(String[] args) throws Exception {
+        Arrays.fill(pixels,WHITE);
+        rect(140,716,309,755,GREEN);
+        RacePageReader.Pixels current=(x,y)->pixels[y*720+x];
+        check(RacePageReader.centeredRanking(720,1280,current));
+        check(!RacePageReader.centeredRanking(720,1279,current));
+        rect(340,716,378,755,GREEN);
+        check(!RacePageReader.centeredRanking(720,1280,current));
+        check(RacePageReader.rankingLabels("發動技能","繼續","支持度第1","支持度第12","支持度第9"));
+        check(!RacePageReader.rankingLabels("發動技能","繼續挑戰","支持度第1","支持度第2","支持度第3"));
+        check(!RacePageReader.rankingLabels("發動技能","繼續","支持度第2","支持度第2","支持度第3"));
+        check(!RacePageReader.rankingLabels("發動技能","繼續","支持度第2","","支持度第3"));
+        check(!RacePageReader.rankingLabels("名次表","繼續","支持度第2","支持度第1","支持度第3"));
         goalRows();
         check(RacePageReader.read(720,1280,(int[])null) == UNKNOWN);
         check(RacePageReader.read(720,1280,new int[180]) == UNKNOWN);
