@@ -190,7 +190,25 @@ public final class DailyLoadingTest {
         f.transfer(data(360,"50.00%","資料下載中"),1000);
         check(f.downloadRetry(job)==null);
     }
+    private static void career() throws Exception {
+        FrameHealth.Pixels half=(x,y)->y==1211?(x<197?0xbeeb3c:0x545454):0xe6e6e6;
+        DailyNavigation.Text captions=(l,t,r,b)->t==1164?"下載中":t==1224?"建議於連線環境良好的場所進行":"50.00%";
+        DailyLoading.Reading sample=DailyLoading.career(half,captions);
+        check(sample!=null && sample.download && sample.hundredth==5000);
+        check(DailyLoading.read(half,captions)==null);
+        check(DailyLoading.career((x,y)->0xe6e6e6,captions)==null);
+        for(String bad:new String[]{"0.62%","100.01%","50","50.0%","50.000%","100.00%","-50.00%"})
+            check(DailyLoading.career(half,(l,t,r,b)->t==1160?bad:captions.read(l,t,r,b))==null);
+        for(int row:new int[]{1164,1224})
+            check(DailyLoading.career(half,(l,t,r,b)->t==row?"確認":captions.read(l,t,r,b))==null);
+        DailyLoading watch=new DailyLoading();
+        check(watch.observe(sample,5000));
+        check(!watch.observe(sample,60000) && watch.since(1800)==5000);
+        watch.reset();
+        check(watch.since(1800)==1800);
+    }
     public static void main(String[] args) throws Exception {
+        career();
         prompt();
         meters();
         longDownload();

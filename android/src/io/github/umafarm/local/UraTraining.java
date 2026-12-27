@@ -47,11 +47,12 @@ final class UraTraining {
         return out;
     }
     private static boolean header(UraFrame f) throws Exception {
-        int count=0;
-        for (int x:new int[]{44,317,421,580}) if (close(f.pixel(x,829),0x5992df,30)) count++;
-        if (count<3 || lo(f.pixel(480,898))<203) return false;
-        return f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08 ||
-                f.alt(166,146,224,176).matches("[體体]力") && f.alt(45,155,111,181).matches("回合");
+        if (lo(f.pixel(480,898))<203 || !TrainingHud.ribbon(f.pixel(44,829),f.pixel(317,829),
+                f.pixel(421,829),f.pixel(580,829)))return false;
+        if(f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08)return true;
+        if(!f.alt(166,146,224,176).matches("[體体]力") || !f.alt(45,155,111,181).equals("回合"))return false;
+        return f.alt(33,822,572,854).equals("速度持久力力量意志力智力")
+                || f.alt(70,825,132,852).equals("速度") && f.alt(515,825,584,852).equals("智力");
     }
     private static boolean menu(UraFrame f) throws Exception {
         if (!close(f.pixel(291,1034),0x2978ce,38) || !close(f.pixel(530,1021),0x29c2d6,45)) return false;

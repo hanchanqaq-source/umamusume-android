@@ -2,6 +2,23 @@ package io.github.umafarm.local;
 
 /** 720 × 1280 Traditional Chinese career HUD. Unknown values never become zero. */
 final class TrainingHud {
+    // Each character has a different accent colour. Require a consistent,
+    // bright ribbon across the stats without using a particular hue as a key.
+    static boolean ribbon(int... samples) {
+        if(samples==null || samples.length!=4)return false;
+        for(int p:samples) {
+            int r=p>>16&255,g=p>>8&255,b=p&255;
+            int max=Math.max(r,Math.max(g,b)),min=Math.min(r,Math.min(g,b));
+            if(max<168 || max-min<42)continue;
+            int count=0;
+            for(int q:samples) {
+                if(Math.abs(r-(q>>16&255))<=21 && Math.abs(g-(q>>8&255))<=21
+                        && Math.abs(b-(q&255))<=21)count++;
+            }
+            if(count>=3)return true;
+        }
+        return false;
+    }
     static int turn(String wide,String narrow) {
         return wide!=null && wide.equals(narrow) && wide.matches("[1-9][0-9]?") ? Integer.parseInt(wide) : -1;
     }

@@ -16,6 +16,7 @@ final class UraSession {
     private final UraSkills skills;
     private final UraRaces races;
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
+    private final DailyLoading transfer=new DailyLoading();
     private Map<String,byte[]> colors;
     private volatile boolean entered;
     private boolean leftTitle;
@@ -24,11 +25,14 @@ final class UraSession {
     // Called in OCR queue order after the invalidated frame has finished.
     void interrupted(boolean login) {
         stillSince=0;
+        nextHint=0;
+        transfer.reset();
         if (login && beforeSetup()) setup=null;
         else if (setup!=null) setup.interrupted();
     }
     private volatile long submitted;
     private long stillSince;
+    private long nextHint;
     private String previous="未见已核实的游戏页";
     private String lastAction="";
     long waitDuration(long sampled) {
@@ -42,7 +46,7 @@ final class UraSession {
         entered=prefs.getBoolean("started",false);
         settings=UraSettings.read(prefs);
         skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile);
-        races=new UraRaces(settings.profile);
+        races=new UraRaces(settings.profile,entered?prefs.getInt("runDebutFans",-1):-1);
         int decisions=0;
         if(entered) {
             // A restored paid-in run never returns to selection, but can
@@ -66,7 +70,7 @@ final class UraSession {
         String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
                 setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
-                .putString("trace",header).putInt("runDecisions",0).commit())
+                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans").commit())
             return false;
         android.util.Log.i("UmaUra","练法 · "+settings.description());
         entered=true;
@@ -93,6 +97,10 @@ final class UraSession {
         }
         // FarmService calls this only from the successful gesture callback.
         SharedPreferences.Editor edit=prefs.edit().putString("trace",value);
+        // Preserve the debut receipt across a service restart. The date, goal
+        // and exact total on the race list are still checked independently.
+        if(settings.profile==UraProfile.SCARLET && m.equals("比赛奖励 · 继续"))
+            edit.putInt("runDebutFans",races.debutFans());
         if (UraRecap.isDecision(m)) edit.putInt("runDecisions",training.decisionCompleted());
         edit.apply();
     }
@@ -120,14 +128,16 @@ final class UraSession {
         }
         if (save.putBoolean("started",false).putString("result",result)
                 .putString(slot,date+"　"+result+"\n"+trace).putBoolean(source,settings.auto)
-                .remove("trace").remove("runDecisions").putInt("finished",index+1).commit()) return true;
+                .remove("trace").remove("runDecisions").remove("runDebutFans")
+                .putInt("finished",index+1).commit()) return true;
         // SharedPreferences can expose edits in memory even when commit reports a disk failure.
         // Keep the previous slot and the paid run's guard intact for a later settlement retry.
         SharedPreferences.Editor restore=prefs.edit().putBoolean("started",true).putInt("finished",index)
                 .putString(edition,oldEdition).putString(scenario,oldScenario)
                 .putString(key,oldAuto).putString(legacy,oldLegacy)
                 .putString("result",oldResult).putString(slot,oldRound)
-                .putString("trace",trace).putInt("runDecisions",training.decisions());
+                .putString("trace",trace).putInt("runDecisions",training.decisions())
+                .putInt("runDebutFans",races.debutFans());
         if (hasSource) restore.putBoolean(source,oldSource); else restore.remove(source);
         restore.commit();
         return false;
@@ -151,6 +161,30 @@ final class UraSession {
             default:return null;
         }
     }
+    // Read-only explanation for a prolonged wait. Never feed these broad
+    // hints into action matching or write arbitrary OCR text to the log.
+    private String waitingPage(UraFrame f) throws Exception {
+        String health=FrameHealth.diagnose(720,1280,f::pixel);
+        if(health.equals("采样纯白") || health.equals("采样纯黑") || health.equals("采样近黑"))
+            return "转场画面仍为空白，等待游戏显示";
+        String heading=f.text(194,37,524,88);
+        if(heading.matches(".*(因子|技能|培育等級).*"))
+            return heading.contains("因子")?"因子页等待核对":heading.contains("技能")?
+                    "技能页等待核对":"结算页等待核对";
+        if(!entered) {
+            String title=f.text(3,148,188,198);
+            if(title.contains("選擇繼承"))return "双亲页信息不完整";
+            if(title.contains("編組支援"))return "支援卡页信息不完整";
+            return "核对登录或编组画面";
+        }
+        if(f.text(13,98,143,171).equals("上場"))return "目标日等待核对参赛入口";
+        if(f.alt(166,146,224,176).matches("[體体]力")) {
+            if(f.text(101,194,364,244).contains("事件"))return "等待事件演出或选项";
+            if(f.text(319,990,399,1036).matches("[訓训][練练]"))return "训练主页等待核对回合和按钮";
+            if(f.alt(48,1212,122,1254).equals("返回"))return "训练预览等待核对项目和失败率";
+        }
+        return "当前画面还没有可确认的操作";
+    }
     UraStep next(Bitmap frame,Ocr ocr,long now) throws Exception {
         if(settings.profile==null || settings.profile!=UraSettings.selected(prefs)
                 || settings.scenario==null || settings.scenario!=UraSettings.scenario(prefs))
@@ -158,8 +192,9 @@ final class UraSession {
         if (frame.getWidth()!=720 || frame.getHeight()!=1280) return UraStep.stop("请使用 720 × 1280 竖屏");
         if (colors==null) colors=UraFrame.load(app);
         UraFrame f=new UraFrame(app,frame,ocr,now,colors);
-        boolean connecting=loading(f);
-        UraStep step=unread(f,connecting);
+        DailyLoading.Reading progress=entered?DailyLoading.career(f::pixel,f::text):null;
+        boolean connecting=progress==null && loading(f);
+        UraStep step=progress==null?unread(f,connecting):UraStep.waitFor(progress.label(),650);
         if (connecting) step=UraStep.waitFor("游戏连接中",430);
         else if (step==null && !entered) {
             if(setup==null) {
@@ -186,13 +221,23 @@ final class UraSession {
         }
         if (step==null || step.kind==UraStep.WAIT) {
             if (stillSince==0) stillSince=now;
-            if (step!=null) previous=step.msg;
-            else if (previous.equals("游戏连接中"))
+            if (step!=null) { previous=step.msg;nextHint=0; }
+            else if (now-stillSince>=5000) {
+                if(now>=nextHint) {
+                    previous=waitingPage(f);
+                    nextHint=now+3000;
+                }
+                step=UraStep.waitFor(previous,420);
+            }
+            else if (previous.equals("游戏连接中") || previous.startsWith("资料下载"))
                 previous=entered?"连接结束后未识别本局画面":"连接结束后未识别登录或编组画面";
-            if (now-stillSince>52000) return UraStep.stop(UraProgress.pause(previous,lastAction,entered));
+            if(progress!=null)transfer.observe(progress,now);
+            if (now-transfer.since(stillSince)>52000) return UraStep.stop(UraProgress.pause(previous,lastAction,entered));
             return step==null ? UraStep.waitFor(entered?"识别本局画面":"核对登录或编组画面",420) : step;
         }
         stillSince=0;
+        nextHint=0;
+        transfer.reset();
         lastAction=UraProgress.brief(step.msg);
         previous="未识别到下一页";
         return step;

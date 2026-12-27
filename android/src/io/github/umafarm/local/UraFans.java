@@ -9,6 +9,7 @@ final class UraFans {
     private static final String COUNT="([1-9][0-9]{0,2}(?:,?[0-9]{3})?)";
     private static final Pattern AFTER=Pattern.compile(COUNT+"\\(\\+"+COUNT+"\\)");
     private static final Pattern LIST=Pattern.compile(COUNT+"人");
+    private static final Pattern REWARD=Pattern.compile("\\+"+COUNT+"人");
     private UraFans() {}
     private static int number(String s){return Integer.parseInt(s.replace(",",""));}
     static int debut(String total) {
@@ -26,5 +27,31 @@ final class UraFans {
         if(expected<1000||expected>=1750 || !"粉絲數".equals(label))return false;
         Matcher m=LIST.matcher(count==null?"":count);
         return m.matches() && number(m.group(1))==expected;
+    }
+
+    // After a non-winning Kisaragi, reaching the placing goal need not
+    // cover the Derby fan requirement. Never read the increment as the total.
+    static int derbyShortage(UraProfile profile,String goal,String label,String count) {
+        if(profile!=UraProfile.SPECIAL || goal==null || !goal.matches("於日本打比跑[入進]前5名以內")
+                || !"參賽條件還剩".equals(label))return -1;
+        Matcher m=LIST.matcher(count==null?"":count);
+        if(!m.matches())return -1;
+        int gap=number(m.group(1));
+        return gap>=1 && gap<=4250?gap:-1;
+    }
+    static String qualifyingTrack(String day) {
+        if("經典級4月後半".equals(day))return "東京草地2400m";
+        if("經典級5月前半".equals(day))return "京都草地2200m";
+        return "";
+    }
+    static boolean derbyTotal(int gap,String label,String fans) {
+        if(gap<=0 || gap>4250 || !"粉絲數".equals(label))return false;
+        Matcher m=LIST.matcher(fans==null?"":fans);
+        return m.matches() && number(m.group(1))+gap==6000;
+    }
+    static boolean qualifyingRace(int gap,String date,String track,String firstPrize) {
+        if(gap<=0 || gap>4250 || track==null || track.isEmpty() || !qualifyingTrack(date).equals(track))return false;
+        Matcher m=REWARD.matcher(firstPrize==null?"":firstPrize);
+        return m.matches() && number(m.group(1))>=Math.max(gap,4500);
     }
 }

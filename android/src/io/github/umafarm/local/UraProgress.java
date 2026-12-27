@@ -6,11 +6,18 @@ final class UraProgress {
     private UraProgress() {}
     static String label(int actions,long waitingMillis,String reason) {
         String top="停止 "+actions;
+        if(reason!=null && reason.matches("资料下载 (?:[0-9]{1,2}[.][0-9]{2}|100[.]00)%"))
+            return top+"\n下载 "+reason.substring(5,reason.indexOf('.'))+"%";
         if(waitingMillis<5000)return top;
         return top+"\n"+phase(reason)+" "+Math.min(99,waitingMillis/1000)+"秒";
     }
     static String phase(String text) {
         String s=text==null?"":text;
+        if(s.contains("资料下载"))return "下载";
+        if(s.contains("转场"))return "转场";
+        if(s.contains("目标日"))return "赛程";
+        if(s.contains("训练") || s.contains("回合") || s.contains("五维"))return "训练";
+        if(s.contains("事件"))return "事件";
         if(s.contains("连接中") || s.contains("网络"))return "联网";
         if(s.contains("登录"))return "登录";
         if(s.contains("等") && s.contains("回执"))return "回执";

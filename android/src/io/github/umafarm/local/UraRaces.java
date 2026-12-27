@@ -3,9 +3,9 @@ package io.github.umafarm.local;
 import java.util.regex.Pattern;
 
 /**
- * Oguri has three additional race windows. Scarlet may use one for
- * verified insufficient fans before the Tulip Sho.
- * Enter only a selected red target row or one of the three checked turf G1s.
+ * Oguri has three additional race windows. Scarlet and Special Week can
+ * make up a verified fan deficit before the Tulip Sho or Derby.
+ * Enter only a selected target row or a checked turf race on its date.
  * A race costs a turn. Never dispatch its confirmation twice, even if the
  * previous list reappears before the network response.
  */
@@ -13,7 +13,13 @@ final class UraRaces {
     private final boolean oguri;
     private final UraProfile profile;
     private int debutFans=-1;
-    UraRaces(UraProfile profile) {this.profile=profile;oguri=profile==UraProfile.OGURI;}
+    UraRaces(UraProfile profile) {this(profile,-1);}
+    UraRaces(UraProfile profile,int savedFans) {
+        this.profile=profile;
+        oguri=profile==UraProfile.OGURI;
+        if(profile==UraProfile.SCARLET && savedFans>=1000 && savedFans<1750)debutFans=savedFans;
+    }
+    int debutFans() {return debutFans;}
     private static final Pattern COURSE=Pattern.compile("(?:阪神|東京|中山|京都|中京|新潟|札幌|函館|小倉|福島)草地[1-3][0-9]{3}m");
     private static final String HANS="新手級12月前半", OSAKA="資深級3月後半", VICTORIA="資深級5月前半";
     private static final String HANSHIN_MILE="阪神草地1600m", HANSHIN_2000="阪神草地2000m", TOKYO_MILE="東京草地1600m";
@@ -105,6 +111,14 @@ final class UraRaces {
         if(header.startsWith("目標") && header.endsWith("不足")) {
             if(!is(f,441,895,600,943,"前往競賽") || !is(f,145,892,260,944,"取消"))return null;
             String remaining=read(f,161,378,558,434);
+            if(profile==UraProfile.SPECIAL && header.equals("目標競賽粉絲數不足")
+                    && is(f,124,764,552,800,"參加目標競賽所需的粉絲數不足。")
+                    && is(f,123,799,389,837,"參加競賽以獲得粉絲吧。")) {
+                if(remaining.endsWith("距離目標競賽還剩3回合"))
+                    return act(f,197,919,"粉丝不足，返回核对赛期与目标",800,true);
+                if(remaining.endsWith("距離目標競賽還剩2回合") || remaining.endsWith("距離目標競賽還剩1回合"))
+                    return act(f,518,916,"粉丝不足，核对可报名的补赛",1050,true);
+            }
             if(oguri && header.equals("目標粉絲數不足")) {
                 if(remaining.endsWith("還剩3回合"))
                     return act(f,197,919,"粉丝不足，留到阪神赛期",750,true);
@@ -143,6 +157,10 @@ final class UraRaces {
                 && green(f,18,bottom,53,bottom+38,10) && green(f,666,bottom,700,bottom+38,8);
     }
 
+    private int derbyGap(UraFrame f) throws Exception {
+        return UraFans.derbyShortage(profile,read(f,230,73,569,103),
+                read(f,399,102,522,130),read(f,526,100,614,134));
+    }
     private UraStep list(UraFrame f) throws Exception {
         if(!is(f,307,1055,418,1105,"參賽"))return null;
         boolean first=selected(f,false), second=selected(f,true);
@@ -163,6 +181,17 @@ final class UraRaces {
             place=track(f,317,876,510,910);
             if(!HANSHIN_MILE.equals(place))return UraStep.waitFor("未找到阪神草地一哩赛",300);
             if(!second)return act(f,301,930,"改选阪神新手级赛",900,true);
+        } else if(profile==UraProfile.SPECIAL && !UraFans.qualifyingTrack(day).isEmpty()) {
+            int gap=derbyGap(f);
+            if(!UraFans.derbyTotal(gap,read(f,22,531,105,555),read(f,49,551,174,585)))
+                return UraStep.waitFor("核对日本打比粉丝数和差额是否合计 6000",340);
+            String top=track(f,315,719,504,758),bottom=track(f,317,876,510,910);
+            boolean a=UraFans.qualifyingRace(gap,day,top,read(f,318,780,455,819));
+            boolean b=UraFans.qualifyingRace(gap,day,bottom,read(f,315,924,456,966));
+            if(a==b)return UraStep.waitFor("核对补赛场地、米数和粉丝奖励",370);
+            place=a?top:bottom;
+            if(a!=first)return act(f,301,a?786:930,"改选日本打比前补赛 · "+place,900,true);
+            category="补粉赛";
         } else if(oguri && first && (OSAKA.equals(day) || VICTORIA.equals(day)) && missingWins(f)) {
             place=track(f,315,719,504,758);
             if(!(OSAKA.equals(day)?HANSHIN_2000:TOKYO_MILE).equals(place))
@@ -188,9 +217,15 @@ final class UraRaces {
         if(ink(f,Ink.PINK,419,1110,578,1130,38) && is(f,13,98,143,171,"上場")
                 && is(f,8,4,76,33,"培育") && is(f,446,976,581,1032,"上場"))
             return act(f,511,1107,"目标日 · 打开比赛",850,true);
-        if((!oguri && (profile!=UraProfile.SCARLET || debutFans<1000 || debutFans>=1750))
+        if((!oguri && profile!=UraProfile.SPECIAL && (profile!=UraProfile.SCARLET || debutFans<1000 || debutFans>=1750))
                 || !ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
         String date=read(f,6,30,205,70);
+        if(profile==UraProfile.SPECIAL) {
+            if(UraFans.qualifyingTrack(date).isEmpty() || !is(f,8,4,76,33,"培育"))return null;
+            int gap=derbyGap(f);
+            if(gap<1)return null;
+            return act(f,554,1130,"日本打比前补粉丝 · 还差 "+gap+" 人",1050,true);
+        }
         if(!HANS.equals(date) && !OSAKA.equals(date) && !VICTORIA.equals(date))return null;
         if(!is(f,8,4,76,33,"培育"))return null;
         if(!oguri) {

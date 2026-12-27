@@ -3,6 +3,15 @@ package io.github.umafarm.local;
 public final class TrainingHudTest {
     static void check(boolean pass) {if (!pass) throw new AssertionError();}
     public static void main(String[] args) {
+        for(int accent:new int[]{0x5992df,0xff7fdd,0xee6b46,0x42c878,0x9769dd}) {
+            check(TrainingHud.ribbon(accent,accent,accent,accent));
+            check(TrainingHud.ribbon(0xffffff,accent,accent,accent));
+            check(!TrainingHud.ribbon(0xffffff,accent,0x151515,accent));
+        }
+        check(!TrainingHud.ribbon(0x333333,0x444444,0x444444,0x555555));
+        check(!TrainingHud.ribbon(0xeeeeee,0xf1f1f1,0xffffff,0xeeeeee));
+        check(!TrainingHud.ribbon(0xff7fdd,0x5992df,0xff7fdd,0x5992df));
+        check(!TrainingHud.ribbon(0x5992df,0x5992df,0x5992df));
         check(ScreenClassifier.Region.TURN.top>=154);
         check(TrainingHud.turn("11","11")==11 && TrainingHud.turn("3","3")==3);
         check(TrainingHud.turn("1","11")==-1 && TrainingHud.turn("0","0")==-1);

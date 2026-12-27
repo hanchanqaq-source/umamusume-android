@@ -29,11 +29,13 @@ final class DailyLoading {
     }
     // Test the bright fill and dark track on opposite sides of the OCR estimate.
     private static Reading meter(FrameHealth.Pixels p,boolean download,String raw) {
+        return meter(p,download,raw,download?32:130,download?688:590,download?1121:1168);
+    }
+    private static Reading meter(FrameHealth.Pixels p,boolean download,String raw,int left,int right,int y) {
         Matcher m=PERCENT.matcher(DailyFlow.normalize(raw));
         if (!m.matches() || m.group(2).length()!=(download ? 2 : 1)) return null;
         int value=Integer.parseInt(m.group(1))*100+Integer.parseInt(m.group(2))*(download ? 1 : 10);
         if (value>10000) return null;
-        int left=download ? 32 : 130, right=720-left, y=download ? 1121 : 1168;
         int edge=left+(right-left)*value/10000;
         int before=edge-(download ? 9 : 4),after=edge+(download ? 19 : 4);
         if (download) {
@@ -47,6 +49,15 @@ final class DailyLoading {
             }
         }
         return new Reading(download,value);
+    }
+    // The smaller, in-career progress bar is already downloading. It
+    // cannot authorize a start, retry or network prompt of any kind.
+    static Reading career(FrameHealth.Pixels p,DailyNavigation.Text t) throws Exception {
+        if(!at(p,29,1170,0xe6e6e6) || !at(p,347,1248,0xe6e6e6)
+                || !at(p,358,1176,0xe6e6e6)
+                || !t.read(23,1164,137,1203).matches("下[載载]中")
+                || !t.read(26,1224,332,1253).equals("建議於連線環境良好的場所進行"))return null;
+        return meter(p,true,t.read(185,1160,367,1205),33,361,1211);
     }
     static Reading read(FrameHealth.Pixels p,DailyNavigation.Text t) throws Exception {
         if ((at(p,660,1121,0x545454) || at(p,55,1121,FILL))
