@@ -14,6 +14,16 @@ final class UraReviewTest {
         expect("清理候选",false,"蓝速度1★","白彎道靈巧1★","白豎起尾巴2★","白直線靈巧1★");
         expect("技能备用",false,"蓝速度2★","白前列直線1★","白豎起尾巴2★","白直線靈巧1★");
         expect("红绿双三星",false,"蓝力量2★","红一哩3★","绿固有3★");
+        expect("红因子三星",false,"蓝速度2★","红前列3★","绿固有1★","白快速2★");
+        expect("红因子三星",false,"蓝力量1★","红中距離3★");
+        expect("清理候选",false,"蓝力量2★","红中距離2★");
+        expect("识别未齐",false,"蓝速度2★","红前列3★","红居中1★");
+        expect("识别未齐",false,"蓝速度2★","红未知3★");
+        String prior="评分 12345 · 因子 蓝速度2★、红前列3★、绿固有1★ · 清理候选，未做转籍 · 目标白 0 项";
+        String shown=UraReview.forDisplay(prior);
+        UraRecap r=new UraRecap(prior);
+        if(shown.contains("清理候选") || !shown.endsWith("目标白 0 项") || !r.red.equals("前列 3 星") ||
+                !r.confirmed || r.goalWhite || r.staminaThree || !shown.equals(UraReview.forDisplay(shown)))throw new AssertionError(shown);
         expect("三星蓝与目标",false,"蓝耐力3★","白前列彎道2★");
         expect("三星蓝备用",false,"蓝速度3★");
         expect("识别未齐",true,"蓝力量2★");

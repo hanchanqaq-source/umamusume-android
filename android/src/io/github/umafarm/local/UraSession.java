@@ -26,6 +26,7 @@ final class UraSession {
     }
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
     private final DailyLoading transfer=new DailyLoading();
+    private final DailyWait transitions=new DailyWait();
     private long dateSeen=-1;
     private boolean dateConfirmed;
     private DailyRecovery.DateNotice dateCandidate=DailyRecovery.DateNotice.NONE;
@@ -42,6 +43,7 @@ final class UraSession {
         stillSince=0;
         nextHint=0;
         transfer.reset();
+        transitions.reset();
         finale.interrupted();
         concert.interrupted();
         if(mechanical!=null)mechanical.interrupted();
@@ -216,13 +218,17 @@ final class UraSession {
         restore.commit();
         return false;
     }
-    private boolean loading(UraFrame f) throws Exception {
+    private int transition(UraFrame f) throws Exception {
+        int kind=DailyWait.detect(f::pixel,f::alt);
+        if(kind!=0)return kind;
+        // Keep the tighter career crop when the wider daily label is obscured.
         int n=0;
         for(int j=58;j<96;j+=3) for(int i=492;i<705;i+=3) {
             int c=f.pixel(i,j);
             if ((c&255)>225 && (c>>8&255)>225 && (c>>16&255)>225) n++;
         }
-        return n>=48 && f.alt(487,56,713,98).toLowerCase(java.util.Locale.ROOT).contains("connect");
+        return n>=48 && f.alt(487,56,713,98).toLowerCase(java.util.Locale.ROOT).contains("connect")
+                ? DailyWait.NET : 0;
     }
     private UraStep dateNotice(UraFrame f,boolean idle) throws Exception {
         DailyRecovery.DateNotice date=idle?DailyRecovery.dateNotice(f.b.getWidth(),f.b.getHeight(),
@@ -338,7 +344,8 @@ final class UraSession {
         // A login movie can last longer than the normal wait. Only an increasing
         // percentage backed by the progress bar extends it, never the animation.
         if (progress==null && (!entered || rejoining)) progress=DailyLoading.read(f::pixel,f::alt);
-        boolean connecting=progress==null && loading(f);
+        int transition=progress==null?transition(f):0;
+        boolean connecting=transition!=0;
         UraStep step=dateNotice(f,progress==null && !connecting);
         if (step==null && progress==null && !connecting) step=concert(f);
         else concert.interrupted();
@@ -350,7 +357,7 @@ final class UraSession {
         }
         if (step==null && !connecting && entered && (rejoining || !underway && submitted==0))
             step=setup.saved(f,prefs.getString("trace",""));
-        if (connecting) step=UraStep.waitFor("游戏连接中",430);
+        if (connecting) step=UraStep.waitFor(transition==DailyWait.NET?"游戏连接中":"游戏加载中",430);
         else if (step==null && !entered) {
             if(setup==null) {
                 HallBook hall;
@@ -392,15 +399,23 @@ final class UraSession {
                 }
                 step=UraStep.waitFor(previous,420);
             }
-            else if (previous.equals("游戏连接中") || previous.startsWith("资料下载") || previous.startsWith("游戏启动 "))
+            else if (previous.equals("游戏连接中") || previous.equals("游戏加载中")
+                    || previous.startsWith("资料下载") || previous.startsWith("游戏启动 "))
                 previous=entered?"连接结束后未识别本局画面":"连接结束后未识别登录或编组画面";
-            if(progress!=null)transfer.observe(progress,now);
-            if (now-transfer.since(stillSince)>52000) return UraStep.stop(UraProgress.pause(previous,lastAction,entered));
+            // Credit only verified loading, at most 60s combined between actions.
+            // Text flicker cannot renew the budget or authorize any input.
+            if(progress!=null && transfer.observe(progress,now))transitions.reset();
+            if(connecting)transitions.seen(transition,now);
+            else transitions.resume(now);
+            long began=transfer.since(stillSince);
+            if (transitions.elapsed(began,now)>52000)
+                return UraStep.stop(UraProgress.timeout(previous,now-began,lastAction,entered));
             return step==null ? UraStep.waitFor(entered?"识别本局画面":"核对登录或编组画面",420) : step;
         }
         stillSince=0;
         nextHint=0;
         transfer.reset();
+        transitions.reset();
         lastAction=UraProgress.brief(step.msg);
         actionTime=now;
         previous="未识别到下一页";

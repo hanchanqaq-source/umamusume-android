@@ -349,7 +349,7 @@ final class UraPanel {
             recaps.add(r);
             labels.add((profile==null?"角色待核对":profile.label())+" · "+UraScenario.display(UraSettings.round(p,i%5))+
                     " · "+entry.substring(0,Math.min(entry.length(),11))+"\n"+r.title+"\n蓝因子 · "+r.blue+
-                    "\n目标白 · "+r.targets+(r.staminaThree && r.goalWhite?"　双目标达成":""));
+                    (r.red.isEmpty()?"":"　红 · "+r.red)+"\n目标白 · "+r.targets+(r.staminaThree && r.goalWhite?"　双目标达成":""));
             traces.add(entry);
         }
         new AlertDialog.Builder(h).setTitle("单局培育 · 最近五局")
@@ -357,7 +357,10 @@ final class UraPanel {
                 String entry=traces.get(i);
                 UraRecap r=recaps.get(i);
                 show(r.title,(r.strategy.isEmpty()?"":r.strategy+"\n\n")+r.choices+
-                        "\n\n蓝因子　"+r.blue+"\n\n学会的目标技能\n"+r.learned+
+                        "\n\n蓝因子　"+r.blue+
+                        (r.red.isEmpty()?"":"\n红因子　"+r.red+
+                                (r.red.endsWith("3 星")?"\n可按适性另行复核，不计入耐力三星和目标白。":""))+
+                        "\n\n学会的目标技能\n"+r.learned+
                         "\n\n结算时的目标白因子\n"+r.targets+
                         (r.other.isEmpty()?"":"\n\n其他适配技能白因子（不计入目标）\n"+r.other)+
                         "\n\n学到技能仍可能没有对应的白因子。"+

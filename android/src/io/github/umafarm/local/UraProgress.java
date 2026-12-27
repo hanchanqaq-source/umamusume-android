@@ -40,8 +40,9 @@ final class UraProgress {
             return BUTTON+"下载 "+reason.substring(5,reason.indexOf('.'))+"%";
         if(reason!=null && reason.matches("游戏启动 (?:[0-9]{1,2}[.][0-9]|100[.]0)%"))
             return BUTTON+"启动 "+reason.substring(5,reason.indexOf('.'))+"%";
-        if(waitingMillis<5000)return running(actions);
-        return BUTTON+phase(reason)+" "+Math.min(99,waitingMillis/1000)+"秒";
+        boolean loading="游戏连接中".equals(reason) || "游戏加载中".equals(reason);
+        if(waitingMillis<(loading?2000:5000))return running(actions);
+        return BUTTON+phase(reason)+" "+Math.min(999,waitingMillis/1000)+"秒";
     }
     static String phase(String text) {
         String s=text==null?"":text;
@@ -59,6 +60,7 @@ final class UraProgress {
         if(s.contains("目标日"))return "赛程";
         if(s.contains("训练") || s.contains("回合") || s.contains("五维"))return "训练";
         if(s.contains("事件"))return "事件";
+        if(s.contains("游戏加载中"))return "加载";
         if(s.contains("连接中") || s.contains("网络"))return "联网";
         if(s.contains("登录"))return "登录";
         if(s.contains("等") && s.contains("回执"))return "回执";
@@ -82,6 +84,10 @@ final class UraProgress {
         if(action.startsWith("机械 · UGE 评价 "))return "已读 UGE 评价，等待考核日程";
         if(action.startsWith("机械 · 确认驱动加速 "))return "已确认驱动加速，等待效果";
         return "";
+    }
+
+    static String timeout(String latest,long waited,String last,boolean paid) {
+        return pause("已等待 "+Math.max(0,waited/1000)+" 秒，"+latest,last,paid);
     }
 
     static String pause(String latest,String last,boolean paid) {

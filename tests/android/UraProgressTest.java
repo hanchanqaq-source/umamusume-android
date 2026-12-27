@@ -47,10 +47,17 @@ final class UraProgressTest {
                 for(int ms:new int[]{5000,9000,33000,999999}) {
                     String[] lines=UraProgress.label(n,ms,p).split("\n");
                     check(lines.length==2 && lines[0].equals("点此停止"));
-                    check(!lines[1].contains("隐私") && lines[1].matches(".. [0-9]{1,2}秒"));
+                    check(!lines[1].contains("隐私") && lines[1].matches(".. [0-9]{1,3}秒"));
                 }
         }
         check(UraProgress.label(78,9100,"游戏连接中").equals("点此停止\n联网 9秒"));
+        check(UraProgress.label(78,2000,"游戏连接中").equals("点此停止\n联网 2秒"));
+        check(UraProgress.label(78,1200,"游戏加载中").equals("点此停止\n第 78 步"));
+        check(UraProgress.label(78,3400,"游戏加载中").equals("点此停止\n加载 3秒"));
+        check(UraProgress.label(78,110000,"游戏连接中").equals("点此停止\n联网 110秒"));
+        check(UraProgress.timeout("游戏连接中",112500,"休息",true).contains("等待 112 秒"));
+        check(UraProgress.timeout("游戏加载中",66000,"提交开局",true).contains("继续本局"));
+        check(UraProgress.timeout("双亲页信息不完整",52660,"选择",false).contains("还未提交开局"));
         check(UraProgress.label(78,52000,"等待回执").equals("点此停止\n回执 52秒"));
         check(UraProgress.label(20,8300,"资料下载 1.20%").equals("点此停止\n下载 1%"));
         check(UraProgress.label(20,1000,"资料下载 100.00%").equals("点此停止\n下载 100%"));

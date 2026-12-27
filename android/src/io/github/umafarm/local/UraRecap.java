@@ -17,6 +17,7 @@ final class UraRecap {
     final String first;
     final String title;
     final String blue;
+    final String red;
     final String targets;
     final String other;
     final String learned;
@@ -94,15 +95,21 @@ final class UraRecap {
         title=(m.find()?m.group():"战绩待核对")+"  ·  "+points;
         String rows=factors.split(" · ",2)[0];
         String attribute="",stars="";
-        int blues=0;
+        int blues=0,reds=0;
+        String aptitude="";
         boolean invalid=false;
         for(String row:rows.split("、",-1)) {
             if(!row.matches("[蓝红绿白].+[123]★")) {invalid=true;continue;}
+            if(row.startsWith("红")) {
+                aptitude=UraReview.red(row);
+                if(++reds>1 || aptitude.isEmpty())invalid=true;
+            }
             m=BLUE.matcher(row);
             if(m.matches()) {attribute=m.group(1);stars=m.group(2);blues++;}
         }
         boolean known=blues==1 && attribute.matches("速度|耐力|持久力|力量|毅力|意志力|根性|智力|智慧|賢さ");
         blue=known?attribute+" "+stars+" 星":"蓝因子待核对";
+        red=reds==0?"":reds==1 && !aptitude.isEmpty()?aptitude:"红因子待核对";
         partial=invalid || !known || factors.contains("待核对") || factors.contains("识别未齐") || factors.contains("保留复核");
         Set<String> actual=new LinkedHashSet<>(), white=new LinkedHashSet<>();
         m=FACTOR.matcher(rows);

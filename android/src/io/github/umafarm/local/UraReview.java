@@ -23,6 +23,16 @@ final class UraReview {
         return name.codePoints().anyMatch(Character::isLetterOrDigit);
     }
 
+    // An aptitude reminder is not a hit on either of the two seed targets.
+    static String red(String row) {
+        if(!row.matches("红[^★、]+[123]★"))return "";
+        String name=ParentPair.key(row.substring(1,row.length()-2));
+        for(int i=1;i<ParentPair.RED.length;i++)if(name.equals(ParentPair.RED[i]))
+            return name+" "+row.charAt(row.length()-2)+" 星";
+        return "";
+    }
+    private static final String CHECK_APTITUDE="红因子三星，另看适性用途";
+
     // Old history is immutable. Suppress a disposition if a factor row clearly contains OCR noise.
     static String forDisplay(String text) {
         if (!text.contains(" · 因子 ")) return text;
@@ -47,8 +57,13 @@ final class UraReview {
             } else {
                 Set<String> unique=new LinkedHashSet<>();
                 for(String factor:factors)addDistinct(unique,factor);
-                if(unique.size()<factors.length) {
-                    lines[i]=pieces[0]+" · 因子 "+String.join("、",unique)+(tail.length>1?" · "+tail[1]:"");
+                String advice=tail.length>1?tail[1]:"";
+                boolean strong=false;
+                for(String row:unique)if(red(row).endsWith("3 星"))strong=true;
+                if(strong && advice.startsWith("清理候选"))
+                    advice=CHECK_APTITUDE+(advice.contains(" · ")?advice.substring(advice.indexOf(" · ")):"");
+                if(unique.size()<factors.length || tail.length>1 && !advice.equals(tail[1])) {
+                    lines[i]=pieces[0]+" · 因子 "+String.join("、",unique)+(tail.length>1?" · "+advice:"");
                     changed=true;
                 }
             }
@@ -79,7 +94,7 @@ final class UraReview {
         Set<String> useful=new HashSet<>(),other=new LinkedHashSet<>();
         boolean specific=false;
         int mask=targets.contains("中距離")?4:targets.contains("長距離")?8:2;
-        int blues=0;String blue="";
+        int blues=0,reds=0;String blue="";
         boolean rareRed=false,rareGreen=false;
         for(String s:factors) {
             if (!s.matches("[蓝红绿白].+[123]★")) {incomplete=true;continue;}
@@ -88,7 +103,10 @@ final class UraReview {
             boolean three=s.endsWith("3★");
             switch(s.charAt(0)) {
                 case '蓝': blues++;blue=s;break;
-                case '红': rareRed|=three;break;
+                case '红':
+                    if(++reds>1 || red(s).isEmpty())incomplete=true;
+                    rareRed|=three;
+                    break;
                 case '绿': rareGreen|=three;break;
                 case '白':
                     int fit=UraSeedSkills.fit(name,1,mask);
@@ -114,6 +132,7 @@ final class UraReview {
             String label=core?"技能备用，复核稀缺性":"技能备用，多项适配技能白，复核用途";
             return new Advice(label+hits,detail.isEmpty()?"":detail+"\n按当前规则可作技能备用。");
         }
+        if(rareRed)return new Advice(CHECK_APTITUDE+hits,detail);
         return new Advice("清理候选，未做转籍。稀缺目标可另留"+hits,detail);
     }
     private UraReview() {}
