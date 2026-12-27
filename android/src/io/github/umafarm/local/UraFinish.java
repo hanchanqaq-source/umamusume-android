@@ -27,6 +27,8 @@ final class UraFinish {
     private final UraExtraReward personal=new UraExtraReward();
     private final UraExtraReward scenarioRecord=new UraExtraReward();
     private final UraExtraReward defaultTitle=new UraExtraReward();
+    private final UraExtraReward milestone=new UraExtraReward();
+    private boolean milestoneClosed;
 
     String waitingFor() {
         switch(stage) {
@@ -110,6 +112,7 @@ final class UraFinish {
                 .putString("endScore",score).putString("endStats",stats).putString("endRaces",races)
                 .putString("endEvolution",evolution).putBoolean("endMovieDone",movieDone)
                 .putBoolean("endBestDone",bestDone).putBoolean("endRecordDone",recordDone)
+                .putBoolean("endMilestoneClosed",milestoneClosed)
                 .putString("endFactors",String.join("、",factors))
                 .putInt("endBlue",blueStars).putBoolean("endPartial",incomplete).commit();
     }
@@ -126,6 +129,7 @@ final class UraFinish {
             movieDone=prefs.getBoolean("endMovieDone",false);
             bestDone=prefs.getBoolean("endBestDone",false);
             recordDone=prefs.getBoolean("endRecordDone",false);
+            milestoneClosed=prefs.getBoolean("endMilestoneClosed",false);
             blueStars=prefs.getInt("endBlue",0);
             incomplete=prefs.getBoolean("endPartial",true);
             for (String item:prefs.getString("endFactors","").split("、"))
@@ -162,9 +166,10 @@ final class UraFinish {
         boolean wasDone=movieDone;
         boolean wasBest=bestDone;
         boolean wasRecord=recordDone;
+        boolean wasClosed=milestoneClosed;
         UraStep step=advance(f);
         if (step!=null && (stage!=old || wasDone!=movieDone || wasBest!=bestDone || wasRecord!=recordDone ||
-                stage==RANK && step.kind==UraStep.SWIPE) && !checkpoint(f))
+                wasClosed!=milestoneClosed || stage==RANK && step.kind==UraStep.SWIPE) && !checkpoint(f))
             return UraStep.stop("未能保存本局结算进度，未提交下一步");
         return step;
     }
@@ -368,6 +373,14 @@ final class UraFinish {
     }
     private UraStep rewards(UraFrame f) throws Exception {
         if (atExit(f)) return returnHome(f);
+        if(!milestoneClosed && score.matches("[1-9][0-9]{2,5}")) {
+            boolean complete=UraExtraReward.completed(f::pixel,f::text);
+            if(milestone.confirm(complete?"个人奖励已满":"",f.now)) {
+                milestoneClosed=true;
+                return UraStep.tap(360,834,"活动个人奖励已全部获得 · 关闭提示",1280);
+            }
+            if(complete)return UraStep.waitFor("核对个人奖励已满和唯一关闭按钮",360);
+        }
         if(!bestDone) {
             boolean career=UraExtraReward.career(f::pixel,f::text,score);
             if(personal.confirm(career?"歷代評價分數":"",f.now)) {

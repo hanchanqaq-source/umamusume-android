@@ -5,7 +5,8 @@ final class UraStepTest {
         UraStep a=UraStep.skillScroll(true,"scan"),b=UraStep.skillScroll(false,"review");
         check(a.y2==b.y && a.y==b.y2 && a.y>a.y2);
         for(UraStep step:new UraStep[]{a,b}){
-            check(!step.submit && step.kind==UraStep.SWIPE && step.hold>=180 && step.delay>=300);
+            check(!step.submit && step.kind==UraStep.SWIPE && step.hold>=430 && step.delay>=300);
+            check(step.duration>=460 && step.duration+step.hold<=1000);
             check(step.x==step.x2 && step.x>=200 && step.x<=400);
             check(Math.min(step.y,step.y2)>520 && Math.max(step.y,step.y2)<941);
             check(Math.abs(step.y2-step.y)+125<944-512);

@@ -6,6 +6,17 @@ final class UraExtraRewardTest {
             x>=260 && (y>=y0 && y<y0+24 || y>=y1 && y<y1+24)?0x75c90c:0xfefefe;
     }
     public static void main(String[] args)throws Exception {
+        UraExtraReward.Pixels notice=(x,y)->y==422?0x79c606:
+                x==219 || x==500?0x847989:0xf9f9f9;
+        UraExtraReward.Caption words=(x,y,r,b)->x==85?"達成報酬制霸!":
+                x==182?"已獲得所有活動個人報酬!":x==277?"關閉":"";
+        check(UraExtraReward.completed(notice,words));
+        for(int missing:new int[]{85,182,277})
+            check(!UraExtraReward.completed(notice,(x,y,r,b)->x==missing?"領取":words.read(x,y,r,b)));
+        for(int changed:new int[]{43,667,219,500,140,250,470,575})
+            check(!UraExtraReward.completed((x,y)->x==changed?
+                    (y==422 || x==219 || x==500?0xf9f9f9:0x75c90c):notice.get(x,y),words));
+        check(!UraExtraReward.completed((x,y)->y==422?0x75c90c:0xf9f9f9,words));
         for(int row=0;row<3;row++){
             int top=480+156*row;
             UraExtraReward.Pixels one=(x,y)->y>=1080 && y<=1137 && x>=219 && x<=501?0x75c90c:0xfefefe;

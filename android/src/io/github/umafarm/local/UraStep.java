@@ -34,7 +34,9 @@ final class UraStep {
     // common even on an exact 292 px drag. Release on the same finger.
     static UraStep skillScroll(boolean down,String message) {
         int from=down?904:612,to=down?612:904;
-        return new UraStep(SWIPE,322,from,322,to,620,message,385,false,265);
+        // Stop under the same pointer before release. A short hold left the
+        // text drifting after the thumb had already stopped on long lists.
+        return new UraStep(SWIPE,322,from,322,to,500,message,335,false,485);
     }
     static UraStep waitFor(String msg,int delay) {return new UraStep(WAIT,0,0,0,0,0,msg,delay);}
     static UraStep stop(String msg) {return new UraStep(STOP,0,0,0,0,0,msg,0);}

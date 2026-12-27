@@ -85,7 +85,9 @@ final class UraSkills {
 
     private UraStep waitForPage(String why) {
         if (++timeout>62) return UraStep.stop("未确认"+why+"，没有重复提交");
-        return UraStep.waitFor("等待"+why,"技能列表稳定".equals(why) && timeout<3 ? 180 : 580);
+        // Poll through the settling tail. Still require two matching frames
+        // and verify points, the visible rows and scroll overlap separately.
+        return UraStep.waitFor("等待"+why,"技能列表稳定".equals(why) && timeout<7 ? 180 : 580);
     }
 
     private UraStep enter(boolean end) {

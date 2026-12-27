@@ -35,6 +35,24 @@ final class UraExtraReward {
         return value!=null && value.matches("(?:[1-9][0-9]{0,2},[0-9]{3}|[1-9][0-9]{2,5})")
                 && score.equals(value.replace(",",""));
     }
+    // The last personal milestone puts a white close-only dialog OVER the
+    // progress bands. Match both sides of its single outlined button.
+    static boolean completed(Pixels p,Caption c) throws Exception {
+        if(!green(p.get(43,422)) || !green(p.get(667,422)))return false;
+        for(int y:new int[]{811,834,857}) {
+            for(int x:new int[]{219,500}) {
+                int v=p.get(x,y);
+                if((v>>16&255)>190 || (v>>8&255)>190 || (v&255)>206)return false;
+            }
+            for(int x:new int[]{140,250,470,575}) {
+                int v=p.get(x,y);
+                if((v>>16&255)<215 || (v>>8&255)<215 || (v&255)<215)return false;
+            }
+        }
+        return "達成報酬制霸!".equals(c.read(85,344,630,446)) &&
+                "已獲得所有活動個人報酬!".equals(c.read(182,712,533,765)) &&
+                "關閉".equals(c.read(277,794,439,870));
+    }
     // The scenario reward grid moves the heading up. The counter animates,
     // so match this run's final score in two crops before confirming a frame.
     static boolean scenario(Pixels p,Caption c,String score) throws Exception {
