@@ -1498,6 +1498,7 @@ public final class FarmService extends AccessibilityService {
         if (!flow.pair(screen,captured,now)) {
             String status=action==null ? flow.pendingPage(screen) :
                     action.type==DailyFlow.REWARD_CLOSE ? "核对领取回执" :
+                    action.type==DailyFlow.MAIL_MORE ? "邮箱 · 核对下一批" :
                     action.type==DailyFlow.SORT_OPEN ? "打开选手排序" :
                     action.type==DailyFlow.SORT_SCORE ? "选择评价" :
                     action.type==DailyFlow.SORT_OK ? "核对评价排序" :
@@ -1623,6 +1624,8 @@ public final class FarmService extends AccessibilityService {
                 flow.last=action.type==DailyFlow.HIGH_SCORE ? "已确认新高分，继续核对结算" :
                         action.type==DailyFlow.DOWNLOAD_RETRY ? "下载连接超时，已点重试，等待进度恢复" :
                         action.type==DailyFlow.UNREAD_CANCEL ? "已取消邮件提醒，继续日常" :
+                        action.type==DailyFlow.MAIL_MORE ? "已点下一批，等待新的邮箱回执" :
+                        action.type==DailyFlow.REWARD_CLOSE && action.value==4 ? "上批已领取，正在检查剩余礼物" :
                         action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 已点关闭，重新识别页面" :
                         action.type==DailyFlow.SHOP_CANCEL ? "特卖未兑换 · 等待返回商品列表" :
                         action.type==DailyFlow.LOGIN_GIFT ? action.key+" · 已点快进，继续核对" :

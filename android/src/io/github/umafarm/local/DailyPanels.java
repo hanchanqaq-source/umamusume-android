@@ -415,6 +415,7 @@ final class DailyPanels {
             case MAIL_EMPTY:return bit==4 ? new Step(type,REWARD,203,1182,4,"关闭空礼物盒") : null;
             case MAIL_HOME:return bit==4 ? new Step(type,REWARD,79,1081,4,"返回主页") : null;
             case MAIL_OPEN:return bit==4 ? new Step(type,REWARD,651,917,4,"打开礼物盒") : null;
+            case MAIL_MORE:return bit==4 ? new Step(type,REWARD,516,1182,4,"邮箱下一批") : null;
             case NO_EVENT_TAB:return bit==8 ? new Step(type,REWARD,0,0,8,"未见单独活动页") : null;
             default:return null;
         }
@@ -449,6 +450,11 @@ final class DailyPanels {
         if (!matches || !label(274,40+d,451,89+d).equals("領取完畢") ||
                 !label(303,1156-d,411,1200-d).equals("關閉")) return null;
         String count=d==0 ? label(159,178,239,208) : label(162,221+d,248,258+d);
+        // A two-line gift name moves the first count down. Keep the same receipt,
+        // title, single close button and pending mailbox claim requirements.
+        if (!count.equals("領取數") && d==0 && receipt.equals("已領取選擇的禮物") &&
+                label(159,202,239,232).equals("領取數") && label(153,195,247,235).equals("領取數"))
+            return receiptStep(bit,d);
         return count.equals("領取數") ? receiptStep(bit,d) : null;
     }
     Step task(int index,int remaining) throws Exception {
@@ -464,6 +470,13 @@ final class DailyPanels {
         if ((remaining & 8)!=0 && label(237,468,307,500).equals("主要") && label(402,464,479,507).equals("稱號"))
             return rewardNav(NO_EVENT_TAB,8);
         return remaining==4 ? rewardNav(MAIL_HOME,4) : null;
+    }
+    Step afterMailReceipt() throws Exception {
+        Step next=gifts();
+        if (next==null || next.type==MAIL_EMPTY) return next;
+        if (next.type!=CLAIM || next.value!=4 || !label(548,230,668,285).equals("領取") ||
+                !label(563,235,665,283).equals("領取")) return null;
+        return rewardNav(MAIL_MORE,4);
     }
     Step gifts() throws Exception {
         if (!popup() || !at(70,141,0x76c80b) || !at(264,138,0x7ecd0a) || !at(379,133,0xf7f6fa) ||
@@ -511,7 +524,10 @@ final class DailyPanels {
             int n=DailyRace.held(read(597,8,698,42),read(613,8,683,40));
             if (n<0) return null;
             if (n==0) return new Step(NO_TICKETS,RACE,0,0,0,"每日竞赛券已用完");
-            if (at(83,694,0xffd00f) && at(94,821,0x2d5986) && at(523,820,0xdedede) &&
+            // Campaigns change both reward pictures. Verify each row's outer edges and
+            // divider in the text column, then both race names and both distances.
+            if (at(537,631,0xdedede) && at(537,677,0xe6e6e6) && at(537,757,0xb9b9c7) &&
+                    at(537,774,0xdedede) && at(537,820,0xdedede) && at(537,900,0xb2b2c2) &&
                     label(256,637,352,678).equals("月光賞") && label(258,777,351,823).equals("木星盃") &&
                     read(262,691,489,738).equals("草地1600m(一哩)") && read(254,842,505,874).equals("草地2000m(中距離)"))
                 return race.step(COURSE,n);

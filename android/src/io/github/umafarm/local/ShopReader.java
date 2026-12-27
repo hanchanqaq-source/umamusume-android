@@ -76,10 +76,13 @@ final class ShopReader {
         if (!patch(s, 583,939,605,960, all) || !patch(s, 667,942,692,957, all) ||
                 !patch(s, 241,1060,291,1097, decide) || !patch(s, 420,1060,475,1097, decide) ||
                 !coin(s, 387,1002, false)) return null;
+        // The updated price line is four pixels lower. All three coins must match
+        // one layout and pass the same rim, centre and highlight checks.
+        int coinY=coin(s,226,570,selected) ? 570 : 574;
         for (int row = 0; row < 3; row++) {
             int dy = 160 * row;
             if (!patch(s, 535,520+dy,576,580+dy, selected ? Tint.GREY : Tint.WHITE) ||
-                    !tick(s, 532+dy, selected) || !coin(s, 226,570+dy, selected)) return null;
+                    !tick(s, 532+dy, selected) || !coin(s, 226,coinY+dy, selected)) return null;
         }
         if (!limited(s,ocr) ||
                 !ocr.readEvent(s, 591,930,662,971).matches("全[選选]") ||
@@ -91,15 +94,17 @@ final class ShopReader {
         long cost = number(s, ocr, 154,985,358,1018, false);
         long balance = number(s, ocr, 498,985,700,1018, false);
         if (balance <= 0 || cost < 0 || cost > balance || selected != (cost > 0)) return null;
-        int[] items = stock(s, false, selected);
+        int[] items = stock(s, false, selected,coinY-570);
         if (items == null) return null;
         if (selected) return new Frame(Stage.SELECTED,ShopPolicy.COINS,balance,cost,-1,items);
         Frame list=new Frame(Stage.EMPTY,ShopPolicy.COINS,balance,0,-1,items);
-        Merge pair=list.twins(Merge.FIRST) ? Merge.FIRST : list.twins(Merge.SECOND) ? Merge.SECOND : Merge.NONE;
+        Merge pair=list.twins(Merge.FIRST) ? Merge.FIRST : list.twins(Merge.SECOND) ? Merge.SECOND :
+                list.twins(Merge.OUTER) ? Merge.OUTER : Merge.NONE;
         if (pair==Merge.NONE) return list;
         int y=574+160*pair.row;
+        int other=574+160*pair.other;
         if (!ocr.readCaption(s,104,y,130,y+29).equals("1") ||
-                !ocr.readCaption(s,104,y+160,130,y+189).equals("1")) return null;
+                !ocr.readCaption(s,104,other,130,other+29).equals("1")) return null;
         return new Frame(Stage.EMPTY,ShopPolicy.COINS,balance,0,-1,items,pair,-1);
     }
 
@@ -127,7 +132,7 @@ final class ShopReader {
         long before = number(s, ocr, 243,1080,408,1116, false);
         long after = number(s, ocr, 437,1080,646,1116, true);
         if (after < 0 || before <= after) return null;
-        int[] items = stock(s, true, false);
+        int[] items = stock(s, true, false,0);
         if (items == null) return null;
         String first=ocr.readCaption(s,107,211,129,237), second=ocr.readCaption(s,107,379,129,405);
         if (!first.matches("[12]") || !second.matches("[12]") || first.equals("2") && second.equals("2")) return null;
@@ -265,10 +270,10 @@ final class ShopReader {
 
     // Compare coarse RGB blocks of the first three visible items across screens.
     // Undo the selection overlay (50% grey-purple) before comparing the colours.
-    private static int[] stock(Bitmap s, boolean dialog, boolean dim) {
+    private static int[] stock(Bitmap s, boolean dialog, boolean dim,int listOffset) {
         int[] blocks = new int[ShopPolicy.STOCK_SIZE];
         for (int row = 0; row < 3; row++) {
-            int l = dialog ? 44 : 42, t = dialog ? 152 + 168*row : 512 + 160*row;
+            int l = dialog ? 44 : 42, t = dialog ? 152 + 168*row : 512 + listOffset + 160*row;
             int[] data = pixels(s, l,t,l+84,t+84);
             for (int i = 0; i < data.length; i++) {
                 if (data[i] >>> 24 != 255) return null;

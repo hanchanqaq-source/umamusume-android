@@ -32,7 +32,24 @@ final class DailyLedger {
         if (day!=day(now) || Math.floorMod(now+10800000L,86400000L)>=86370000L ||
                 Integer.bitCount(bit)!=1 || (bit & p.getInt("rewardMask",15) & 15)==0 ||
                 open(p,day)!=0 || (checked(p,day)&bit)!=0 || !DailyDialog.read(p).pending(REWARD)) return false;
-        return p.edit().putLong("claimDay",day).putInt("claimOpen",bit).commit();
+        return p.edit().putLong("claimDay",day).putInt("claimOpen",bit).remove("mailBatchClosed").commit();
+    }
+
+    // Keep the claim open until the empty mailbox is seen. A verified previous
+    // receipt permits one fresh, independently checked list, never a blind retry.
+    static boolean mailClosed(SharedPreferences p,long day) {
+        return open(p,day)==4 && p.getLong("mailBatchClosed",-1)==day;
+    }
+    static boolean closeBatch(SharedPreferences p,long day) {
+        return day==day(System.currentTimeMillis()) && open(p,day)==4 && !mailClosed(p,day) &&
+                p.edit().putLong("mailBatchClosed",day).commit();
+    }
+    static boolean nextBatch(SharedPreferences p,long day) {
+        long now=System.currentTimeMillis();
+        return day==day(now) && Math.floorMod(now+10800000L,86400000L)<86370000L &&
+                mailClosed(p,day) && (p.getInt("rewardMask",15)&4)!=0 &&
+                (checked(p,day)&4)==0 && DailyDialog.read(p).pending(REWARD) &&
+                p.edit().remove("mailBatchClosed").commit();
     }
 
     // Keep the confirmed page and its reservation in the same preferences write.
@@ -40,7 +57,7 @@ final class DailyLedger {
         if (day!=day(System.currentTimeMillis()) || Integer.bitCount(bit)!=1 || (bit&15)==0) return false;
         int pending=open(p,day);
         if (pending!=0 && pending!=bit) return false;
-        return p.edit().putLong("claimDay",day).putInt("claimOpen",0)
+        return p.edit().putLong("claimDay",day).putInt("claimOpen",0).remove("mailBatchClosed")
                 .putLong("rewardDay",day).putInt("noRewards",checked(p,day)|bit).commit();
     }
 }

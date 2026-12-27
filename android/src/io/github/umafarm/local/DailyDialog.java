@@ -288,15 +288,23 @@ final class DailyDialog {
         int pending=DailyLedger.open(p,d.day);
         if (i==REWARD && !d.complete(i) && pending>0) {
             String page=RewardPolicy.NAMES[Integer.numberOfTrailingZeros(pending)];
-            new AlertDialog.Builder(host).setTitle(page+" · 核对上次领取")
-                    .setMessage("助手没有拿到完整回执。请先在游戏里确认此页已领完，没领完可自行领取。登记后今天只跳过这一页，其余勾选照常处理。")
+            AlertDialog.Builder receipt=new AlertDialog.Builder(host).setTitle(page+" · 核对上次领取")
+                    .setMessage(pending==4 ?
+                            "每次最多领取 100 件。如果亲眼看到上批「领取完毕」，但礼物盒还有可领的物品，选「上批已领，继续核对」。重新启动后还会检查列表。只有礼物盒已空才确认整页领完。" :
+                            "助手没有拿到完整回执。请先在游戏里确认此页已领完，没领完可自行领取。登记后今天只跳过这一页，其余勾选照常处理。")
                     .setNegativeButton("暂不登记",null).setPositiveButton("确认这页已领完",(b,w)->{
                         if (!current(d) || DailyLedger.open(p,d.day)!=pending) return;
                         if (!DailyLedger.confirm(p,d.day,pending)) {host.message("未能保存，请再次核对");return;}
                         int mask=p.getInt("rewardMask",15)&15;
                         if (mask!=0 && (DailyLedger.checked(p,d.day)&mask)==mask) completed(REWARD,true,d.day);
                         else host.render();
-                    }).show();
+                    });
+            if (pending==4 && !DailyLedger.mailClosed(p,d.day))
+                receipt.setNeutralButton("上批已领，继续核对",(b,w)->{
+                    if (!current(d) || !DailyLedger.closeBatch(p,d.day)) {host.message("记录变化，请重新核对");return;}
+                    host.render();
+                });
+            receipt.show();
             return;
         }
         boolean undo=d.complete(i);

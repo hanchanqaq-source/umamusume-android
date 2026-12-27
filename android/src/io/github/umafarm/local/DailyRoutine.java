@@ -182,6 +182,7 @@ final class DailyRoutine {
                 visited|=1<<REWARD;
             } else if (pending>0) {
                 flow.pendingClaim=pending;
+                flow.mailReceipt=pending==4 && DailyLedger.mailClosed(p,day);
                 flow.claimed|=pending;
                 flow.emptyPages&=~pending;
             } else if (flow.emptyPages==rewards) complete(REWARD);
@@ -262,6 +263,10 @@ final class DailyRoutine {
     }
     boolean awaitingHome() {return flow.awaitingHome()>=0;}
     void delivered(Step s,long now) {
+        if (s.type==REWARD_CLOSE && s.value==4 && !DailyLedger.closeBatch(p,day)) {
+            review|=1<<REWARD;
+            last="上批邮箱回执保存失败，未继续领取";
+        }
         if (s.type!=DOWNLOAD_RETRY && s.type!=LOGIN_GIFT && s.type!=START_TITLE && s.type!=CLOSE_NOTICE && s.type!=UNREAD_CANCEL && s.type!=OFFER_CANCEL) started|=1<<s.job;
         flow.entryDelivered(s,now);
     }
@@ -270,6 +275,7 @@ final class DailyRoutine {
     boolean confirmedArenaRound(Step s) {return enabled(ARENA) && flow.arena.completedHere(s);}
 
     String hint() {
+        if (enabled(REWARD) && flow.pendingClaim==4 && flow.mailReceipt) return "邮箱 · 核对剩余礼物";
         if (enabled(REWARD) && flow.pendingClaim!=0 && !flow.mailReceipt)
             return RewardPolicy.NAMES[Integer.numberOfTrailingZeros(flow.pendingClaim)]+"回执 · 不重领";
         if (leavingMissions || flow.awaitingHome()>=0) return "游戏主页";
@@ -369,6 +375,7 @@ final class DailyRoutine {
                 case SKIP:return s.key+" · 计划用 "+s.value+" 张券";
                 case WRONG_RACE:return "当前赛事不符合选择 · 目标"+s.key;
                 case CLAIM:return RewardPolicy.NAMES[Integer.numberOfTrailingZeros(s.value)]+" · 全部领取";
+                case MAIL_MORE:return "已核对上批回执 · 邮箱还有礼物可领";
                 case PICK:case SOLD:return "限时特卖 · 商品列表";
                 case ITEM:return "社团 · 已找到"+s.key;
                 default:return NAMES[s.job]+" · "+(s.type>=TRIALS ? s.key : "已识别页面");
@@ -629,8 +636,13 @@ final class DailyRoutine {
                 if (!flow.mailReceipt) result.step=panels.rewardReceipt(flow.pendingClaim);
                 if (result.step!=null) return result;
                 if (flow.pendingClaim==4) {
-                    Step empty=panels.gifts();
-                    if (empty!=null && empty.type==MAIL_EMPTY) {result.step=empty;return result;}
+                    Step mail=flow.mailReceipt ? panels.afterMailReceipt() : panels.gifts();
+                    if (mail!=null && (mail.type==MAIL_EMPTY || mail.type==MAIL_MORE)) {result.step=mail;return result;}
+                    if (mail!=null && mail.type==CLAIM) {
+                        result.checked=true;
+                        result.reason="邮箱仍有礼物，上批缺少回执，请在助手核对领取";
+                        return result;
+                    }
                 }
                 if (flow.pendingClaim!=0 && job==REWARD) {
                     result.checked=true;
@@ -1019,6 +1031,8 @@ final class DailyRoutine {
         if (step.type==CLUB_TAB && (step.x==195)!=request.endsWith(ClubReader.SHOES)) return false;
         if (step.type==SKIP && (!enabled(RACE) || !flow.race.active() || !flow.race.accepts(step) ||
                 !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
+        if (step.type==MAIL_MORE && (screen==null || screen.step!=step || !enabled(REWARD) ||
+                !flow.eligible(step,DailyDialog.read(p),allowed()) || !DailyLedger.nextBatch(p,day))) return false;
         if (step.type==CLAIM && (screen==null || screen.step!=step || !enabled(REWARD) ||
                 !flow.eligible(step,DailyDialog.read(p),allowed()) ||
                 !DailyLedger.reserve(p,day,step.value))) return false;

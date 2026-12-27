@@ -68,6 +68,30 @@ public final class ShopPolicyTest {
         return p;
     }
 
+    private static void verifyOuter() {
+        int[] source=new int[ShopPolicy.STOCK_SIZE];
+        java.util.Arrays.fill(source,0,108,75);
+        java.util.Arrays.fill(source,108,216,120);
+        java.util.Arrays.fill(source,216,324,75);
+        int[] packed=source.clone();
+        packed[105]+=25;
+        java.util.Arrays.fill(packed,216,324,150);
+        check(row(EMPTY,source,Merge.OUTER,-1).twins(Merge.OUTER));
+        check(!row(EMPTY,source,Merge.OUTER,-1).twins(Merge.FIRST));
+        check(!row(EMPTY,source,Merge.OUTER,-1).twins(Merge.SECOND));
+        ShopPolicy current=listed(source,Merge.OUTER);
+        check(observe(current,QUESTION,packed,Merge.FIRST,5)==CONFIRM);
+        check(observe(current,RECEIPT,packed,Merge.FIRST,5)==DONE);
+        check(observe(current,RECEIPT,packed,Merge.FIRST,5)==HOLD);
+        for(Merge wrong:new Merge[]{Merge.NONE,Merge.OUTER,Merge.SECOND})
+            check(observe(listed(source,Merge.OUTER),QUESTION,packed,wrong,5)==HOLD);
+        for(int index:new int[]{6,104,108,213}) {
+            int[] changed=packed.clone();changed[index]+=20;
+            check(observe(listed(source,Merge.OUTER),QUESTION,changed,Merge.FIRST,5)==HOLD);
+        }
+        source[220]++;
+        check(observe(listed(source,Merge.OUTER),QUESTION,packed,Merge.FIRST,5)==HOLD);
+    }
     private static void verifyMerge(Merge position) {
         Merge wrong=position==Merge.FIRST ? Merge.SECOND : Merge.FIRST;
         int[] source=new int[ShopPolicy.STOCK_SIZE], packed=new int[source.length];
@@ -142,6 +166,7 @@ public final class ShopPolicyTest {
     }
 
     public static void main(String[] args) {
+        verifyOuter();
         verifyMerge(Merge.FIRST);
         verifyMerge(Merge.SECOND);
         ShopPolicy blocked=selected();

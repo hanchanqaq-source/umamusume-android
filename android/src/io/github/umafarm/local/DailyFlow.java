@@ -24,7 +24,7 @@ final class DailyFlow {
             LEGEND_GRID=77, LEGEND_LINEUP=78, LEGEND_TICKET=79, LEGEND_TAP=80, LEGEND_STANDING=81, LEGEND_BONUS=82, UNREAD_CANCEL=83,
             OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86,STORY_CLOSE=87,LEGEND_CANCEL=88,LOGIN_GIFT=89,
             SHOP_CANCEL=90,SHOP_EXISTING=91,RP_OPEN=92,RP_SELECT=93,RP_RECEIPT=94,DOWNLOAD_RETRY=95,
-            ENTRY_CANCEL=96,LINEUP_BACK=97;
+            ENTRY_CANCEL=96,LINEUP_BACK=97,MAIL_MORE=98;
     static boolean roster(int type) {return type>=PICK_RUNNER && type<=SORT_DESC;}
     static final class Step {
         final int type,job,x,y,value;
@@ -92,6 +92,7 @@ final class DailyFlow {
                 s.value==pendingClaim && (s.value!=4 || !mailReceipt) && (mask & s.value)!=0;
         if ((mask & ~emptyPages & s.value)==0) return false;
         if (s.type==MAIL_EMPTY) return !mailClosed && (pendingClaim==0 || pendingClaim==4);
+        if (s.type==MAIL_MORE) return !mailClosed && pendingClaim==4 && mailReceipt && (claimed&4)!=0;
         if (pendingClaim!=0) return false;
         if (s.type==TASK_TAB) return (switched&s.value)==0 && !mailReturning;
         if (s.type==NO_EVENT_TAB) return (mask & ~emptyPages & 3)==0 && missingTabs==0;
@@ -282,7 +283,7 @@ final class DailyFlow {
                 shopInactive() && DailyLegend.cancelPreview().same(s);
         if (s.type==LEGEND_GRID) return attempted==0 && !choosingItem && gridVenue.isEmpty() &&
                 legendCourse.isEmpty() && DailyLegend.tile(s);
-        if (s.type==MAIL_EMPTY || s.type>=TASK_TAB && s.type<=NO_EVENT_TAB) return rewardNav(s,rewardMask);
+        if (s.type==MAIL_MORE || s.type==MAIL_EMPTY || s.type>=TASK_TAB && s.type<=NO_EVENT_TAB) return rewardNav(s,rewardMask);
         if (s.type==RACE_CLOSE) return canCloseRace() && DailyPanels.closeResult().same(s);
         if (s.type==RACED) {
             int expected=checkingBill() ? priorRemaining : waitingFor(RACE) ? race.remaining() : -1;
@@ -407,6 +408,7 @@ final class DailyFlow {
             return;
         }
         if (s.type==MAIL_EMPTY) {mailClosed=true;return;}
+        if (s.type==MAIL_MORE) {mailReceipt=false;return;}
         if (s.type==MAIL_HOME) {mailReturning=true;return;}
         if (s.type==MAIL_OPEN) {mailOpened=true;return;}
         if (s.type==RACE_CLOSE) {resultClosed=true;return;}

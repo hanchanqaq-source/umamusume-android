@@ -5,6 +5,49 @@ import static io.github.umafarm.local.DailyChecklist.*;
 public final class DailyRunnerTest {
     static void ok(boolean value) {if (!value) throw new AssertionError("race runner or receipt");}
     static final DailyChecklist plan=new DailyChecklist(255,4,0,0,0,0);
+    private static void checkWrappedGift() throws Exception {
+        FrameHealth.Pixels pixels=(x,y)->x==194 && y==54 ? 0x86d10a : x==496 && y==66 ? 0x7ccb0a :
+                x==238 && y==1185 ? 0xf0eff4 : x==471 && y==1173 ? 0xfdfdfe : 0;
+        DailyNavigation.Text label=(x,y,r,b)->y==40 ? "領取完畢" : y==1090 ? "已領取選擇的禮物" :
+                y==1156 ? "關閉" : y==202 || y==195 ? "領取數" : "";
+        DailyPanels p=new DailyPanels(pixels,label,label);
+        Step close=p.rewardReceipt(4);
+        ok(close!=null && close.type==REWARD_CLOSE && close.y==1182 && close.value==4);
+        ok(p.rewardReceipt(2)==null && p.rewardReceipt(1)==null);
+        for(int top:new int[]{40,1090,1156,202,195})
+            ok(new DailyPanels(pixels,label,(x,y,r,b)->y==top ? "確認" : label.read(x,y,r,b)).rewardReceipt(4)==null);
+        DailyFlow f=new DailyFlow();
+        f.pendingClaim=f.claimed=4;
+        ok(!f.eligible(p.rewardReceipt(0),plan,15));
+        ok(!f.pair(close,plan,15,1100,1200) && f.pair(p.rewardReceipt(4),plan,15,1600,1800));
+        f.submitted(close);
+        ok(!f.eligible(p.rewardReceipt(4),plan,15) && f.pendingClaim==4);
+    }
+    private static void mailBatches() {
+        Step next=DailyPanels.rewardNav(MAIL_MORE,4);
+        Step close=DailyPanels.receiptStep(4,0);
+        Step old=new Step(CLAIM,REWARD,516,1182,4,RewardPolicy.MODES[2]);
+        DailyFlow f=new DailyFlow();
+        ok(!f.eligible(next,plan,15));
+        f.submitted(old);
+        for(int i=0;i<5;i++) {
+            ok(!f.eligible(next,plan,15) && !f.eligible(old,plan,15));
+            ok(f.eligible(close,plan,15));
+            f.submitted(close);
+            ok(!f.eligible(close,plan,15) && !f.eligible(next,plan,11));
+            ok(!f.eligible(new Step(MAIL_MORE,REWARD,205,1182,4,next.key),plan,15));
+            ok(!f.eligible(new Step(MAIL_MORE,REWARD,516,1182,1,next.key),plan,15));
+            ok(!f.pair(next,plan,15,3000*i+100,3000*i+250));
+            ok(f.pair(DailyPanels.rewardNav(MAIL_MORE,4),plan,15,3000*i+750,3000*i+800));
+            f.submitted(next);
+            ok(!f.mailReceipt && f.pendingClaim==4 && !f.eligible(next,plan,15));
+        }
+        f.submitted(close);
+        Step end=DailyPanels.rewardNav(MAIL_EMPTY,4);
+        ok(f.eligible(end,plan,15));
+        f.submitted(end);
+        ok(!f.eligible(next,plan,15) && !f.eligible(end,plan,15));
+    }
     private static void checkShortReceipt() throws Exception {
         int[][] points={{194,380,0xb4f022},{194,402,0x86d10a},{496,414,0x7ccb0a},
             {238,837,0xf0eff4},{471,825,0xfdfdfe},{220,822,0x89859d},{501,857,0xd3d2da}};
@@ -67,6 +110,8 @@ public final class DailyRunnerTest {
         ok(l.accepts(l.step(LEGEND_LINEUP)) && !l.accepts(l.step(LEGEND_TICKET)));
     }
     public static void main(String[] args) throws Exception {
+        checkWrappedGift();
+        mailBatches();
         checkShortReceipt();
         legendAptitude();
         DailyRace ordering=race();

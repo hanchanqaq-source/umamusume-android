@@ -4,7 +4,38 @@ import static io.github.umafarm.local.DailyFlow.*;
 
 public final class DailyRaceTest {
     private static void ok(boolean valid) {if (!valid) throw new AssertionError("daily race");}
-    public static void main(String[] args) {
+    private static void courseRows() throws Exception {
+        // Two rows without any artwork. Campaign reward illustrations change independently.
+        int[][] dots={{152,37,0x615c7d},{474,1255,0x3cc608},{572,24,0xffffff},
+                {537,631,0xdedede},{537,677,0xe6e6e6},{537,757,0xb9b9c7},
+                {537,774,0xdedede},{537,820,0xdedede},{537,900,0xb2b2c2}};
+        String[] labels={"每日競賽","返回","6/6","6/6","月光賞","木星盃","草地1600m(一哩)","草地2000m(中距離)"};
+        int[] keys={11,45,597,613,256,258,262,254};
+        DailyNavigation.Text reader=(x,y,r,b)->{
+            for(int i=0;i<keys.length;i++)if(x==keys[i])return labels[i];
+            return "";
+        };
+        DailyPanels p=new DailyPanels((x,y)->{
+            for(int[] pt:dots) if(pt[0]==x && pt[1]==y) return pt[2];
+            return 0;
+        },reader,reader);
+        for(boolean pt:new boolean[]{true,false}) {
+            DailyRace race=new DailyRace(pt,0);
+            ok(race.step(COURSE,6).same(p.race(race)));
+            for(int[] point:dots) {
+                int prev=point[2];point[2]=0;
+                ok(p.race(race)==null);
+                point[2]=prev;
+            }
+            for(int i=0;i<labels.length;i++) {
+                String prev=labels[i];labels[i]=i==3?"3/3":i==5?"月光賞":"";
+                ok(p.race(race)==null);
+                labels[i]=prev;
+            }
+        }
+    }
+    public static void main(String[] args) throws Exception {
+        courseRows();
         for(boolean pt:new boolean[]{true,false}) for(int held=1;held<=6;held++) for(int limit=0;limit<=7;limit++) {
             String target=pt?"木星盃":"月光賞";
             DailyRace r=new DailyRace(pt,limit);

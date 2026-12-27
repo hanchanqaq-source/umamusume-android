@@ -7,9 +7,10 @@ final class ShopPolicy {
     enum Action { SELECT_ALL, DECIDE, CONFIRM, DONE, HOLD }
     enum Stage { EMPTY, SELECTED, QUESTION, RECEIPT }
     enum Merge {
-        NONE(-1), FIRST(0), SECOND(1);
-        final int row;
-        Merge(int row) {this.row=row;}
+        NONE(-1,-1), FIRST(0,1), SECOND(1,2), OUTER(0,2);
+        final int row,other;
+        Merge(int row,int other) {this.row=row;this.other=other;}
+        Merge inDialog() {return this==OUTER ? FIRST : this;}
     }
     static final String COINS = "金币";
     static final int EXIT_ONLY=-2;
@@ -73,10 +74,11 @@ final class ShopPolicy {
         boolean twins(Merge position) {
             if (stock==null || stock.length!=STOCK_SIZE || position==Merge.NONE) return false;
             int start=position.row*ICON_SIZE;
-            int odd=position==Merge.FIRST ? 2*ICON_SIZE : 0;
+            int other=position.other*ICON_SIZE;
+            int odd=(3-position.row-position.other)*ICON_SIZE;
             boolean distinct=false;
             for (int i=0;i<ICON_SIZE;i++) {
-                if (stock[start+i]!=stock[start+ICON_SIZE+i]) return false;
+                if (stock[start+i]!=stock[other+i]) return false;
                 if (Math.abs((long)stock[start+i]-stock[odd+i])>10) distinct=true;
             }
             return distinct;
@@ -87,13 +89,15 @@ final class ShopPolicy {
         private boolean sameSale(Frame other) {
             if (before != other.before || !unit.equals(other.unit)) return false;
             boolean dialog=other.stage==Stage.QUESTION || other.stage==Stage.RECEIPT;
-            if (dialog && (merge!=other.merge || stage==Stage.QUESTION && held!=other.held)) return false;
+            if (dialog && (merge.inDialog()!=other.merge || stage==Stage.QUESTION && held!=other.held)) return false;
             boolean packed=stage==Stage.EMPTY && dialog && merge!=Merge.NONE;
             if (packed && !twins(merge)) return false;
             for (int i = 0; i < stock.length; i++) {
-                // A,A,B maps to A,B and A,B,B maps to A,B. Only the final
-                // RGB block of the merged icon contains the changed count.
-                int j=packed && i/ICON_SIZE>merge.row ? i-ICON_SIZE : i;
+                // A,A,B and A,B,A map to 2A,B. A,B,B maps to A,2B.
+                // Compare the badge separately only on the packed product.
+                int j=i;
+                if (packed && i/ICON_SIZE==merge.other) j=merge.row*ICON_SIZE+i%ICON_SIZE;
+                else if (packed && i/ICON_SIZE>merge.other) j=i-ICON_SIZE;
                 if (packed && j/ICON_SIZE==merge.row && j%ICON_SIZE>=ICON_SIZE-3) continue;
                 if (Math.abs((long) stock[i] - other.stock[j]) > 10) return false;
             }
