@@ -48,6 +48,15 @@ public final class FarmService extends AccessibilityService {
     private String candidate, sent;
     private Coach plan;
     private UraSession ura;
+    private boolean uraWide;
+    private String lastWindowCheck="";
+    private long rotationSince=-1;
+    private int freshAfterRotation;
+    static boolean finaleResize(int w,int h) {
+        FarmService s=live;
+        return s!=null && s.running && s.inGame && s.boundScreen>0 && s.trainingStream() &&
+                s.ura!=null && s.ura.mayRotate() && (w==720 && h==1280 || w==1280 && h==720);
+    }
     private String uraLast="";
     private DailyFrames.StreamWatch uraWatch;
     private ScreenReview review;
@@ -190,7 +199,21 @@ public final class FarmService extends AccessibilityService {
     // Only an explicitly started daily run can reconnect after returning to the helper.
     private boolean foreground(String reason) {
         if (login!=null) return false;
-        if (game()) return true;
+        if (game()) {rotationSince=-1;return true;}
+        if(finaleResize(1280,720)) {
+            AccessibilityNodeInfo root=getRootInActiveWindow();
+            int who=owner(root);
+            if(who==DailyLogin.MISSING || who==DailyLogin.GAME_WINDOW && root.getWindowId()==dailyWindow) {
+                long now=SystemClock.elapsedRealtime();
+                if(rotationSince<0)rotationSince=now;
+                if(now-rotationSince<3600) {
+                    ++generation;
+                    interruptFinale();
+                    again(420);
+                    return false;
+                }
+            }
+        }
         if (inGame && (dailyRunning() || uraLogin())) {
             try {
                 int current=returnOwner(getRootInActiveWindow());
@@ -501,6 +524,7 @@ public final class FarmService extends AccessibilityService {
         }
         single = "native".equals(mode);
         ura=UraSession.MODE.equals(mode) ? new UraSession(this) : null;
+        uraWide=false;rotationSince=-1;freshAfterRotation=0;lastWindowCheck="";
         uraLast="";uraWatch=ura==null ? null : new DailyFrames.StreamWatch();
         boolean run = ura!=null || paging || batch || reward || single || "run".equals(mode) || stadium != null || shop || race != null;
         execute = !inspect && run;
@@ -718,7 +742,17 @@ public final class FarmService extends AccessibilityService {
     }
     private boolean game() {
         try { return login==null && activeGameWindow(getRootInActiveWindow()); }
-        catch (RuntimeException inaccessible) { return false; }
+        catch (RuntimeException inaccessible) {
+            if(ura!=null)windowCheck("窗口信息不可用 · "+inaccessible.getClass().getSimpleName());
+            return false;
+        }
+    }
+    private int windowCheck(String reason) {
+        if(ura!=null && !reason.equals(lastWindowCheck)) {
+            lastWindowCheck=reason;
+            android.util.Log.i("UmaUra","window "+reason);
+        }
+        return BLOCKED;
     }
     private boolean activeGameWindow(AccessibilityNodeInfo root) {
         return windowStatus(root)==CLEAR;
@@ -776,9 +810,29 @@ public final class FarmService extends AccessibilityService {
         Rect display = target.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         Rect area = new Rect();
         app.getBoundsInScreen(area);
-        if (!area.equals(display)) return BLOCKED;
+        if (!area.equals(display)) {
+            // A display context may still have the pre-rotation metrics.
+            // Only trust the active window if the same physical display
+            // independently confirms its entire, exactly swapped rectangle.
+            android.graphics.Point real=new android.graphics.Point();
+            if(ura!=null && ura.mayRotate() && trainingStream() && app.getDisplayId()>0 &&
+                    area.left==0 && area.top==0 && display.left==0 && display.top==0) {
+                Display screen=getSystemService(android.hardware.display.DisplayManager.class)
+                        .getDisplay(app.getDisplayId());
+                if(screen!=null && screen.isValid())screen.getRealSize(real);
+            }
+            if(!UraFinale.swapped(display.width(),display.height(),area.width(),area.height(),real.x,real.y))
+                return windowCheck("游戏窗口 "+area.width()+"×"+area.height()+" 与屏幕 "+
+                        display.width()+"×"+display.height()+" 不符");
+            if(!"rotated".equals(lastWindowCheck))android.util.Log.i("UmaUra","verified rotated bounds "+real.x+"x"+real.y);
+            lastWindowCheck="rotated";
+            display=new Rect(area);
+        }
+        boolean wide=ura!=null && ura.mayRotate() && trainingStream() &&
+                app.getDisplayId()>0 && area.equals(new Rect(0,0,1280,720));
         if ((ura!=null || stadium != null || race != null || daily != null && (routine!=null || daily.pages!=null || daily.shop != null || !daily.claim.isEmpty()))
-                && !area.equals(new Rect(0, 0, 720, 1280))) return BLOCKED;
+                && !wide && !area.equals(new Rect(0, 0, 720, 1280)))
+            return windowCheck("当前窗口 "+area.width()+"×"+area.height()+"，未确认决赛结束");
         int own = stop == null ? -1 : stop.createAccessibilityNodeInfo().getWindowId();
         boolean twin=false;
         for (AccessibilityWindowInfo other : windows) {
@@ -821,6 +875,7 @@ public final class FarmService extends AccessibilityService {
         }
         if (!twin) {verifiedPeer=-1;mirror.reset();}
         if (login==null) dailyWindow=app.getId();
+        if(ura!=null)uraWide=wide;
         return CLEAR;
     }
     private boolean valid(int token) { return running && token == generation; }
@@ -851,6 +906,17 @@ public final class FarmService extends AccessibilityService {
         final int token = generation;
         main.postDelayed(() -> { if (valid(token)) scan(token); },delay);
     }
+    private void interruptFinale() {
+        UraSession pilot=ura;
+        if(pilot==null)return;
+        verifiedStripe=false;missingStripe=0;freshAfterRotation=2;
+        uraWatch.reset();
+        ProjectionProbe.discardBeforeResume();
+        worker.execute(()->{
+            if(reader!=null)reader.clearCache();
+            pilot.interrupted(false);
+        });
+    }
     private void advanceUra(int token,UraSession pilot,UraStep step,long sampled) {
         if (!valid(token) || pilot!=ura || !trainingStream()) return;
         if(step.kind==UraStep.DONE || step.kind==UraStep.STOP) {
@@ -878,6 +944,7 @@ public final class FarmService extends AccessibilityService {
             finish("动作次数或画面延迟超限，单局暂停");return;
         }
         if (!foreground("游戏已离开前台，单局暂停")) return;
+        if(!pilot.validOrientation(uraWide,step)){finish("目标已转屏，未点击");return;}
         if(step.x<115 && step.y>=225 && step.y<=278) {finish("停止控件与目标重叠，单局暂停");return;}
         Path path=new Path();path.moveTo(step.x,step.y);
         if(step.kind==UraStep.SWIPE) path.lineTo(step.x2,step.y2);
@@ -886,6 +953,7 @@ public final class FarmService extends AccessibilityService {
         GestureDescription g=gestureOnScreen().addStroke(stroke).build();
         if (!pilot.reserve(step)) {finish("开局已提交或本机记录失败，未再次开局");return;}
         if (!valid(token) || pilot!=ura || !foreground("窗口已变化，单局暂停")) return;
+        if(!pilot.validOrientation(uraWide,step)){finish("目标已转屏，未点击");return;}
         if (SystemClock.elapsedRealtime()-sampled>3100 || stop==null || !stop.isShown()) {
             finish("画面已过期或停止按钮不可见，保留进度");return;
         }
@@ -942,7 +1010,9 @@ public final class FarmService extends AccessibilityService {
                     pauseWindow(false,true);return;
                 }
                 if (age > 15000) finish(stop!=null ? "游戏窗口或停止按钮未能在同一屏核实，未点击" :
-                        boundScreen>=0 ? "游戏窗口未能核实全屏和遮挡，未点击" : "未检测到当前游戏窗口，未点击");
+                        boundScreen>=0 ? "游戏窗口未能核实全屏和遮挡，未点击" :
+                        ura!=null && !lastWindowCheck.isEmpty() && !"rotated".equals(lastWindowCheck) ?
+                                lastWindowCheck+"，未点击" : "未检测到当前游戏窗口，未点击");
                 else again(650);
                 return;
             }
@@ -1009,6 +1079,16 @@ public final class FarmService extends AccessibilityService {
                 }
                 final Bitmap frame;
                 try {
+                    if(pilot!=null && pilot.mayRotate() && boundScreen>0) {
+                        int align=ProjectionProbe.alignFinale(uraWide);
+                        if(align<0){finish("结尾转屏无法核对读屏尺寸，已保留进度");return;}
+                        if(align>0) {
+                            interruptFinale();
+                            android.util.Log.i("UmaUra",uraWide?"finale landscape":"finale portrait");
+                            stop.setText("停止 "+count+"\n转屏");
+                            again(400);return;
+                        }
+                    }
                     frame = ProjectionProbe.latest();
                 } catch (IllegalStateException staleBuffer) {
                     if (!recoverStalledStream()) finish("系统共享画面不可用，已保留进度");
@@ -1037,10 +1117,15 @@ public final class FarmService extends AccessibilityService {
                 if (boundScreen>0) {
                     int[] origin=new int[2];
                     stop.getLocationOnScreen(origin);
-                    if (frame.getWidth()!=720 || frame.getHeight()!=1280 ||
+                    boolean wide=pilot!=null && pilot.mayRotate() && uraWide;
+                    if (frame.getWidth()!=(wide?1280:720) || frame.getHeight()!=(wide?720:1280) ||
                             !DailyFrames.sameScreen(frame::getPixel,origin[0]+stop.getWidth()/2-24,origin[1]+1,stripeSeed)) {
                         frame.recycle();
                         if (routine!=null) routine.interrupted();
+                        if(pilot!=null && pilot.mayRotate()) {
+                            if(verifiedStripe)interruptFinale();
+                            freshAfterRotation=2;
+                        }
                         if (pilot!=null && verifiedStripe ||
                                 operation!=null && operation.shop!=null && !operation.interruptShopPair() || ++missingStripe>=8) {
                             android.util.Log.i(screenLog(),"projection screen not verified display="+boundScreen);
@@ -1052,6 +1137,9 @@ public final class FarmService extends AccessibilityService {
                         android.util.Log.i(screenLog(),"projection verified display="+boundScreen);
                     verifiedStripe=true;
                     missingStripe=0;
+                    if(pilot!=null && freshAfterRotation>0 && --freshAfterRotation>0) {
+                        frame.recycle();again(200);return;
+                    }
                 }
                 if (pilot!=null) uraWatch.reset();
                 if (operation!=null) operation.watch.frameAccepted();

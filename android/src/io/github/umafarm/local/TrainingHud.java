@@ -27,10 +27,15 @@ final class TrainingHud {
     }
     private static boolean grad(int left,int mid,int right) {
         int l=left>>16&255,m=mid>>16&255,r=right>>16&255;
-        return l>211 && (left>>8&255)>=149 && (left&255)<42 &&
+        return l>211 && (left>>8&255)>=149 && (left&255)<=42 &&
                 m>=130 && m<l && (mid>>8&255)>=188 && (mid&255)<66 &&
                 r<=119 && m-r>=80 && (right>>8&255)>=175 && (right&255)>=64 &&
                 (right&255)-(mid&255)>45;
+    }
+    // A three-digit Pt bonus fills the narrow area. A bare number cannot
+    // count without a second crop showing the entire signed value.
+    static boolean hundred(String narrow,String wide) {
+        return ("100".equals(narrow) || "+100".equals(narrow)) && "+100".equals(wide);
     }
     static int gain(String value) {
         return value!=null && value.matches("\\+[1-9][0-9]?")?Integer.parseInt(value.substring(1)):0;
@@ -101,6 +106,22 @@ final class TrainingHud {
     }
     static int mechanicalTurn(String goalUnit,String upperWide,String upperNarrow) {
         return "回合".equals(goalUnit)?turn(upperWide,upperNarrow):-1;
+    }
+    static boolean raceBeforeExam(int turn,int days,String first,String second) {
+        if(turn<=0 || turn>days || days>12 || first==null || second==null)return false;
+        String goal=first.replace('內','内');
+        return goal.equals(second.replace('內','内')) &&
+                goal.matches("於.{1,15}(?:跑入前[1-9]名以内|獲得第1名)");
+    }
+    // Menu only. Training previews show the energy after a potential
+    // action. Never let a single OCR value raise the available reserve.
+    static int menuEnergy(int bar,String a,String b,String total,String other) {
+        if(bar<0 || bar>100 || a==null || !a.equals(b) || !a.matches("0|[1-9][0-9]?|1[01][0-9]|120") ||
+                total==null || !total.equals(other) || !total.matches("1[01][0-9]|120"))return bar;
+        int now=Integer.parseInt(a),max=Integer.parseInt(total);
+        if(now>max)return bar;
+        int pct=100*now/max;
+        return pct<bar && bar-pct<=3 ? pct : bar;
     }
     static boolean summer(String first,String second) {
         return "休息&".equals(first) && "外出".equals(second);

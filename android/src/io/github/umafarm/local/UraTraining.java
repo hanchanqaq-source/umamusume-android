@@ -171,14 +171,26 @@ final class UraTraining {
                 int p=f.pixel(x,y);
                 if (r(p)>225 && g(p)>75 && g(p)<216 && b(p)<115) ink++;
             }
-            if (ink<22) continue;
-            // The upper bonus overlaps the old lower crop by several pixels.
-            int base=mechanical?TrainingHud.gain(f.alt(u-39,787,u+39,830)):0;
+            if (ink<12) continue;
+            boolean band=mechanical && TrainingHud.bonusBand(f::pixel,u);
+            if (ink<22 && !band)continue;
+            // Skip the chevron next to a stat that reached 1200. Keep the
+            // skill Pt crop inside the column to avoid counting outfit trim.
+            int base=mechanical && i==5?TrainingHud.gain(f.alt(u-35,788,u+33,829)):0;
+            if(mechanical && i==5 && base==0)base=TrainingHud.gain(f.text(u-39,787,u+39,830));
+            if(mechanical && base==0)base=TrainingHud.gain(f.alt(u-39,787,u+39,830));
+            if(mechanical && i!=5 && base==0)base=TrainingHud.gain(f.text(u-39,787,u+39,830));
+            if(band && i!=5 && base==0) {
+                String a=f.alt(u-17,788,u+46,829);
+                if(TrainingHud.gain(a)>0 && a.equals(f.text(u-17,788,u+46,829)))base=TrainingHud.gain(a);
+            }
             if(base==0)base=TrainingHud.gain(f.alt(u-39,775,u+39,824));
             if(base==0)base=TrainingHud.gain(f.text(u-39,775,u+39,824));
             out[i]=base;
-            if(mechanical && base>0 && TrainingHud.bonusBand(f::pixel,u)) {
-                int bonus=TrainingHud.gain(f.alt(u-35,747,u+35,788));
+            if(band && base>0) {
+                String narrow=f.alt(u-35,747,u+35,788);
+                int bonus=TrainingHud.gain(narrow);
+                if(i==5 && bonus==0 && TrainingHud.hundred(narrow,f.alt(u-45,747,u+45,788)))bonus=100;
                 if(bonus==0)bonus=TrainingHud.gain(f.text(u-35,747,u+35,788));
                 out[i]+=bonus;
             }
@@ -206,6 +218,9 @@ final class UraTraining {
             return UraStep.waitFor("核对回合与五维",110);
         }
         int energy=energy(f,false);
+        if(mechanical && energy>0)
+            energy=TrainingHud.menuEnergy(energy,f.alt(316,164,356,194),f.alt(322,167,354,193),
+                    f.alt(370,166,418,193),f.alt(369,165,419,195));
         int[] values=stats(f);
         if (energy<0 || values==null) return delay(f,"核对体力和属性");
         // A low energy boost requires the original two full width readings.
@@ -224,11 +239,15 @@ final class UraTraining {
             return UraStep.waitFor("等待驱动加速效果",340);
         hud=now;round=new UraWeights(energy,values,policy,decisions);
         round.exam(remaining);
-        if(mechanical && !exam && now[0]>0 && energy>=55 && !returning) {
+        if(mechanical && now[0]>0 && energy>=UraWeights.MIN_ENERGY && !returning &&
+                f.ugeClock()==TrainingHud.Clock.COUNTDOWN) {
             int days=TrainingHud.examIn(f.text(35,139,145,161),f.text(21,154,83,184),
                     f.text(24,155,87,186),f.text(84,154,145,185));
-            if(days>=1 && days<=6)round.beforeExam(days,TrainingHud.research(
-                    f.text(13,576,146,605),f.text(38,576,146,606)));
+            if(days>0) {
+                boolean race=now[0]<=days && TrainingHud.raceBeforeExam(now[0],days,
+                        f.text(230,73,575,103),f.text(230,73,603,103));
+                round.beforeExam(days,TrainingHud.research(f.text(13,576,146,605),f.text(38,576,146,606)),race);
+            }
         }
         if (returning || energy<policy.rest) {
             if (!rest(f)) return delay(f,"核对休息入口");

@@ -26,6 +26,7 @@ final class UraFrame {
         return s==null?"":Normalizer.normalize(s,Normalizer.Form.NFKC).replaceAll("\\s+","");
     }
     String text(int x,int y,int r,int t) throws Exception {return clean(ocr.readCaption(b,x,y,r,t));}
+    String wide(int x,int y,int r,int t) throws Exception {return clean(ocr.readWideCaption(b,x,y,r,t));}
     String alt(int x,int y,int r,int t) throws Exception {return clean(ocr.read(b,x,y,r,t));}
 
     // Races, training and skill windows share one clock observation per frame.

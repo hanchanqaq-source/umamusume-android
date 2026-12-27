@@ -18,6 +18,7 @@ final class UraProgress {
     }
     static String label(int actions,long waitingMillis,String reason) {
         String top="停止 "+actions;
+        if(reason!=null && reason.contains("结尾"))return top+"\n"+(reason.contains("演出")?"演出中":"等竖屏");
         if(reason!=null && reason.matches("资料下载 (?:[0-9]{1,2}[.][0-9]{2}|100[.]00)%"))
             return top+"\n下载 "+reason.substring(5,reason.indexOf('.'))+"%";
         if(waitingMillis<5000)return top;

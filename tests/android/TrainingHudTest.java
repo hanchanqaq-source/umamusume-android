@@ -34,6 +34,21 @@ public final class TrainingHudTest {
         check(!TrainingHud.bonusBand((x,y)->y==788?0xff10dcce:0xffffffff,82));
         check(!TrainingHud.bonusBand((x,y)->x<76?0xff10dcce:0xffffffff,82));
         check(TrainingHud.gain("+17")+TrainingHud.gain("+7")==24);
+        check(TrainingHud.hundred("100","+100") && TrainingHud.hundred("+100","+100"));
+        for(String s:new String[]{null,"100","4100","+10","-100","", "+1000"})
+            check(!TrainingHud.hundred("100",s));
+        check(!TrainingHud.hundred("+10","+100") && !TrainingHud.hundred(null,"+100"));
+        check(TrainingHud.menuEnergy(27,"26","26","100","100")==26);
+        check(TrainingHud.menuEnergy(99,"96","96","100","100")==96);
+        check(TrainingHud.menuEnergy(53,"60","60","120","120")==50);
+        check(TrainingHud.menuEnergy(55,"57","57","100","100")==55);
+        check(TrainingHud.menuEnergy(48,"23","23","100","100")==48);
+        check(TrainingHud.menuEnergy(55,"53","55","100","100")==55);
+        check(TrainingHud.menuEnergy(55,"53","53","100","110")==55);
+        check(TrainingHud.menuEnergy(55,"53","53","99","99")==55);
+        check(TrainingHud.menuEnergy(-1,"1","1","100","100")==-1);
+        check(TrainingHud.menuEnergy(100,"00","00","100","100")==100);
+        check(TrainingHud.menuEnergy(55,null,"53","100","100")==55);
         for(String s:new String[]{null,"7","-7","+0","++9","+17+7","7%","+100"})
             check(TrainingHud.gain(s)==0);
         for(int accent:new int[]{0x5992df,0xff7fdd,0xee6b46,0x42c878,0x9769dd}) {

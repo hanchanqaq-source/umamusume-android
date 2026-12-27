@@ -17,7 +17,7 @@ final class MechaGearTest {
         check(TrainingHud.examIn("UGE舉辦剩餘","13","13","回合")==-1);
         for(int i=0;i<9;i++){
             UraWeights lead=new UraWeights(i==5?45:85,new int[]{190,195,135,101,105});
-            lead.beforeExam(i==1?7:4,i==2?150:191);
+            lead.beforeExam(i==1?13:4,i==2?150:191,false);
             check(lead.trackingExam()==(i!=1 && i!=2));
             lead.research(0,i==7?135:166);
             lead.observe(0,0,new int[]{12,i==6?3:0,4,0,0,6});
@@ -25,6 +25,23 @@ final class MechaGearTest {
             lead.observe(1,i==4?1:0,new int[]{0,i==6?2:i==8?16:17,0,4,0,6});
             if(lead.best()!=(i==0?1:0))throw new AssertionError("case "+i+" "+lead.summary());
             if(i==0)check(lead.summary().contains("UGE前4回合差额191→149"));
+        }
+        check(TrainingHud.raceBeforeExam(7,11,"於天皇賞(春)跑入前3名以內","於天皇賞(春)跑入前3名以内"));
+        check(TrainingHud.raceBeforeExam(6,6,"於有馬紀念獲得第1名","於有馬紀念獲得第1名"));
+        check(!TrainingHud.raceBeforeExam(13,3,"於日本C跑入前2名以内","於日本C跑入前2名以内"));
+        check(!TrainingHud.raceBeforeExam(2,6,"於天皇賞跑入前3名以內","於天皇賞跑入前2名以內"));
+        check(!TrainingHud.raceBeforeExam(1,2,"獲得5000名粉絲","獲得5000名粉絲"));
+        check(!TrainingHud.raceBeforeExam(0,3,"於日本C跑入前2名以内","於日本C跑入前2名以内"));
+        for(int i=0;i<5;i++) {
+            UraWeights u=new UraWeights(i==4?51:86,new int[]{190,195,135,101,105});
+            u.beforeExam(11,i==2?330:357,i!=1);
+            check(u.trackingExam()==(i!=1 && i!=2));
+            u.research(0,i==3?324:327);
+            u.observe(0,0,new int[]{12,0,4,0,0,6});
+            u.research(1,315);
+            u.observe(1,0,new int[]{0,17,0,4,0,6});
+            check(u.best()==(i==0?1:0));
+            if(i==0)check(u.summary().contains("可练≤11"));
         }
         for(int m=0;m<32;m++) {
             final int flags=m;

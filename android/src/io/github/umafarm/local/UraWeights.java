@@ -23,18 +23,23 @@ final class UraWeights {
     private boolean enough, extra, checkPower, compareStamina;
     private int gearMask;
     private boolean scoutingGear;
-    private int researchLeft=-1, daysToExam=-1;
+    private int researchLeft=-1, daysToExam=-1,trainingTurns;
     private int scoutedResearch=-1;
     private final int[] projected={-1,-1,-1,-1,-1};
     void exam(int remaining) {if(count==0 && remaining>0){researchLeft=remaining;daysToExam=0;}}
-    void beforeExam(int days,int remaining) {
-        // A countdown of N leaves today and N further turns, including races.
-        // Scout only the latter half of a UGE cycle when 30 levels per turn
-        // would fall short. This is a pacing heuristic, not an exam threshold.
-        if(count==0 && days>=1 && days<=6 && remaining>30*(days+1) && remaining<=5000) {
+    void beforeExam(int days,int remaining,boolean race) {
+        // The countdown excludes today. Reserve a turn only for a mandatory
+        // race visible in this cycle. Never assume a research reward for it.
+        int available=days+(race?0:1);
+        if(count==0 && days>=1 && days<=12 && remaining>30*available && remaining<=5000) {
             researchLeft=remaining;
             daysToExam=days;
+            trainingTurns=available;
         }
+    }
+    private boolean behindExamPace() {
+        return daysToExam>0 && energy>=55 && best>=0 && projected[best]>0 &&
+                (researchLeft-projected[best])*trainingTurns<researchLeft;
     }
     boolean trackingExam(){return daysToExam>=0;}
     void research(int i,int left) {
@@ -160,9 +165,7 @@ final class UraWeights {
         }
         // One additional geared preview at most, without changing reserve,
         // risk limits, low-energy wisdom or measurement-only comparisons.
-        if(daysToExam>0 && scoutedResearch<0 && !scoutingGear && !checkPower && !compareStamina &&
-                !extra && best>=0 && energy>=55 && projected[best]>0 &&
-                (researchLeft-projected[best])*(daysToExam+1)<researchLeft) {
+        if(behindExamPace() && scoutedResearch<0 && !scoutingGear && !checkPower && !compareStamina && !extra) {
             for(int i:new int[]{1,0,4,2,3})if(!seen(i) && geared(i) && stats[i]<policy.goal(i)) {
                 scoutedResearch=i;
                 return i;
@@ -198,8 +201,7 @@ final class UraWeights {
                 stats[0]-targets[0]>=Math.max(1,gains[0][0]-gains[2][0]) &&
                 gains[2][2]>=gains[0][2] && gains[0][5]-gains[2][5]<=5 &&
                 scores[2]*5>=scores[0]*4) return 2;
-        if(daysToExam>0 && best>=0 && energy>=55 && projected[best]>0 &&
-                (researchLeft-projected[best])*(daysToExam+1)<researchLeft) {
+        if(behindExamPace()) {
             int pick=best;
             for(int i=0;i<5;i++) {
                 if(i==best || extra && i==1 || compareStamina && i==2 ||
@@ -221,6 +223,7 @@ final class UraWeights {
         int pick=best();
         if(researchLeft>0 && pick>=0)s.append(daysToExam==0?" UGE差额":" UGE前"+daysToExam+"回合差额").append(researchLeft).append("→")
                 .append(projected[pick]<0?"待核对":Integer.toString(projected[pick]));
+        if(daysToExam>0 && pick>=0)s.append(" 可练≤").append(trainingTurns);
         if(gearMask!=0) {
             s.append(" 齿轮");
             for(int j=0;j<5;j++)if(geared(j))s.append(LABEL[j]);

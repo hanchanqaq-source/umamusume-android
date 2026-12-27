@@ -65,7 +65,8 @@ public final class ProjectionProbe extends Service {
             projection.registerCallback(new MediaProjection.Callback() {
                 @Override public void onStop() { release(); }
                 @Override public void onCapturedContentResize(int w, int h) {
-                    if (images != null && (w != images.getWidth() || h != images.getHeight())) release();
+                    if (images != null && (w != images.getWidth() || h != images.getHeight()) &&
+                            !FarmService.finaleResize(w,h)) release();
                 }
             },main);
             main.postDelayed(this::release,UraSession.MODE.equals(mode) ? 65*60*1000 : dailyRun && !paging ? 600000 : 30000);
@@ -118,6 +119,32 @@ public final class ProjectionProbe extends Service {
             p.previous = image.getTimestamp();
             p.delivered++;
             return Bitmap.createBitmap(p.pixels,w,h,Bitmap.Config.ARGB_8888);
+        }
+    }
+
+    // Only the verified post-final transition may swap these dimensions. The
+    // virtual display, consent and frame timestamp watermark stay unchanged.
+    static int alignFinale(boolean wide) {
+        ProjectionProbe p=active;
+        int w=wide?1280:720,h=wide?720:1280;
+        if(p==null || p.closed || p.paused || p.display==null || p.images==null ||
+                !FarmService.finaleResize(w,h))return -1;
+        ImageReader old=p.images;
+        if(old.getWidth()==w && old.getHeight()==h)return 0;
+        if(old.getWidth()!=h || old.getHeight()!=w)return -1;
+        ImageReader next=null;
+        try {
+            next=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,3);
+            p.display.setSurface(null);
+            p.display.resize(w,h,p.getResources().getDisplayMetrics().densityDpi);
+            p.display.setSurface(next.getSurface());
+            p.images=next;
+            p.drained=false;
+            return 1;
+        } catch(RuntimeException unavailable){return -1;}
+        finally {
+            ImageReader unused=p.images==old?next:old;
+            if(unused!=null)try{unused.close();}catch(RuntimeException ignored){}
         }
     }
 

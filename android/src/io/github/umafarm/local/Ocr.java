@@ -109,6 +109,13 @@ public final class Ocr implements AutoCloseable {
         if (captions==null) captions=new Ocr(application,true);
         return captions.recognize(screen,left,top,right,bottom,0.92f);
     }
+    // A separate absolute-pixel entry point for the full-screen epilogue only.
+    synchronized String readWideCaption(Bitmap screen,int l,int t,int r,int b) throws Exception {
+        if(closed)throw new IllegalStateException("OCR 已关闭");
+        if(screen.getWidth()!=1280 || screen.getHeight()!=720)return "";
+        if(captions==null)captions=new Ocr(application,true);
+        return captions.recognize(screen,l,t,r,b,0.92f,1280,720);
+    }
 
     /** Event replay needs the whole line to match a configured option or title. */
     String readEvent(Bitmap screen, int left, int top, int right, int bottom) throws Exception {
@@ -121,14 +128,17 @@ public final class Ocr implements AutoCloseable {
         return text.matches("(?:[+]?[0-9]+|[0-9]+%)") ? text : "";
     }
 
+    private String recognize(Bitmap screen,int left,int top,int right,int bottom,float threshold) throws OrtException {
+        return recognize(screen,left,top,right,bottom,threshold,720,1280);
+    }
     private synchronized String recognize(Bitmap screen, int left, int top, int right, int bottom,
-                                          float threshold) throws OrtException {
+                                          float threshold,int designWidth,int designHeight) throws OrtException {
         if (closed) throw new IllegalStateException("OCR 已关闭");
-        if (left < 0 || top < 0 || right > 720 || bottom > 1280 || left >= right || top >= bottom) {
+        if (left < 0 || top < 0 || right > designWidth || bottom > designHeight || left >= right || top >= bottom) {
             return "";
         }
-        float sx = screen.getWidth() / 720f;
-        float sy = screen.getHeight() / 1280f;
+        float sx = screen.getWidth() / (float)designWidth;
+        float sy = screen.getHeight() / (float)designHeight;
         Rect src = new Rect(Math.round(left * sx), Math.round(top * sy),
                 Math.round(right * sx), Math.round(bottom * sy));
         if (src.isEmpty()) return "";

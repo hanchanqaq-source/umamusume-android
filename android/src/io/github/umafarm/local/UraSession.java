@@ -16,6 +16,13 @@ final class UraSession {
     private final UraSkills skills;
     private final UraRaces races;
     private final MechaCareer mechanical;
+    private final UraFinale finale=new UraFinale();
+    private volatile int finalePhase;
+    boolean mayRotate(){return entered && mechanical!=null && finalePhase!=UraFinale.NONE;}
+    boolean validOrientation(boolean wide,UraStep step) {
+        return (!wide || mayRotate() && !step.submit && step.hold==0) &&
+                UraFinale.accepted(finalePhase,wide,step.kind==UraStep.TAP,step.x,step.y,step.msg);
+    }
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
     private final DailyLoading transfer=new DailyLoading();
     private Map<String,byte[]> colors;
@@ -28,6 +35,7 @@ final class UraSession {
         stillSince=0;
         nextHint=0;
         transfer.reset();
+        finale.interrupted();
         if(mechanical!=null)mechanical.interrupted();
         if (login && beforeSetup()) setup=null;
         else if (setup!=null) setup.interrupted();
@@ -64,6 +72,7 @@ final class UraSession {
         }
         training=new UraTraining(settings.policy,decisions,mechanical!=null);
         if(entered && mechanical!=null) {
+            finalePhase=UraFinale.restore(prefs.getInt("runMechaStage",0),prefs.getString("trace",""));
             int drive=prefs.getInt("runMechaAction",-1);
             if(drive<0)drive=MechaGear.lastDrive(prefs.getString("trace",""));
             mechanical.restoreDrive(drive);
@@ -129,6 +138,7 @@ final class UraSession {
         }
         // FarmService calls this only from the successful gesture callback.
         SharedPreferences.Editor edit=prefs.edit().putString("trace",value);
+        if(mechanical!=null)finalePhase=UraFinale.restore(prefs.getInt("runMechaStage",0),value);
         // Preserve the debut receipt across a service restart. The date, goal
         // and exact total on the race list are still checked independently.
         if(settings.profile==UraProfile.SCARLET && m.equals("比赛奖励 · 继续"))
@@ -240,11 +250,26 @@ final class UraSession {
         if(!transition.isEmpty())return transition;
         return "当前画面还没有可确认的操作";
     }
+    private UraStep ending(UraFrame f) throws Exception {
+        if(!mayRotate())return UraStep.stop("当前不是已核实的机械结尾，横屏未操作");
+        if(finale.expired(f.now))return UraStep.stop("结尾横屏持续超过 5 分钟，保留本局");
+        if(stillSince==0)stillSince=f.now;
+        if(finalePhase==UraFinale.ACK)return UraStep.waitFor("结尾通知已关闭，等待竖屏",480);
+        boolean receipt=f.green(345,127) && f.green(921,127) &&
+                (f.pixel(527,555)&255)>225 && (f.pixel(744,555)&255)>225 &&
+                UraFinale.receipt(f.wide(542,102,739,161),f.wide(541,439,745,482),f.wide(574,528,704,590));
+        if(!finale.ready(f.now,receipt))return UraStep.waitFor(receipt?
+                "复核结尾已获得通知":"结尾演出中，等待返回竖屏",receipt?320:800);
+        return UraStep.tap(640,555,UraFinale.CLOSED,1450);
+    }
     UraStep next(Bitmap frame,Ocr ocr,long now) throws Exception {
         if(settings.profile==null || settings.profile!=UraSettings.selected(prefs)
                 || settings.scenario==null || settings.scenario!=UraSettings.scenario(prefs))
             return UraStep.stop("角色或剧本设置异常或发生变化，未继续操作");
+        if(frame.getWidth()==1280 && frame.getHeight()==720)
+            return ending(new UraFrame(app,frame,ocr,now,null));
         if (frame.getWidth()!=720 || frame.getHeight()!=1280) return UraStep.stop("请使用 720 × 1280 竖屏");
+        finale.interrupted();
         if (colors==null) colors=UraFrame.load(app);
         UraFrame f=new UraFrame(app,frame,ocr,now,colors,mechanical!=null && mechanical.finalTuningDone());
         DailyLoading.Reading progress=entered?DailyLoading.career(f::pixel,f::text):null;
