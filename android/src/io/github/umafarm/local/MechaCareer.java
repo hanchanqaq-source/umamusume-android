@@ -80,7 +80,8 @@ final class MechaCareer {
         }
         if(enteredExam && !graded && "繼續".equals(f.text(289,1085,438,1143)))
             return "UGE 已上场，等待核对评分标题";
-        if("UGE".equals(f.text(3,2,107,40)))return "UGE 考核页，等待核对研究进度和上场按钮";
+        if("UGE".equals(f.text(3,2,107,40)))return panel.checkpoint()==5?
+                "最后一次 UGE，等待核对研究进度和举办按钮":"UGE 考核页，等待核对研究进度和上场按钮";
         return "";
     }
     UraStep read(UraFrame f)throws Exception {
@@ -153,6 +154,22 @@ final class MechaCareer {
             if(!enteredExam)android.util.Log.i("UmaUra","机械旧进度 · 从独立成绩页恢复");
             graded=true;
             return UraStep.tap(360,1111,MechaGuide.RESULT+grade,1300);
+        }
+        // The last exam replaces the pink race panel with a round gold button.
+        // Reuse the persisted entry receipt and the existing result reader.
+        if(panel.checkpoint()==5 && MechaGuide.finalColors(f.pixel(290,990),f.pixel(290,1102)) &&
+                MechaGuide.finalColors(f.pixel(430,990),f.pixel(430,1102)) &&
+                "UGE".equals(f.text(3,2,107,40))) {
+            if(enteredExam)return UraStep.waitFor("已举办最后一次考核，等待结果",420);
+            String progress=f.text(248,748,470,798);
+            if(!MechaGuide.finalEntry(panel.checkpoint(),"UGE",f.text(308,713,414,746),progress,
+                    f.text(277,1005,455,1083),f.text(332,1225,491,1268),f.text(522,1236,576,1267))) {
+                interrupted();
+                return UraStep.waitFor("核对最后一次考核研究进度、举办和底部栏",420);
+            }
+            if(!stable(f,"final"+progress))return UraStep.waitFor("复核最后一次 UGE",170);
+            enteredExam=true;
+            return UraStep.tap(360,1043,MechaGuide.ENTER+progress,1600);
         }
         if(MechaGuide.entryColors(f.pixel(268,993),f.pixel(265,1111)) &&
                 MechaGuide.entryColors(f.pixel(448,993),f.pixel(471,1111)) &&

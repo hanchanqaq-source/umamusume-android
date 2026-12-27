@@ -37,6 +37,13 @@ final class MechaGuideTest {
             check(MechaGuide.entering("UGE","研究進度",result,"上場","UGE"));
         check(!MechaGuide.entering("UGE","研究進度","S評價","上場","UGE"));
         check(!MechaGuide.entering("UGE","研究進度","確切的成果","上場","比賽"));
+        check(MechaGuide.finalColors(0xffffe544,0xffffb62c));
+        check(!MechaGuide.finalColors(0xffffb62c,0xffffe544));
+        check(!MechaGuide.finalColors(0xffffe544,0xffffe544));
+        check(MechaGuide.finalEntry(5,"UGE","研究進度","相當不錯的成果","舉辦!","縮短版","履歷"));
+        check(!MechaGuide.finalEntry(4,"UGE","研究進度","相當不錯的成果","舉辦!","縮短版","履歷"));
+        check(!MechaGuide.finalEntry(5,"UGE","研究進度","S評價","舉辦!","縮短版","履歷"));
+        check(!MechaGuide.finalEntry(5,"UGE","研究進度","確切的成果","上場","縮短版","履歷"));
         String title="以在UGE獲得S評價為目標!",intro="UGE會依據研究進度而改變結果。";
         String condition="在「確切的成果」的狀態下進行UGE將獲得「S評價」";
         check(MechaGuide.exam(title,intro,condition,"關閉"));

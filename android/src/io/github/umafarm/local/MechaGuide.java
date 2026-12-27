@@ -36,10 +36,23 @@ final class MechaGuide {
                 !rating.matches("[SABC]評價!{0,2}"))return "";
         return rating.substring(0,1);
     }
-    static boolean entering(String title,String research,String progress,String banner,String event) {
+    private static boolean progressPanel(String title,String research,String progress) {
         return "UGE".equals(title) && "研究進度".equals(research) &&
                 ("確切的成果".equals(progress) || "相當不錯的成果".equals(progress) ||
-                 "還需努力的成果".equals(progress)) && "上場".equals(banner) && "UGE".equals(event);
+                 "還需努力的成果".equals(progress));
+    }
+    static boolean entering(String title,String research,String progress,String banner,String event) {
+        return progressPanel(title,research,progress) && "上場".equals(banner) && "UGE".equals(event);
+    }
+    static boolean finalEntry(int stage,String title,String research,String progress,
+                              String button,String replay,String history) {
+        return stage==5 && progressPanel(title,research,progress) &&
+                "舉辦!".equals(button) && "縮短版".equals(replay) && "履歷".equals(history);
+    }
+    static boolean finalColors(int top,int bottom) {
+        int a=top>>8&255,b=bottom>>8&255;
+        return (top>>16&255)>244 && (bottom>>16&255)>244 && a>217 && b>=170 && b<=221 &&
+                a-b>21 && (top&255)>=55 && (top&255)<109 && (bottom&255)>30 && (bottom&255)<85;
     }
     static boolean logged(String trace,String prefix) {
         if(trace==null || prefix==null || prefix.isEmpty())return false;
