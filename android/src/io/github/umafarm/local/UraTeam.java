@@ -117,6 +117,29 @@ final class UraTeam {
         return true;
     }
 
+    // An empty friend slot has a lime plus on white and a disabled action.
+    // Use only to shorten browsing. Never use a missing badge as evidence.
+    static boolean emptyFriend(UraFrame f) {
+        if(!deckPage(f) || presetPage(f))return false;
+        for(int x:new int[]{291,460}) {
+            int c=f.pixel(x,1082);
+            if(green(c)<110 || green(c)>138 || red(c)<68 || red(c)>106 || blue(c)>21)
+                return false;
+        }
+        for(int i=-15;i<=15;i+=3) {
+            for(int axis=0;axis<2;axis++) {
+                int c=f.pixel(572+(axis==0?i:0),669+(axis==1?i:0));
+                if(green(c)<183 || green(c)-red(c)<30 || red(c)<117 || blue(c)>64)return false;
+            }
+        }
+        for(int i=-24;i<=24;i+=12)for(int j=-24;j<=24;j+=12) {
+            if(i==0 || j==0)continue;
+            int c=f.pixel(572+i,669+j);
+            if(red(c)<222 || green(c)<222 || blue(c)<222)return false;
+        }
+        return true;
+    }
+
     // The right chevron shifts horizontally. Require both sides of the green
     // outline and the white middle at the same offset before browsing.
     static boolean nextArrow(UraFrame f) {

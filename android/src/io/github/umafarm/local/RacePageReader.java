@@ -9,6 +9,27 @@ final class RacePageReader {
     enum Page { UNKNOWN, WATCH, FIRST, RIVAL, SCORE, NEXT, REWARD, WIN_EVENT }
 
     interface Pixels { int get(int x, int y); }
+    interface Labels { boolean matches(int l,int t,int r,int b,String text) throws Exception; }
+
+    // A gift-box overflow sentence is conditional. Use the stable parts of the
+    // result instead. Two adjacent actions and one centred action are exclusive.
+    enum RewardLayout { NONE, CONCERT_AND_NEXT, NEXT_ONLY }
+    static RewardLayout rewardPanel(int width,int height,Pixels image,Labels labels) throws Exception {
+        if(width!=720 || height!=1280 || image==null || labels==null)return RewardLayout.NONE;
+        RacePageReader r=new RacePageReader(image);
+        boolean right=r.area(Ink.GREEN,249,757,389,772,3,62,100);
+        boolean center=r.area(Ink.GREEN,169,766,276,777,3,62,100);
+        if(center==right || r.transparent || !r.area(Ink.GREEN,149,560,390,570,4,82,100))
+            return RewardLayout.NONE;
+        if(!labels.matches(583,452,693,496,"名次表") ||
+                !labels.matches(60,831,157,868,"粉絲數") ||
+                !labels.matches(28,890,138,921,"獲得道具"))return RewardLayout.NONE;
+        if(right && r.area(Ink.PINK,62,754,201,771,3,48,96) &&
+                labels.matches(129,1184,286,1237,"前往演唱會") &&
+                labels.matches(453,1190,565,1237,"繼續"))return RewardLayout.CONCERT_AND_NEXT;
+        if(center && labels.matches(310,1199,411,1249,"繼續"))return RewardLayout.NEXT_ONLY;
+        return RewardLayout.NONE;
+    }
 
     // FIRST dims the full game surface behind the result. Retain the exact size
     // and require opaque, non-black content on all four borders for this one page.

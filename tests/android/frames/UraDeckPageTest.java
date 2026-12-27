@@ -55,9 +55,31 @@ final class UraDeckPageTest {
         f.broken=false;
         f.slot=-1;
         expect(UraTeam.slot(f)<0 && !UraTeam.nextArrow(f));
+        emptyFriend(f);
         gems(f,false);
         gems(f,true);
         System.out.println("URA saved decks, browse-only preset, missing arrows and hidden levels OK");
+    }
+    private static void emptyFriend(UraFrame f) {
+        f.marks=new int[720*1280];
+        for(int x=145;x<=445;x+=60)f.marks[213*720+x]=0x4ac84a;
+        for(int i=0;i<11;i++)f.marks[984*720+280+16*i]=i==1?0x9bde18:0x794016;
+        for(int j=-24;j<=24;j++)for(int i=-24;i<=24;i++) {
+            boolean bar=Math.abs(i)<=16 && Math.abs(j)<5 || Math.abs(i)<5 && Math.abs(j)<=16;
+            f.marks[(669+j)*720+572+i]=bar?0x97d918:0xf9f9f9;
+        }
+        expect(!UraTeam.emptyFriend(f));
+        f.marks[1082*720+291]=f.marks[1082*720+460]=0x517f05;
+        expect(UraTeam.emptyFriend(f));
+        f.marks[1082*720+460]=0x7fcc08;
+        expect(!UraTeam.emptyFriend(f));
+        f.marks[1082*720+460]=0x517f05;
+        f.marks[669*720+572]=0xffffff;
+        expect(!UraTeam.emptyFriend(f));
+        f.marks[669*720+572]=0x97d918;
+        f.marks[657*720+584]=0;
+        expect(!UraTeam.emptyFriend(f));
+        f.marks=null;
     }
     private static void gems(UraFrame f,boolean confirm) {
         int[] xs=confirm?new int[]{49,158,266,375,484,592}:new int[]{67,279,491,67,279,490};

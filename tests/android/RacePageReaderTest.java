@@ -126,7 +126,31 @@ public final class RacePageReaderTest {
         rect(365,569,387,582,BROWN);
     }
 
-    public static void main(String[] args) {
+    private static void optionalOverflow() throws Exception {
+        Arrays.fill(pixels,WHITE);
+        rect(149,560,390,570,GREEN);
+        rect(249,757,389,772,GREEN);
+        rect(62,754,201,771,PINK);
+        rect(83,754,114,771,WHITE);
+        RacePageReader.Pixels picture=(x,y)->pixels[y*720+x];
+        RacePageReader.Labels valid=(l,t,r,b,s)->s.equals("名次表") || s.equals("獲得道具") ||
+                s.equals("粉絲數") || s.equals("繼續") || s.equals("前往演唱會");
+        check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.CONCERT_AND_NEXT);
+        for(String missing:new String[]{"名次表","粉絲數","獲得道具","前往演唱會","繼續"})
+            check(RacePageReader.rewardPanel(720,1280,picture,(l,t,r,b,s)->!s.equals(missing))
+                    ==RacePageReader.RewardLayout.NONE);
+        check(RacePageReader.rewardPanel(720,1279,picture,valid)==RacePageReader.RewardLayout.NONE);
+        check(RacePageReader.rewardPanel(720,1280,(x,y)->picture.get(x,y)&0xffffff,valid)
+                ==RacePageReader.RewardLayout.NONE);
+        rect(169,766,276,777,GREEN);
+        check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.NONE);
+        rect(249,757,389,772,WHITE);
+        check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.NEXT_ONLY);
+        rect(149,560,390,570,GRAY);
+        check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.NONE);
+    }
+
+    public static void main(String[] args) throws Exception {
         check(RacePageReader.read(720,1280,(int[])null) == UNKNOWN);
         check(RacePageReader.read(720,1280,new int[180]) == UNKNOWN);
         check(RacePageReader.read(720,1280,(RacePageReader.Pixels)null) == UNKNOWN);
@@ -226,6 +250,7 @@ public final class RacePageReaderTest {
         check(!RacePageReader.dimResultEdges(720,1280,(x,y)->y==1279 ? 0xff000000 : 0xff181818));
         check(!RacePageReader.dimResultEdges(720,1280,(x,y)->0x80181818));
         check(!RacePageReader.dimResultEdges(720,1281,(x,y)->0xff181818));
+        optionalOverflow();
         System.out.println("RacePageReader OK " + count);
     }
 }

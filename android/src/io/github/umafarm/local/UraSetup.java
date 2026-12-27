@@ -17,7 +17,7 @@ final class UraSetup {
     private UraTeam.Deck deck,bestDeck,preview;
     private int origin=-1,best=-1,goingBack=-1,lastPage=-1,reviewPage=-1,visited;
     private long pageAt,reviewAt;
-    private boolean ready;
+    private boolean ready,reviewEmpty,sawReadyButton;
     private int turns,guide;
     private String last="",candidate="";
     private long sent,seen;
@@ -55,20 +55,26 @@ final class UraSetup {
             candidate="";
             return UraStep.waitFor("核对返回双亲页的按钮",420);
         }
-        UraTeam.Deck team=preset ? null : UraTeam.deck(f);
+        boolean empty=!preset && UraTeam.emptyFriend(f);
+        UraTeam.Deck team=preset || empty ? null : UraTeam.deck(f);
         if(pool==null)pool=UraDeckPool.from(f.context,profile);
-        boolean complete=team!=null && f.green(292,1082) && f.text(289,1046,441,1103).equals("開始培育");
+        boolean canStart=!preset && f.green(292,1082) && f.text(289,1046,441,1103).equals("開始培育");
+        boolean complete=team!=null && canStart;
+        if(canStart)sawReadyButton=true;
         // A page dot can change before the artwork, levels or action button.
         // Never score a single frame or interpret a missing OCR line as empty.
-        if (reviewPage!=slot || ready!=complete || (team==null ? preview!=null : !team.same(preview))) {
+        if (reviewPage!=slot || ready!=complete || reviewEmpty!=empty ||
+                (team==null ? preview!=null : !team.same(preview))) {
             candidate="";
             reviewPage=slot;
+            reviewEmpty=empty;
             reviewAt=f.now;
             preview=team;
             ready=complete;
             return UraStep.waitFor("核对第 "+slot+" 套支援卡",200);
         }
-        if (!preset && !complete && (goingBack<0 || slot==goingBack) && f.now-reviewAt<2400)
+        if (!preset && !complete && (goingBack<0 || slot==goingBack) &&
+                f.now-reviewAt<(empty && goingBack<0?400:2400))
             return UraStep.waitFor("等待第 "+slot+" 套支援卡完整显示",350);
         if (origin<0) origin=slot;
         if (goingBack<0) {
@@ -82,7 +88,9 @@ final class UraSetup {
                 goingBack=bestDeck==null ? origin : best;
         }
         if (slot==goingBack) {
-            if (bestDeck==null)return UraStep.stop("未找到符合要求的完整牌组，未开局");
+            if (bestDeck==null)return UraStep.stop(sawReadyButton?
+                    "未找到可核实的牌组，请检查卡种、等级或本机满突卡表，未扣 TP":
+                    "没有可开始的牌组，请确认六张卡已选齐，含好友卡，未扣 TP");
             if (!complete || !bestDeck.same(team)) {
                 candidate="";
                 if (f.now-reviewAt<3000)return UraStep.waitFor("复核原牌组六张卡和等级或突破",360);
@@ -99,7 +107,8 @@ final class UraSetup {
             // candidate for this page only, still requiring two visible reads.
             return UraStep.waitFor("等待牌组右侧翻页箭头",350);
         }
-        UraStep step=tap(f,693,571,preset ? "跳过租借预设，查看下一套" :
+        UraStep step=tap(f,693,571,preset ? "跳过租借预设，查看下一套" : empty?
+                "第 "+slot+" 套缺好友卡，查看下一套":
                 (complete?"已核对第 ":"未核实，跳过第 ")+slot+" 套，查看下一套",1150);
         if (step.kind==UraStep.TAP) {turns++;lastPage=slot;pageAt=f.now;}
         return step;

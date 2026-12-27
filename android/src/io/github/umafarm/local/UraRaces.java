@@ -52,7 +52,7 @@ final class UraRaces {
                 .replace('场','場').replace('参','參').replace('赛','賽').replace('竞','競')
                 .replace('确','確').replace('认','認').replace('标','標').replace('达','達')
                 .replace('继','繼').replace('续','續').replace('战','戰').replace('数','數')
-                .replace('还','還').replace('决','決').replace('丝','絲')
+                .replace('还','還').replace('决','決').replace('丝','絲').replace('获','獲').replace('会','會')
                 .replace('荐','薦').replace('条','條').replace('内','內').replace('吗','嗎');
     }
     private static String read(UraFrame f,int x,int y,int r,int t) throws Exception {
@@ -236,12 +236,18 @@ final class UraRaces {
         if(green(f,470,1148,630,1176,68) && is(f,139,1148,304,1203,"繼續挑戰")
                 && is(f,469,1152,554,1196,"繼續"))
             return act(f,511,1176,"排名表 · 继续",2100,true);
+        RacePageReader.RewardLayout layout=RacePageReader.rewardPanel(720,1280,f::pixel,
+                (l,t,r,b,text)->is(f,l,t,r,b,text));
+        if(layout==RacePageReader.RewardLayout.CONCERT_AND_NEXT)
+            return act(f,510,1225,"比赛奖励 · 继续",2100,true);
+        if(layout==RacePageReader.RewardLayout.NEXT_ONLY)
+            return act(f,358,1222,"系列赛奖励 · 继续",2200,true);
         if((green(f,454,1222,579,1245,60)||green(f,244,1226,429,1245,70))
                 && read(f,193,1076,532,1113).contains("上限的報酬將送至禮物盒")) {
             if(green(f,244,1226,429,1245,70) && is(f,310,1199,411,1249,"繼續"))
-                return act(f,358,1222,"系列赛奖励 · 继续",2200,false);
+                return act(f,358,1222,"系列赛奖励 · 继续",2200,true);
             if(green(f,454,1222,579,1245,60) && is(f,460,1199,570,1249,"繼續"))
-                return act(f,510,1225,"比赛奖励 · 继续",2100,false);
+                return act(f,510,1225,"比赛奖励 · 继续",2100,true);
         }
         return null;
     }
