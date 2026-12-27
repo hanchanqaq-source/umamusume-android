@@ -30,6 +30,10 @@ final class UraSession {
     private volatile long submitted;
     private long stillSince;
     private String previous="未见已核实的游戏页";
+    private String lastAction="";
+    long waitDuration(long sampled) {
+        return stillSince<=0?0:Math.max(0,sampled-stillSince);
+    }
     private boolean underway;
     private String recordedNotes="";
     UraSession(Context context) {
@@ -37,13 +41,14 @@ final class UraSession {
         prefs=app.getSharedPreferences(HISTORY,0);
         entered=prefs.getBoolean("started",false);
         settings=UraSettings.read(prefs);
-        skills=new UraSkills(settings.profile==null?"":settings.profile.skills);
+        skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile);
         races=new UraRaces(settings.profile);
         int decisions=0;
         if(entered) {
             // A restored paid-in run never returns to selection, but can
             // still encounter the intro before training or a race.
-            if(settings.profile!=null)setup=new UraSetup(null,settings.profile);
+            if(settings.profile!=null && settings.scenario!=null)
+                setup=new UraSetup(null,settings.profile,settings.scenario);
             decisions=prefs.getInt("runDecisions",-1);
             if(decisions<0) decisions=UraRecap.decisions(prefs.getString("trace",""));
         }
@@ -56,6 +61,7 @@ final class UraSession {
         }
         if(!step.submit) return true;
         if (entered || setup==null || prefs.getBoolean("started",false) || settings.profile==null
+                || settings.scenario==null || settings.scenario!=UraSettings.scenario(prefs)
                 || settings.profile!=UraSettings.selected(prefs) || setup.confirmation().isEmpty()) return false;
         String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
                 setup.confirmation()+"练法 · "+settings.description()+"\n";
@@ -91,7 +97,9 @@ final class UraSession {
         edit.apply();
     }
     boolean complete(String result) {
-        if (!entered || !prefs.getBoolean("started",false)) return false;
+        if (!entered || !prefs.getBoolean("started",false) || settings.scenario==null ||
+                settings.scenario!=UraSettings.scenario(prefs) || settings.profile==null ||
+                settings.profile!=UraSettings.selected(prefs)) return false;
         int index=prefs.getInt("finished",0);
         String slot="round"+index%5,source="roundAuto"+index%5;
         String oldRound=prefs.getString(slot,null),oldResult=prefs.getString("result",null);
@@ -99,11 +107,13 @@ final class UraSession {
         String trace=prefs.getString("trace","");
         String date=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.ROOT).format(new java.util.Date());
         String edition="roundEdition"+index%5,oldEdition=prefs.getString(edition,null);
-        String key=UraSeries.key(settings.profile),oldAuto=prefs.getString(key,null);
+        String scenario="roundScenario"+index%5,oldScenario=prefs.getString(scenario,null);
+        String key=settings.scenario.samples(settings.profile),oldAuto=prefs.getString(key,null);
         String legacy=UraSeries.key(UraProfile.OGURI),oldLegacy=prefs.getString(legacy,null);
-        SharedPreferences.Editor save=prefs.edit().putString(edition,settings.profile.id);
+        SharedPreferences.Editor save=prefs.edit().putString(edition,settings.profile.id)
+                .putString(scenario,settings.scenario.id);
         // Preserve the last old-format results even when a different runner rotates the slots.
-        if(oldLegacy==null)save.putString(legacy,UraSettings.series(prefs,UraProfile.OGURI));
+        if(oldLegacy==null)save.putString(legacy,UraSettings.series(prefs,UraProfile.OGURI,UraScenario.NORMAL));
         if(settings.auto) {
             save.putString(key,UraSeries.add(UraSettings.series(prefs,settings.profile),result,
                     prefs.getLong("sent",0),System.currentTimeMillis()));
@@ -114,7 +124,8 @@ final class UraSession {
         // SharedPreferences can expose edits in memory even when commit reports a disk failure.
         // Keep the previous slot and the paid run's guard intact for a later settlement retry.
         SharedPreferences.Editor restore=prefs.edit().putBoolean("started",true).putInt("finished",index)
-                .putString(edition,oldEdition).putString(key,oldAuto).putString(legacy,oldLegacy)
+                .putString(edition,oldEdition).putString(scenario,oldScenario)
+                .putString(key,oldAuto).putString(legacy,oldLegacy)
                 .putString("result",oldResult).putString(slot,oldRound)
                 .putString("trace",trace).putInt("runDecisions",training.decisions());
         if (hasSource) restore.putBoolean(source,oldSource); else restore.remove(source);
@@ -141,8 +152,9 @@ final class UraSession {
         }
     }
     UraStep next(Bitmap frame,Ocr ocr,long now) throws Exception {
-        if(settings.profile==null || settings.profile!=UraSettings.selected(prefs))
-            return UraStep.stop("角色设置异常或发生变化，未继续操作");
+        if(settings.profile==null || settings.profile!=UraSettings.selected(prefs)
+                || settings.scenario==null || settings.scenario!=UraSettings.scenario(prefs))
+            return UraStep.stop("角色或剧本设置异常或发生变化，未继续操作");
         if (frame.getWidth()!=720 || frame.getHeight()!=1280) return UraStep.stop("请使用 720 × 1280 竖屏");
         if (colors==null) colors=UraFrame.load(app);
         UraFrame f=new UraFrame(app,frame,ocr,now,colors);
@@ -156,7 +168,7 @@ final class UraSession {
                 catch(java.io.IOException | IllegalArgumentException | SecurityException invalid) {
                     hall=new HallBook();
                 }
-                setup=new UraSetup(hall,settings.profile);
+                setup=new UraSetup(hall,settings.profile,settings.scenario);
             }
             step=setup.read(f);
             if (titleSent && UraSetup.TITLE.equals(step.msg)) step=UraStep.waitFor("等待登录完成",500);
@@ -177,11 +189,12 @@ final class UraSession {
             if (step!=null) previous=step.msg;
             else if (previous.equals("游戏连接中"))
                 previous=entered?"连接结束后未识别本局画面":"连接结束后未识别登录或编组画面";
-            if (now-stillSince>52000) return UraStep.stop("本局暂停 · "+previous+"，没有重复提交");
+            if (now-stillSince>52000) return UraStep.stop(UraProgress.pause(previous,lastAction,entered));
             return step==null ? UraStep.waitFor(entered?"识别本局画面":"核对登录或编组画面",420) : step;
         }
         stillSince=0;
-        previous="上一步 "+step.msg+" 后未识别到下一页";
+        lastAction=UraProgress.brief(step.msg);
+        previous="未识别到下一页";
         return step;
     }
 }

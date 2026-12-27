@@ -707,7 +707,9 @@ public final class FarmService extends AccessibilityService {
         } else if (daily!=null) p.y=1000;
         if(ura!=null) {
             p.gravity=Gravity.LEFT|Gravity.TOP;p.y=228;p.width=110;p.height=46;
-            stop.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,18);
+            stop.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,17);
+            stop.setIncludeFontPadding(false);
+            stop.setMaxLines(2);
             stop.setPadding(1,1,1,1);stop.setGravity(Gravity.CENTER);
         }
         screenWindows().addView(stop,p);
@@ -864,6 +866,10 @@ public final class FarmService extends AccessibilityService {
             if(!uraLast.equals(step.msg)) {
                 android.util.Log.i("UmaUra","wait "+step.msg);
                 record(step.msg);uraLast=step.msg;
+            }
+            if (stop!=null && login==null) {
+                String status=UraProgress.label(count,pilot.waitDuration(sampled),step.msg);
+                if (!status.contentEquals(stop.getText())) stop.setText(status);
             }
             again(step.delay);return;
         }

@@ -3,14 +3,17 @@ package io.github.umafarm.local;
 import java.util.regex.Pattern;
 
 /**
- * Normal URA. Only Oguri may use her three additional race windows.
+ * Oguri has three additional race windows. Scarlet may use one for
+ * verified insufficient fans before the Tulip Sho.
  * Enter only a selected red target row or one of the three checked turf G1s.
  * A race costs a turn. Never dispatch its confirmation twice, even if the
  * previous list reappears before the network response.
  */
 final class UraRaces {
     private final boolean oguri;
-    UraRaces(UraProfile profile) {oguri=profile==UraProfile.OGURI;}
+    private final UraProfile profile;
+    private int debutFans=-1;
+    UraRaces(UraProfile profile) {this.profile=profile;oguri=profile==UraProfile.OGURI;}
     private static final Pattern COURSE=Pattern.compile("(?:阪神|東京|中山|京都|中京|新潟|札幌|函館|小倉|福島)草地[1-3][0-9]{3}m");
     private static final String HANS="新手級12月前半", OSAKA="資深級3月後半", VICTORIA="資深級5月前半";
     private static final String HANSHIN_MILE="阪神草地1600m", HANSHIN_2000="阪神草地2000m", TOKYO_MILE="東京草地1600m";
@@ -151,7 +154,10 @@ final class UraRaces {
         if(first && is(f,101,706,189,735,"目標") && is(f,13,98,143,171,"上場")) {
             category="目标赛";
             place=track(f,320,724,504,757);
-        } else if(oguri && HANS.equals(day) && read(f,230,73,478,102).contains("3000名粉絲")) {
+        } else if(HANS.equals(day) && (oguri && read(f,230,73,478,102).contains("3000名粉絲")
+                || UraFans.beforeTulip(profile,day,read(f,230,73,569,103),debutFans))) {
+            if(!oguri && !UraFans.sameTotal(debutFans,read(f,22,531,105,555),read(f,49,551,174,585)))
+                return UraStep.waitFor("核对郁金香赏前的实际粉丝数",350);
             // The recommended first race grants only 1,000 fans. Choose
             // the second row and wait for its selection corners to move.
             place=track(f,317,876,510,910);
@@ -182,10 +188,15 @@ final class UraRaces {
         if(ink(f,Ink.PINK,419,1110,578,1130,38) && is(f,13,98,143,171,"上場")
                 && is(f,8,4,76,33,"培育") && is(f,446,976,581,1032,"上場"))
             return act(f,511,1107,"目标日 · 打开比赛",850,true);
-        if(!oguri || !ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
+        if((!oguri && (profile!=UraProfile.SCARLET || debutFans<1000 || debutFans>=1750))
+                || !ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
         String date=read(f,6,30,205,70);
         if(!HANS.equals(date) && !OSAKA.equals(date) && !VICTORIA.equals(date))return null;
         if(!is(f,8,4,76,33,"培育"))return null;
+        if(!oguri) {
+            if(!UraFans.beforeTulip(profile,date,read(f,230,73,569,103),debutFans))return null;
+            return act(f,554,1130,"郁金香赏前补粉丝 · "+debutFans+"/1750",1050,true);
+        }
         if(HANS.equals(date)) {
             if(!read(f,230,73,478,102).contains("3000名粉絲") || !read(f,391,104,615,135).contains("還剩"))return null;
             return act(f,554,1130,"补粉丝 · 阪神",1050,true);
@@ -256,6 +267,9 @@ final class UraRaces {
         frame++;
         UraStep route=raceResult(f);
         if(route!=null) {
+            if(profile==UraProfile.SCARLET && route.kind==UraStep.TAP && route.msg.equals("比赛奖励 · 继续")) {
+                debutFans=is(f,69,816,168,879,"粉絲數") ? UraFans.debut(read(f,193,819,438,875)) : -1;
+            }
             if(route.kind==UraStep.TAP && !route.msg.equals("观看结果")) {
                 course=event="";
                 submittedAt=-1;

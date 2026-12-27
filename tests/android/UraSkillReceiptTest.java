@@ -1,0 +1,21 @@
+package io.github.umafarm.local;
+class UraSkillReceiptTest {
+    static void check(boolean pass){if(!pass)throw new AssertionError();}
+    public static void main(String[] args){
+        check(UraSkillReceipt.delta(288,171,117));
+        check(!UraSkillReceipt.delta(288,172,117));
+        check(!UraSkillReceipt.delta(288,288,0));
+        check(!UraSkillReceipt.delta(10,-3,13));
+        String s="弯道灵巧",other="直线灵巧";
+        for(int n=0;n<=24;n++)for(int mask=0;mask<32;mask++) {
+            String a=(mask&1)==0?s:other,b=(mask&2)==0?s+"O":"",c=(mask&4)==0?s+"0":null;
+            boolean badge=(mask&8)!=0,plus=(mask&16)!=0;
+            boolean accepted=UraSkillReceipt.secondRead(s,a,b,c,badge,n,24,plus);
+            check(accepted==(n>=16 && badge && !plus && Integer.bitCount(mask&7)<=1));
+        }
+        check(!UraSkillReceipt.same(s,"弯道灵巧1"));
+        check(!UraSkillReceipt.same(s,"弯道灵巧上位"));
+        check(!UraSkillReceipt.same("",""));
+        System.out.println("Selected skill recheck, exact debit and 800 badge / label / button combinations OK");
+    }
+}

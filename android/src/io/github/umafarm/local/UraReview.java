@@ -1,11 +1,23 @@
 package io.github.umafarm.local;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 /** The entry set contains only factor rows on the result page, never a learnt-skill list. */
 final class UraReview {
     private static String key(String s) {return SkillGroups.key(s).replaceAll("[〇○◎]$","");}
+    private static String rowKey(String s) {
+        return SkillGroups.key(s).replace('維','维').replace('亞','亚').replace('國','国')
+                .replace('紀','纪').replace('獎','奖').replace('會','会').replace('覺','觉')
+                .replaceAll("[〇○](?=[123]★$)","");
+    }
+    // A swiped list has overlapping rows. Keep the original display form.
+    static void addDistinct(Set<String> rows,String next) {
+        String id=rowKey(next);
+        for (String prior:rows) if(rowKey(prior).equals(id))return;
+        rows.add(next);
+    }
     static boolean readable(String name) {
         if (name.isEmpty() || name.matches("^[、)）\\]】,，?？:：].*")) return false;
         return name.codePoints().anyMatch(Character::isLetterOrDigit);
@@ -19,7 +31,8 @@ final class UraReview {
         for(int i=0;i<lines.length;i++) {
             String[] pieces=lines[i].split(" · 因子 ",2);
             if (pieces.length<2) continue;
-            String[] factors=pieces[1].split(" · ",2)[0].split("、");
+            String[] tail=pieces[1].split(" · ",2);
+            String[] factors=tail[0].split("、");
             boolean uncertain=false;
             for(int j=0;j<factors.length;j++) {
                 String row=factors[j];
@@ -31,6 +44,13 @@ final class UraReview {
             if(uncertain) {
                 lines[i]=pieces[0]+" · 因子 "+String.join("、",factors)+" · 名称识别异常，保留复核";
                 changed=true;
+            } else {
+                Set<String> unique=new LinkedHashSet<>();
+                for(String factor:factors)addDistinct(unique,factor);
+                if(unique.size()<factors.length) {
+                    lines[i]=pieces[0]+" · 因子 "+String.join("、",unique)+(tail.length>1?" · "+tail[1]:"");
+                    changed=true;
+                }
             }
         }
         return changed ? String.join("\n",lines) : text;

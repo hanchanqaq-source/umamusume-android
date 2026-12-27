@@ -2,13 +2,17 @@ package io.github.umafarm.local;
 
 /** Only the final confirmation can identify a run. Input is NFKC-normalized by UraFrame. */
 final class UraEntry {
-    static final String TITLE="新設立!URA決勝系列賽";
+    static final String TITLE=UraScenario.NORMAL.title;
 
     static boolean matches(String title,String mode,boolean selected,String runner,String outfit) {
         return matches(UraProfile.OGURI,title,mode,selected,runner,outfit);
     }
     static boolean matches(UraProfile profile,String title,String mode,boolean selected,String runner,String outfit) {
-        return TITLE.equals(title) && selected && "一般培育".equals(mode) &&
+        return matches(UraScenario.NORMAL,profile,title,mode,selected,runner,outfit);
+    }
+    static boolean matches(UraScenario scenario,UraProfile profile,String title,String mode,
+                           boolean selected,String runner,String outfit) {
+        return scenario!=null && scenario.matches(title) && selected && "一般培育".equals(mode) &&
                 profile!=null && profile.matches(runner,outfit);
     }
 

@@ -1,13 +1,18 @@
 package io.github.umafarm.local;
 
-/** One ordinary URA run. Validate the account's pair and deck before arming the TP confirmation. */
+/** One run. Validate the chosen scenario, runner, parents and deck before arming TP. */
 final class UraSetup {
     private final UraProfile profile;
+    private final UraScenario scenario;
     private final UraRoster roster=new UraRoster();
     private final UraParents selector;
     private UraDeckPool pool;
     UraSetup(HallBook hall,UraProfile profile) {
+        this(hall,profile,UraScenario.NORMAL);
+    }
+    UraSetup(HallBook hall,UraProfile profile,UraScenario scenario) {
         this.profile=profile;
+        this.scenario=scenario;
         selector=new UraParents(hall,profile);
     }
     private boolean autoPair,sawExcellent,shortened,skippedIntro;
@@ -159,9 +164,11 @@ final class UraSetup {
             runner=f.text(168,367,344,408);
             costume=f.text(167,331,385,371);
         }
-        if (!UraEntry.matches(profile,title,mode,f.green(83,211),runner,costume)) {
+        if (scenario!=UraScenario.NORMAL && !scenario.matches(title))
+            title=f.text(122,119,547,174);
+        if (!UraEntry.matches(scenario,profile,title,mode,f.green(83,211),runner,costume)) {
             candidate="";
-            return UraStep.waitFor(!UraEntry.TITLE.equals(title) ? "未核实普通 URA 剧本，未开局" :
+            return UraStep.waitFor(!scenario.matches(title) ? "未核实"+scenario.label+"剧本，未开局" :
                     "核对一般培育和"+profile.label()+"，未开局",390);
         }
         if (parents==null || deck==null) return UraStep.stop("还未核对编组，请返回双亲页再启动，未扣 TP");
@@ -183,7 +190,7 @@ final class UraSetup {
             if(lineage.isEmpty())lineage=autoPair?"游戏自选双亲":"沿用当前双亲";
             confirmation="最后确认 · "+title+" · "+mode+" · "+style+"\n"+
                     lineage+" · 相性◎ · 牌组 "+best+" · "+pool.summary(deck)+"\n";
-            return tap(f,510,1181,profile.name+" · 普通 URA · 使用 "+cost+" TP（"+a+" → "+b+"）",1700).opening();
+            return tap(f,510,1181,profile.name+" · "+scenario.label+" · 使用 "+cost+" TP（"+a+" → "+b+"）",1700).opening();
         }
         candidate="";
         return UraStep.waitFor("仅允许 15 或 30 TP，未核实费用和余额，不使用宝石",420);
@@ -213,6 +220,29 @@ final class UraSetup {
         return step;
     }
     static final String TITLE="游戏标题 · 进入";
+    private int navigatedPage;
+    private UraStep scenario(UraFrame f) throws Exception {
+        if(!f.green(237,1079) || !f.text(308,1049,419,1102).equals("繼續")) {
+            candidate="";
+            return UraStep.waitFor("等待剧本和继续按钮",350);
+        }
+        String counter=f.alt(318,997,407,1028);
+        int page=scenario.pageNumber(counter);
+        if(page==0)page=scenario.pageNumber(f.text(318,997,407,1028));
+        if(page==0 && scenario==UraScenario.NORMAL && f.diff("uraIcon",189,600,494,786)<.28)page=1;
+        if(page==0) {
+            candidate="";
+            return UraStep.waitFor("核对剧本页码，未翻页",350);
+        }
+        if(page==scenario.page)
+            return tap(f,360,1079,"剧本第 "+page+" 页 · 最后确认再核对"+scenario.label,1190);
+        if(guide>=23)return UraStep.stop("未见"+scenario.label+"，未开局");
+        if(navigatedPage==page)return UraStep.waitFor("等待剧本翻页",340);
+        int x=page>scenario.page?26:694;
+        UraStep step=tap(f,x,582,"查找"+scenario.label+" · 当前第 "+page+" 页",1050);
+        if(step.kind==UraStep.TAP) {guide++;navigatedPage=page;}
+        return step;
+    }
     UraStep read(UraFrame f) throws Exception {
         if (DailyNavigation.START.equals(DailyNavigation.title(720,1280,f.b::getPixel,f::alt)))
             return tap(f,360,1125,TITLE,1500);
@@ -254,15 +284,7 @@ final class UraSetup {
             candidate="";
             return selected?UraStep.waitFor("等待角色确认按钮",380):roster.find(f,profile);
         }
-        if (f.text(12,150,158,194).equals("選擇劇本")) {
-            if ((f.diff("uraIcon",189,600,494,786)<.28 || f.alt(318,997,407,1028).matches("1/[0-9]+")) &&
-                    f.green(237,1079) && f.text(308,1049,419,1102).equals("繼續"))
-                return tap(f,360,1079,"选择首个剧本 · 确认页再核对 URA",1190);
-            if(guide>=11) return UraStep.stop("未见普通 URA，未开局");
-            UraStep step=tap(f,26,582,"查找 URA · "+(guide+1),1050);
-            if(step.kind==UraStep.TAP) guide++;
-            return step;
-        }
+        if (f.text(12,150,158,194).equals("選擇劇本"))return scenario(f);
         if(f.text(474,1067,611,1131).equals("培育") && f.text(584,45,711,107).equals("選單"))
             return tap(f,543,1098,"主页进入培育",1180);
         return fromDaily(f,panels);

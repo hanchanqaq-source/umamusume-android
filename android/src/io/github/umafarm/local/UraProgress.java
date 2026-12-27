@@ -1,0 +1,43 @@
+package io.github.umafarm.local;
+
+/** Text for a fixed 110 x 46 stop control. Waiting changes the label only.
+ * Never use an OCR string, player details or a countdown to a gesture here. */
+final class UraProgress {
+    private UraProgress() {}
+    static String label(int actions,long waitingMillis,String reason) {
+        String top="停止 "+actions;
+        if(waitingMillis<5000)return top;
+        return top+"\n"+phase(reason)+" "+Math.min(99,waitingMillis/1000)+"秒";
+    }
+    static String phase(String text) {
+        String s=text==null?"":text;
+        if(s.contains("连接中") || s.contains("网络"))return "联网";
+        if(s.contains("登录"))return "登录";
+        if(s.contains("等") && s.contains("回执"))return "回执";
+        if(s.contains("奖励"))return "领奖";
+        if(s.contains("赛果") || s.contains("已确认参赛"))return "赛果";
+        if(s.contains("参赛") || s.contains("赛事"))return "赛程";
+        if(s.contains("因子"))return "因子";
+        if(s.contains("技能") || s.contains("习得"))return "技能";
+        if(s.contains("支援") || s.contains("牌组"))return "卡组";
+        if(s.contains("双亲"))return "双亲";
+        if(s.contains("结算"))return "结算";
+        if(s.contains("确认") || s.contains("复核") || s.contains("核对"))return "核对";
+        return "识别";
+    }
+
+    static String pause(String latest,String last,boolean paid) {
+        String reason=latest==null||latest.isEmpty()?"未认出当前页面":latest;
+        String action=(last==null || last.isEmpty())?"":"，上一步为"+last;
+        return "本局暂停 · "+reason+action+"。"+(paid?"保留本局进度，请从「继续本局」接续。":"还未提交开局。");
+    }
+
+    static String brief(String text) {
+        if(text==null)return "";
+        if(text.contains(" · 使用 ") && text.contains(" TP"))return "提交开局";
+        if(text.startsWith("查看 ") && text.contains("阶段目标"))return "查看训练";
+        int cut=text.indexOf('%');
+        if(cut>0 && text.contains("阶段目标"))return text.substring(0,cut).replaceAll(" *[0-9]+$","");
+        return text.length()>23?text.substring(0,22)+"…":text;
+    }
+}

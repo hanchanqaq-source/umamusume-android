@@ -14,9 +14,10 @@ final class UraFinish {
     private int homeReads,homeAttempts;
     boolean returningHome() {return stage==HOME;}
     private int stage=END, scrolls, blueStars, evolutionChecks;
-    private boolean movieDone,infoRequested, titleDone, recordDone, summaryDone, intimacyDone, cardsDone;
+    private boolean movieDone,infoRequested, titleDone, recordDone, summaryDone, intimacyDone, cardsDone,itemsDone;
     private String score="待核对", stats="待核对", races="待核对", evolution="";
     private final Set<String> factors=new LinkedHashSet<>();
+    private final UraExtraReward extras=new UraExtraReward();
     private int factorBottom=-1;
     private boolean incomplete;
 
@@ -96,7 +97,7 @@ final class UraFinish {
             blueStars=prefs.getInt("endBlue",0);
             incomplete=prefs.getBoolean("endPartial",true);
             for (String item:prefs.getString("endFactors","").split("、"))
-                if (!item.isEmpty()) factors.add(item);
+                if (!item.isEmpty()) UraReview.addDistinct(factors,item);
             UraStep step=read(f);
             return step!=null?step:UraStep.waitFor("核对上次结算操作的回执",580);
         }
@@ -127,7 +128,7 @@ final class UraFinish {
     UraStep read(UraFrame f) throws Exception {
         int old=stage;
         UraStep step=advance(f);
-        if (stage!=old && step!=null && !checkpoint(f))
+        if (step!=null && (stage!=old || stage==RANK && step.kind==UraStep.SWIPE) && !checkpoint(f))
             return UraStep.stop("未能保存本局结算进度，未提交下一步");
         return step;
     }
@@ -167,9 +168,16 @@ final class UraFinish {
         }
 
         if (stage==RANK && enabled(f,430,1175) && enabled(f,625,1175) &&
-                has(f,160,0,574,111,"因子获得") && has(f,431,1155,590,1206,"确定因子") &&
-                has(f,456,901,633,965,"因子一览"))
+                has(f,160,0,574,111,"因子获得") && has(f,431,1155,590,1206,"确定因子")) {
+            // The grey button border can change the last glyph. Keep the
+            // confidence threshold and check the exact text inside it.
+            if (!has(f,456,901,633,965,"因子一览") &&
+                    !"因子一览".equals(key(f.text(463,918,625,946))) &&
+                    !"因子一览".equals(key(f.text(409,910,625,950))) &&
+                    !"因子一览".equals(key(f.alt(268,901,657,971))))
+                return UraStep.waitFor("核对因子一览，未选择重抽",510);
             return keepFactors(f);
+        }
 
         if (stage==KEEP && heading(f,56) && enabled(f,619,1183) &&
                 has(f,200,37,513,88,"确认获得因子") && has(f,223,1036,501,1080,"获得此因子") &&
@@ -255,21 +263,30 @@ final class UraFinish {
     }
 
     private void addFactor(UraFrame f,int y) throws Exception {
-        if (!star(f,493,y)) {incomplete=true;return;}
-        int stars=1+(star(f,523,y)?1:0)+(star(f,556,y)?1:0);
-        String name=f.text(128,y-19,456,y+23);
-        if (name.isEmpty()) name=f.text(130,y-21,418,y+20);
-        // An icon or a trailing circle can lower confidence on the main crop.
-        // Re-center the name before falling back to the general OCR model.
-        if (!UraReview.readable(name)) name=f.text(128,y-19,456,y+20);
-        if (!UraReview.readable(name)) name=f.text(130,y-20,418,y+21);
-        if (!UraReview.readable(name)) name=f.alt(128,y-19,456,y+23);
+        UraFactorRow.Layout layout=UraFactorRow.layout(star(f,493,y),star(f,564,y));
+        if(layout==UraFactorRow.Layout.UNKNOWN) {incomplete=true;return;}
+        boolean wide=layout==UraFactorRow.Layout.WIDE;
+        int stars=UraFactorRow.stars(true,star(f,wide?595:523,y),star(f,wide?625:556,y));
+        if(stars==0) {incomplete=true;return;}
+        String name;
+        if(wide) {
+            name=f.text(73,y-20,496,y+20);
+            if(!UraReview.readable(name))name=f.text(69,y-20,424,y+20);
+            if(!UraReview.readable(name))name=f.text(70,y-20,510,y+20);
+            if(!UraReview.readable(name))name=f.alt(70,y-20,496,y+21);
+        } else {
+            name=f.text(128,y-19,456,y+23);
+            if (name.isEmpty()) name=f.text(130,y-21,418,y+20);
+            if (!UraReview.readable(name)) name=f.text(128,y-19,456,y+20);
+            if (!UraReview.readable(name)) name=f.text(130,y-20,418,y+21);
+            if (!UraReview.readable(name)) name=f.alt(128,y-19,456,y+23);
+        }
         int col=f.pixel(433,y);
         String tag=blue(col)>220&&red(col)<170?"蓝":red(col)>220&&green(col)<185?"红":
                 green(col)>190&&blue(col)<125?"绿":"白";
         if ("蓝".equals(tag)) blueStars=stars;
         if (!UraReview.readable(name)) incomplete=true;
-        else factors.add(tag+name+stars+"★");
+        else UraReview.addDistinct(factors,tag+name+stars+"★");
     }
 
     private UraStep keepFactors(UraFrame f) throws Exception {
@@ -336,6 +353,18 @@ final class UraFinish {
             if (!cardsDone && has(f,34,131,189,173,"支援卡片")) {
                 cardsDone=true;
                 return UraStep.tap(360,1178,"领取本局奖励",2300);
+            }
+            if (!itemsDone && heading(f,141) && enabled(f,449,1184) &&
+                    "获得道具".equals(key(f.text(37,120,181,160)))) {
+                itemsDone=true;
+                return UraStep.tap(360,1178,"道具奖励 · 继续",2300);
+            }
+            if(!heading(f,141) && "获得报酬".equals(key(f.text(157,9,565,116))) &&
+                    "继续".equals(key(f.text(292,1154,417,1202)))) {
+                String band=UraExtraReward.bands(f::pixel,f::text);
+                if(extras.confirm(band,f.now))
+                    return UraStep.tap(360,1178,"活动进度 · "+band+" · 继续",2300);
+                if(!band.isEmpty())return UraStep.waitFor("核对活动奖励和唯一继续按钮",380);
             }
         }
         return null;

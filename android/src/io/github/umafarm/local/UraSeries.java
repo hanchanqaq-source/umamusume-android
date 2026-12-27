@@ -11,7 +11,7 @@ final class UraSeries {
     final UraProfile profile;
     int n,valid,staminaThree,white,both,stats,above,seconds,timed,staminaTotal;
 
-    static String key(UraProfile p) {return p.historyKey()+"_samples";}
+    static String key(UraProfile p) {return UraScenario.NORMAL.samples(p);}
     static String add(String old,String result,long start,long end) {
         if(result==null || result.isEmpty())return old;
         long time=start>0 && end>start?(end-start)/1000:0;

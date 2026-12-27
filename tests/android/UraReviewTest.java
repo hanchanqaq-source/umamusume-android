@@ -26,6 +26,9 @@ final class UraReviewTest {
             throw new AssertionError(safe);
         String normal="评分 9000 · 因子 蓝力量1★、白彎道回復○2★ · 清理候选";
         if (!normal.equals(UraReview.forDisplay(normal))) throw new AssertionError("valid factor");
+        String pages="评分 9000 · 因子 白維多利亞一哩賽1★、白维多利亚一哩赛1★、白維多利亞一哩賽2★、白彎道靈巧○2★、白弯道灵巧2★ · 复核";
+        String single="评分 9000 · 因子 白維多利亞一哩賽1★、白維多利亞一哩賽2★、白彎道靈巧○2★ · 复核";
+        if(!single.equals(UraReview.forDisplay(pages)))throw new AssertionError("overlapping rewards");
         System.out.println("URA result triage OK");
     }
 }

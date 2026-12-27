@@ -1,0 +1,23 @@
+package io.github.umafarm.local;
+
+/** Compare to the selected row, never to another row with a similar price.
+ * The minus button changes from grey to white with a brown dash in the centre. */
+final class UraSkillReceipt {
+    private UraSkillReceipt() {}
+    static boolean delta(int before,int after,int price) {
+        return price>0 && before>=price && after>=0 && before-after==price;
+    }
+    static boolean same(String expected,String read) {
+        if(expected==null || expected.length()<2 || read==null)return false;
+        if(expected.equals(read))return true;
+        // PP-OCR sometimes emits a letter for the skill's final circle.
+        // These aliases are only accepted on an already marked row.
+        return expected.length()>=3 && (read.equals(expected+"O") || read.equals(expected+"0"));
+    }
+    static boolean secondRead(String expected,String a,String b,String c,boolean marked,
+            int light,int total,boolean plusEnabled) {
+        if(!marked || plusEnabled || total<12 || light>total || light*3<total*2)return false;
+        int n=(same(expected,a)?1:0)+(same(expected,b)?1:0)+(same(expected,c)?1:0);
+        return n>=2;
+    }
+}

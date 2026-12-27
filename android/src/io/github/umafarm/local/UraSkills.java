@@ -38,6 +38,8 @@ final class UraSkills {
     private Item pending;
     private int pendingY;
     private int style=1;
+    private final UraProfile runner;
+    private String warmup="";
 
     private static final class Item {
         final String name,id;
@@ -51,6 +53,10 @@ final class UraSkills {
     }
 
     UraSkills(String targets) {
+        this(targets,UraProfile.OGURI);
+    }
+    UraSkills(String targets,UraProfile runner) {
+        this.runner=runner;
         finish=new UraFinish(targets);
         if (targets!=null) for (String name:SkillPlan.parse(targets).values()) wanted.add(id(name));
         for (String name:wanted) {
@@ -92,14 +98,20 @@ final class UraSkills {
         marked.clear();
         phase=Phase.OPEN;
         return end ? UraStep.tap(192,1057,"检查最终技能",995)
-                : UraStep.tap(592,1006,"经典年四月 · 赛前补技能",970);
+                : UraStep.tap(592,1006,warmup+" · 赛前补技能",970);
     }
 
-    private static boolean beforeMile(UraFrame f) throws Exception {
+    private boolean beforeRace(UraFrame f) throws Exception {
         // Costly OCR is gated by the training menu's right-hand skill button.
         int c=f.pixel(543,1018);
-        return red(c)<95 && green(c)>164 && blue(c)>181 && has(f,6,30,205,70,"经典级4月后半") &&
-                has(f,171,77,451,119,"NHK") && has(f,566,989,644,1039,"技能");
+        if(red(c)>=95 || green(c)<=164 || blue(c)<=181)return false;
+        String date=f.text(6,30,205,70);
+        if(!UraSkillWindow.date(runner,date))date=f.alt(6,30,205,70);
+        if(!UraSkillWindow.date(runner,date))return false;
+        warmup=UraSkillWindow.match(runner,date,f.text(171,77,451,119));
+        if(warmup.isEmpty())warmup=UraSkillWindow.match(runner,date,f.alt(171,77,451,119));
+        if(warmup.isEmpty())warmup=UraSkillWindow.match(runner,date,f.text(226,68,595,104));
+        return !warmup.isEmpty() && has(f,566,989,644,1039,"技能");
     }
 
     private static boolean skillPage(UraFrame f) throws Exception {
@@ -232,7 +244,7 @@ final class UraSkills {
         }
         if (phase==Phase.IDLE) {
             if (finalMenu(f)) return finalSent?endRun():enter(true);
-            if (!midOpened && beforeMile(f)) return enter(false);
+            if (!midOpened && beforeRace(f)) return enter(false);
             return null;
         }
         if (phase==Phase.REVIEW) {
@@ -380,15 +392,36 @@ final class UraSkills {
 
     private UraStep receipt(UraFrame f,int pt) throws Exception {
         if (pt==budget) return waitForPage("技能点变化 · "+pending.name);
-        if (pt!=budget-pending.price) return UraStep.stop("技能价签与实际扣点不一致，未提交");
-        if (!id(name(f,pendingY)).equals(pending.id) || brightness(f.pixel(510,pendingY-8))<217)
-            return waitForPage("技能勾选标志 · "+pending.name);
+        if (!UraSkillReceipt.delta(budget,pt,pending.price)) return UraStep.stop("技能价签与实际扣点不一致，未提交");
+        boolean sameName=id(name(f,pendingY)).equals(pending.id);
+        boolean minus=brightness(f.pixel(510,pendingY-8))>=217;
+        if ((!sameName || !minus) && !markedRow(f,pendingY,pending.id))
+            return waitForPage("技能"+(!sameName?"名称":"减号")+" · "+pending.name+"，余 "+pt+" Pt，未确认学习");
         marked.add(pending.name);
         chosen.remove(pending.id);
         pending=null;
         budget=pt;
         timeout=0;
         return UraStep.waitFor("勾选已核对 · 余 "+budget+" Pt",80);
+    }
+
+    // Selected rows are dimmed. Re-check the label in three overlapping crops,
+    // with a separate receipt badge, disabled plus and active minus. A change of
+    // points alone cannot authorise the next selection or the learn button.
+    private static boolean markedRow(UraFrame f,int y,String expected) throws Exception {
+        boolean badge=key(f.text(540,y-23,630,y+21)).equals("已获得") ||
+                key(f.alt(540,y-23,630,y+21)).equals("已获得");
+        if(!badge || enabled(f,641,y-7) || enabled(f,660,y+7))return false;
+        int light=0,total=0;
+        for(int x=507;x<=534;x+=4)for(int j=-10;j<=10;j+=4) {
+            if(Math.abs(j)<4)continue;
+            total++;
+            if(brightness(f.pixel(x,y+j))>=211)light++;
+        }
+        String a=id(f.text(138,y-46,469,y-5));
+        String b=id(f.text(126,y-39,456,y-6));
+        String c=id(f.text(132,y-43,454,y-6));
+        return UraSkillReceipt.secondRead(expected,a,b,c,badge,light,total,false);
     }
 
     // Sample only the static text, scrollbar and numeric fields. The character and
@@ -476,6 +509,8 @@ final class UraSkills {
         String token=id(name);
         for (String skill:learned) if (id(skill).equals(token)) return 0;
         if (token.equals("贪吃鬼")) return finalPass?0:500;
+        if (!finalPass && runner!=null && runner.mask!=2 &&
+                (token.equals("弯道回复") || token.equals("直线回复")))return 325;
         if (isTarget(token)) {
             int g=SkillGroups.group(token);
             if (g<0) g=SkillGroups.group(token+"○");
@@ -485,8 +520,9 @@ final class UraSkills {
             return finalPass?200:0;
         }
         switch (token) {
-            case "正面对决": case "前列弯道": case "前列直线":
-            case "一哩弯道": case "一哩直线": case "弯道回复":
+            case "正面对决": case "前列弯道": case "前列直线": return 180;
+            case "一哩弯道": case "一哩直线": return runner==null || runner.mask==2 ? 180 : 0;
+            case "弯道回复":
             case "直线回复": case "中期灵巧": case "竖起尾巴":
                 return 180;
             case "初期灵巧": case "中距离直线": case "中距离弯道":
