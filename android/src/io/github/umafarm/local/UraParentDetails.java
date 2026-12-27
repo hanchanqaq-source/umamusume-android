@@ -24,7 +24,10 @@ final class UraParentDetails {
         if (a!=target.entry.race.rating || a!=b)return false;
         String name=f.text(391,138,560,177);
         if (name.isEmpty())name=f.text(317,142,635,175);
-        return target.matchesIdentity(name,a);
+        if(!target.matchesIdentity(name,a))return false;
+        String title=f.text(357,108,595,146);
+        if(title.isEmpty())title=f.text(311,106,629,148);
+        return target.matchesOutfit(title);
     }
 
     static boolean matches(UraFrame f,UraLineup.Option target) throws Exception {

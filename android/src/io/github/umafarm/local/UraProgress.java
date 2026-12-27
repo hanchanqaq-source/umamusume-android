@@ -3,6 +3,7 @@ package io.github.umafarm.local;
 /** Text for a fixed 110 x 46 stop control. Waiting changes the label only.
  * Never use an OCR string, player details or a countdown to a gesture here. */
 final class UraProgress {
+    private static final String BUTTON="点此停止\n";
     private UraProgress() {}
     static String scope(UraProfile profile,UraScenario scenario,boolean opened,long sent) {
         if(profile==null || scenario==null || opened && sent<=0)return "";
@@ -16,15 +17,17 @@ final class UraProgress {
         if(line.length()>118)line=line.substring(0,117)+"…";
         return "上次暂停  ·  已操作 "+Math.max(0,steps)+" 步\n"+line;
     }
+    static String running(int actions) {
+        return BUTTON+(actions<=0?"准备中":"第 "+actions+" 步");
+    }
     static String skill(int actions,String action) {
-        String top="停止 "+actions;
-        if(action==null)return top;
+        if(action==null)return running(actions);
         if(action.matches("扫描技能 · 已收录 [0-9]{1,3}"))
-            return top+"\n候选 "+action.substring(action.lastIndexOf(' ')+1);
+            return BUTTON+"候选 "+action.substring(action.lastIndexOf(' ')+1);
         if(action.matches("回查技能 · 尚余 [0-9]{1,3}"))
-            return top+"\n待查 "+action.substring(action.lastIndexOf(' ')+1);
-        if(action.startsWith("勾选 "))return top+"\n核对点数";
-        return top;
+            return BUTTON+"待查 "+action.substring(action.lastIndexOf(' ')+1);
+        if(action.startsWith("勾选 "))return BUTTON+"核对点数";
+        return running(actions);
     }
     static String label(int actions,long waitingMillis,String reason,String last) {
         if(waitingMillis<5000 && ("等待技能列表稳定".equals(reason) || "等待技能滑动回执".equals(reason)
@@ -32,14 +35,13 @@ final class UraProgress {
         return label(actions,waitingMillis,reason);
     }
     static String label(int actions,long waitingMillis,String reason) {
-        String top="停止 "+actions;
-        if(reason!=null && reason.contains("结尾"))return top+"\n"+(reason.contains("演出")?"演出中":"等竖屏");
+        if(reason!=null && reason.contains("结尾"))return BUTTON+(reason.contains("演出")?"演出中":"等竖屏");
         if(reason!=null && reason.matches("资料下载 (?:[0-9]{1,2}[.][0-9]{2}|100[.]00)%"))
-            return top+"\n下载 "+reason.substring(5,reason.indexOf('.'))+"%";
+            return BUTTON+"下载 "+reason.substring(5,reason.indexOf('.'))+"%";
         if(reason!=null && reason.matches("游戏启动 (?:[0-9]{1,2}[.][0-9]|100[.]0)%"))
-            return top+"\n启动 "+reason.substring(5,reason.indexOf('.'))+"%";
-        if(waitingMillis<5000)return top;
-        return top+"\n"+phase(reason)+" "+Math.min(99,waitingMillis/1000)+"秒";
+            return BUTTON+"启动 "+reason.substring(5,reason.indexOf('.'))+"%";
+        if(waitingMillis<5000)return running(actions);
+        return BUTTON+phase(reason)+" "+Math.min(99,waitingMillis/1000)+"秒";
     }
     static String phase(String text) {
         String s=text==null?"":text;

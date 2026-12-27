@@ -47,6 +47,13 @@ public final class UraLineupTest {
         check(plan!=null && plan.first.entry.role.equals("角色甲") &&
                 plan.second.entry.role.equals("角色乙"),"one stamina triple plus specialty");
         check(plan.first.matchesIdentity("角色甲",10802) && plan.first.matchesBlue("力量",3),"body verified");
+        for(String s:new String[]{"［版本802］","[版本802]","版本802]","版本802"})
+            check(plan.first.matchesOutfit(s),"costume label");
+        for(String s:new String[]{"","版本803","版本80","角色甲[版本802]","版本802!!","[[版本802]]",null})
+            check(!plan.first.matchesOutfit(s),"wrong or missing costume");
+        UraLineup.Plan dotted=UraLineup.automatic(book(a.replace("版本802","版本・甲"),b));
+        check(dotted!=null && dotted.first.matchesOutfit("版本·甲]") &&
+                !dotted.first.matchesOutfit("[版本乙]"),"middle dot");
         check(plan.second.matchesIdentity("角色乙",10804) && plan.second.matchesBlue("持久力",3),"stamina name");
         check(!plan.first.matchesIdentity("角色甲",10803) &&
                 !plan.first.matchesBlue("持久力",3) && !plan.first.matchesBlue("力量",2) &&

@@ -49,6 +49,23 @@ final class UraLineup {
             return role.equals(UraProfile.roleKey(name)) && entry.race.rating==rating;
         }
 
+        // Rating and name alone do not disambiguate two costumes. The game
+        // occasionally clips a square bracket or uses a different middle dot.
+        boolean matchesOutfit(String title) {
+            int start=entry.name.indexOf('［');
+            if(title==null || start<1 || !entry.name.endsWith("］"))return false;
+            String expected=outfit(entry.name.substring(start+1,entry.name.length()-1));
+            String value=outfit(title);
+            if(value.startsWith("["))value=value.substring(1);
+            if(value.endsWith("]"))value=value.substring(0,value.length()-1);
+            return !expected.isEmpty() && expected.equals(value);
+        }
+
+        private String outfit(String text) {
+            return java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFKC)
+                    .replaceAll("\\s+","").replace('・','·');
+        }
+
         boolean matchesBlue(String attribute,int stars) {
             if (stars!=body.total)return false;
             BlueFactors read=BlueFactors.parse(stars+attribute);

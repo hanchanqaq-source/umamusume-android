@@ -445,7 +445,7 @@ public final class FarmService extends AccessibilityService {
         dailyWindow=id;
         login=null;
         if (routine!=null) routine.interrupted();
-        if (ura!=null && stop!=null) stop.setText("停止 "+count);
+        if (ura!=null && stop!=null) stop.setText(UraProgress.running(count));
         began=now;
         record("已回到游戏，重新核对当前页面");
         android.util.Log.i(screenLog(),"login resume source="+(streaming ? "shared" : "accessibility"));
@@ -732,6 +732,7 @@ public final class FarmService extends AccessibilityService {
         } else if (daily!=null) p.y=1000;
         if(ura!=null) {
             p.gravity=Gravity.LEFT|Gravity.TOP;p.y=228;p.width=110;p.height=46;
+            stop.setText(UraProgress.running(count));
             stop.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,17);
             stop.setIncludeFontPadding(false);
             stop.setMaxLines(2);
