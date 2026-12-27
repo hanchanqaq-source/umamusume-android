@@ -14,32 +14,27 @@ final class UraParents {
 
     String summary() {return summary;}
 
-    // The formation screen omits the individual rating. Record only visible
-    // body triples, with both recognizers agreeing on the full attribute.
-    private static String triple(UraFrame f,int offset) throws Exception {
-        for (int x=53+offset;x<=71+offset;x+=9) {
-            int gold=0;
-            for(int i=x;i<x+3;i++)for(int y=832;y<=834;y++) {
-                int c=f.pixel(i,y);
-                if ((c>>16&255)>228 && (c>>8&255)>174 && (c&255)<86)gold++;
-            }
-            if(gold<7)return "";
-        }
-        String name=f.text(46+offset,812,81+offset,830);
-        if (!name.matches("速度|持久力|力量|意志力|智力")
-                || !name.equals(f.alt(46+offset,812,81+offset,830)))return "";
-        return BlueFactors.parse("3"+name).label();
+    // Require both recognizers on the parent. On smaller ancestor text use
+    // two different crops, and reject an explicit conflicting second reading.
+    private static UraLineage side(UraFrame f,int side) throws Exception {
+        return UraLineage.read(side,f::pixel,(x,second)->{
+            if(!second)return f.text(x-19,812,x+19,830);
+            String alternate=f.alt(x-18,812,x+20,830);
+            if(x==64 || x==404 || alternate.matches("速度|持久力|力量|意志力|智力"))return alternate;
+            return f.text(x-17,812,x+17,830);
+        });
     }
 
     private void observe(UraFrame f,UraTeam.Pair pair) throws Exception {
-        String left=triple(f,0),right=triple(f,340);
-        String text=left.isEmpty() || right.isEmpty()?"本局双亲 · 本体蓝因子待核对":
-                "本局双亲 · 第1人 "+left+" ＋ 第2人 "+right+" · 个体待核对";
+        UraLineage first=side(f,0),second=side(f,1);
+        String left=first==null?"":first.body,right=second==null?"":second.body;
+        String text="本局双亲 · 蓝因子，个体待核对\n第1人 "+UraLineage.describe(first)+
+                "\n第2人 "+UraLineage.describe(second);
         if(plan!=null) {
             String a=plan.first.body.label(),b=plan.second.body.label();
             if(!left.isEmpty() && !right.isEmpty() &&
                     !(a.equals(left) && b.equals(right) || a.equals(right) && b.equals(left)))
-                text="本局双亲 · 第1人 "+left+" ＋ 第2人 "+right+" · 蓝因子与建议不同";
+                text+="\n本体蓝因子与建议不同";
             text="马库建议（未自动替换） · "+plan.first.label()+" ＋ "+plan.second.label()+"\n"+text;
         }
         summary=pair.same(preview) && text.equals(prior) && f.now>seen && f.now-seen<=5500 ? text : "";
