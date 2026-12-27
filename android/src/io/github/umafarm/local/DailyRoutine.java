@@ -336,7 +336,7 @@ final class DailyRoutine {
         if (seen.step!=null) {
             Step s=seen.step;
             switch(s.type) {
-                case CLOSE_NOTICE:return s.key+" · 已找到关闭按钮";
+                case CLOSE_NOTICE:return s.value>=4 ? s.key+" · 核对提示" : s.key+" · 已找到关闭按钮";
                 case DOWNLOAD_RETRY:return "追加资料下载超时 · 可重试已开始的传输";
                 case EVENT_LIMITED:return "任务 · 可查看限定活动";
                 case EVENT_OPEN:case EVENT_EXIT:return "限定活动 · 已识别 "+seen.page.rows.size()+" 组";
@@ -447,6 +447,7 @@ final class DailyRoutine {
     static Step openingNotice(Bitmap image,DailyPanels panels,int job) throws Exception {
         if (panels.passReminder()) return DailyRecovery.passReminder(job);
         if (panels.premiumInvitation()) return DailyRecovery.declinePass(job);
+        if (panels.drawReminder()) return DailyRecovery.drawReminder(job);
         if (light(image,265,1180) && light(image,454,1180)) {
             if (panels.datedNotice()) return new Step(CLOSE_NOTICE,job,360,1180,0,"公告");
             if (panels.failedNotice()) return DailyRecovery.failedNotice(job);
@@ -497,6 +498,17 @@ final class DailyRoutine {
         if (waitingJelly) return supply(image,reader,result);
         int job=routeJob();
         DailyPanels panels=panels(image,reader);
+        DailyRecovery.DateNotice date=DailyRecovery.dateNotice(image.getWidth(),image.getHeight(),image::getPixel,
+                (x,y,r,b)->reader.readCaption(image,x,y,r,b));
+        if (date!=DailyRecovery.DateNotice.NONE) {
+            result.checked=true;
+            Step change=date==DailyRecovery.DateNotice.RETURN_TITLE ?
+                    DailyRecovery.returnTitle(job) : DailyRecovery.dateChange(job);
+            if (date!=DailyRecovery.DateNotice.CHECK && job>=0 && flow.beforeFirstJob() &&
+                    flow.eligible(change,DailyDialog.read(p),allowed())) result.step=change;
+            else result.reason="日期或资料更新，需核对当前日期和日常进度";
+            return result;
+        }
         if (flow.cancellingOrder()) {
             // Do not scan the background or route back into checkout.
             result.checked=true;

@@ -16,16 +16,26 @@ final class DailyHome {
                 DailyNavigation.raceLabel(b::getPixel,(x,y,r,h)->o.readCaption(b,x,y,r,h)))) return new int[]{525,1220};
         return null;
     }
-    static int[] locate(Bitmap b,Ocr o,int job,boolean mail) throws Exception {
+    static boolean savedTag(Bitmap b) {
+        return b.getWidth()==720 && b.getHeight()==1280 &&
+                tone(b,439,978,255,50,118) && tone(b,450,991,255,50,118) &&
+                tone(b,653,977,255,50,118) && tone(b,655,990,255,50,118);
+    }
+    static boolean lobby(Bitmap b,Ocr o) throws Exception {
         if (b.getWidth()!=720 || b.getHeight()!=1280 || !tone(b,271,1246,47,172,245) ||
-                !tone(b,422,1251,36,164,248) || !tone(b,618,70,133,208,9)) return null;
+                !tone(b,422,1251,36,164,248) || !tone(b,618,70,133,208,9)) return false;
+        // The saved runner moves the text to the right of her thumbnail.
         if (!"故事".equals(o.readEvent(b,138,1229,237,1269)) ||
-                !"培育".equals(o.readEvent(b,475,1066,606,1134))) return null;
+                !("培育".equals(o.readEvent(b,475,1066,606,1134)) ||
+                        savedTag(b) && "培育".equals(o.readEvent(b,532,1067,682,1131)))) return false;
         // Some festive badges overlap a side label. Require one complete end label,
         // with the opposite end independently verified as an inactive tab.
-        if (!tone(b,28,1255,227,223,227) || !tone(b,592,1255,227,223,230) ||
-                !(o.readEvent(b,2,1242,125,1266).matches("[編编][組组][強强]化") ||
-                  o.readEvent(b,623,1238,682,1269).matches("[轉转]蛋"))) return null;
+        return tone(b,28,1255,227,223,227) && tone(b,592,1255,227,223,230) &&
+                (o.readEvent(b,2,1242,125,1266).matches("[編编][組组][強强]化") ||
+                 o.readEvent(b,623,1238,682,1269).matches("[轉转]蛋"));
+    }
+    static int[] locate(Bitmap b,Ocr o,int job,boolean mail) throws Exception {
+        if (!lobby(b,o)) return null;
         if (job==SHOP) {
             boolean standard=tone(b,230,1080,119,57,27) && tone(b,240,1095,230,230,230)
                     && tone(b,230,1099,255,255,255);

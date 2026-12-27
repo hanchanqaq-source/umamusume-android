@@ -11,7 +11,44 @@ public final class DailyRecoveryPolicyTest {
         page.add(button,360,1180);
         return page;
     }
+    private static void draw(DailyChecklist d) throws Exception {
+        int[][] points={{96,405,0x84d00a},{553,411,0x7fcd0a},{637,827,0x93d404},
+                {115,817,0xfbfafc},{87,851,0xe8e5ed},{612,860,0x89ce04},
+                {203,871,0x625d7d},{517,871,0x346a00}};
+        String[] words={"轉蛋保留次數通知","能夠以每日免費10連抽轉蛋保留次數，","抽取2次的10連抽免費轉蛋。",
+                "使用期限","前往轉蛋","關閉"};
+        DailyNavigation.Text t=(x,y,r,b)->words[y==383?0:y==558?1:y==589?2:y==696?3:y==807?4:5];
+        FrameHealth.Pixels p=(x,y)->{
+            for(int[] pt:points) if(pt[0]==x && pt[1]==y) return pt[2];
+            return 0;
+        };
+        DailyPanels panel=new DailyPanels(p,t,t);
+        check(panel.drawReminder() && !panel.passReminder() && !panel.premiumInvitation());
+        check(!new DailyPanels(p,(x,y,r,b)->"前往轉蛋",t).drawReminder());
+        for(int i=0;i<words.length;i++) {
+            String old=words[i];words[i]="購買";check(!panel.drawReminder());words[i]=old;
+        }
+        for(int[] pt:points) {
+            int old=pt[2]; pt[2]=0; check(!panel.drawReminder());pt[2]=old;
+        }
+        DailyFlow f=new DailyFlow();
+        f.submitted(DailyRecovery.failedNotice(ARENA));
+        Step close=DailyRecovery.drawReminder(ARENA);
+        check(!f.eligible(new Step(CLOSE_NOTICE,ARENA,517,834,6,close.key),d,15));
+        check(!f.pair(close,d,15,110,140) && f.pair(DailyRecovery.drawReminder(ARENA),d,15,610,730));
+        f.submitted(close);
+        check(!f.eligible(close,d,15) && f.eligible(DailyRecovery.passReminder(ARENA),d,15));
+        String[] guide={"訓練員引導使用確認","要使用訓練員引導嗎？","不再顯示此視窗","使用","不使用"};
+        DailyNavigation.Text g=(x,y,r,b)->guide[y==383?0:y==537?1:y==682?2:y==804?3:4];
+        DailyPanels q=new DailyPanels(p,g,g);
+        check(q.trainerGuide() && !q.drawReminder());
+        for (int i=0;i<guide.length;i++) {
+            String old=guide[i];guide[i]="確認";check(!q.trainerGuide());guide[i]=old;
+        }
+        check(!new DailyPanels(p,(x,y,r,b)->"使用",g).trainerGuide());
+    }
     private static void consecutiveNotices(DailyChecklist d) throws Exception {
+        draw(d);
         premium(d);
         int[][] points={{96,405,0x84d00a},{553,411,0x7fcd0a},{637,827,0x93d404},
                 {115,817,0xfbfafc},{87,851,0xe8e5ed},{612,860,0x89ce04}};

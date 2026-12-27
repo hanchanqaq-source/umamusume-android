@@ -41,10 +41,52 @@ final class DailyRecovery {
     static Step declinePass(int job) {
         return new Step(CLOSE_NOTICE,job,202,834,3,"高级通行证购买邀请");
     }
+    static Step dateChange(int job) {
+        return new Step(CLOSE_NOTICE,job,360,834,4,"游戏日期变更");
+    }
+    static Step returnTitle(int job) {
+        return new Step(CLOSE_NOTICE,job,360,834,5,"资料更新 · 返回标题");
+    }
+    static Step drawReminder(int job) {
+        return new Step(CLOSE_NOTICE,job,202,834,6,"转蛋保留次数通知");
+    }
+    enum DateNotice { NONE, CHECK, READY, RETURN_TITLE }
+    // The 05:00 server rollover can cover a training turn. A green OK alone
+    // is never actionable. Require the single-line message and empty margins.
+    static DateNotice dateNotice(int w,int h,FrameHealth.Pixels p,DailyNavigation.Text caption) throws Exception {
+        if (w!=720 || h!=1280 || !DailyNavigation.at(p,182,411,0x7dcd0c) ||
+                !DailyNavigation.at(p,534,411,0x7dcd0c) || !DailyNavigation.at(p,350,460,0xf9f9f9))
+            return DateNotice.NONE;
+        String title=normalize(caption.read(265,383,455,438)).replace('变','變');
+        boolean refresh=title.equals("資料更新");
+        if (!refresh && !title.equals("變更日期")) return DateNotice.NONE;
+        if (refresh) {
+            if (!DailyNavigation.at(p,219,832,0x615c7d) || !DailyNavigation.at(p,500,832,0x615c7d) ||
+                    !DailyNavigation.at(p,244,832,0xf2f1f7) || !DailyNavigation.at(p,467,832,0xfcfcfc))
+                return DateNotice.CHECK;
+        } else if (!DailyNavigation.at(p,244,815,0x9edd08) || !DailyNavigation.at(p,467,815,0x86cb04) ||
+                !DailyNavigation.at(p,244,843,0x77c80c) || !DailyNavigation.at(p,467,843,0x8dd104))
+            return DateNotice.CHECK;
+        for (int y=467;y<=891;y+=8) for (int x=35;x<=685;x+=8) {
+            if (y>=790 && y<=880 && x>=211 && x<=509) continue;
+            if (refresh ? y>=602 && y<=678 && x>=236 && x<=488 :
+                    y>=618 && y<=664 && x>=281 && x<=440) continue;
+            if (!DailyNavigation.at(p,x,y,0xf9f9f9)) return DateNotice.CHECK;
+        }
+        // Not a download agreement. Both lines and the single neutral button must match.
+        if (refresh) return normalize(caption.read(246,606,482,644)).equals("需要更新最新資料。") &&
+                normalize(caption.read(248,638,471,672)).equals("將返回標題畫面。") &&
+                normalize(caption.read(278,808,444,857)).equals("返回標題") ? DateNotice.RETURN_TITLE : DateNotice.CHECK;
+        return normalize(caption.read(272,624,446,665)).replace('变','變').equals("日期已變更") &&
+                normalize(caption.read(322,805,401,862)).equals("OK") ? DateNotice.READY : DateNotice.CHECK;
+    }
     // Regular and offline variants are the same announcement. The two
     // pass prompts are independent and can follow that announcement.
-    static int noticeBit(Step s) {return s.value==3 ? 4 : s.value==2 ? 2 : 1;}
+    static int noticeBit(Step s) {return s.value>=2 && s.value<=6 ? 1<<(s.value-1) : 1;}
     static boolean valid(Step s) {
+        if (s.value==6) return DailyNavigation.routable(s.job) && drawReminder(s.job).same(s);
+        if (s.value==5) return DailyNavigation.routable(s.job) && returnTitle(s.job).same(s);
+        if (s.value==4) return DailyNavigation.routable(s.job) && dateChange(s.job).same(s);
         if (s.value==3) return DailyNavigation.routable(s.job) && declinePass(s.job).same(s);
         if (s.value==2) return DailyNavigation.routable(s.job) && passReminder(s.job).same(s);
         if (s.value==1) return DailyNavigation.routable(s.job) && failedNotice(s.job).same(s);

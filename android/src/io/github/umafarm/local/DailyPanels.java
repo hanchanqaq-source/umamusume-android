@@ -291,6 +291,25 @@ final class DailyPanels {
         return at(96,405,0x84d00a) && at(553,411,0x7fcd0a) && at(637,827,0x93d404) &&
                 at(115,817,0xfbfafc);
     }
+    // This notice advertises a limited draw. Only the left, neutral close is used.
+    boolean drawReminder() throws Exception {
+        return twoButtonPrompt() && at(203,871,0x625d7d) && at(517,871,0x346a00) &&
+                at(87,851,0xe8e5ed) && at(612,860,0x89ce04) &&
+                label(202,383,519,439).equals("轉蛋保留次數通知") && read(202,383,519,439).equals("轉蛋保留次數通知") &&
+                label(128,558,594,603).matches("能夠以每日免費10連抽轉蛋保留次數,?") &&
+                label(168,589,551,635).matches("抽取[1-9][0-9]?次的10連抽免費轉蛋。?") &&
+                label(149,696,290,741).equals("使用期限") &&
+                label(440,807,611,861).equals("前往轉蛋") && read(440,807,611,861).equals("前往轉蛋") &&
+                label(143,808,267,859).equals("關閉") && label(122,810,284,857).equals("關閉");
+    }
+    boolean trainerGuide() throws Exception {
+        return twoButtonPrompt() && at(203,871,0x625d7d) && at(517,871,0x346a00) &&
+                label(192,383,521,438).equals("訓練員引導使用確認") &&
+                label(211,537,515,600).equals("要使用訓練員引導嗎?") &&
+                label(285,682,493,732).equals("不再顯示此視窗") &&
+                label(440,804,591,860).equals("使用") && read(440,804,591,860).equals("使用") &&
+                label(139,807,265,860).equals("不使用") && read(139,807,265,860).equals("不使用");
+    }
     boolean passReminder() throws Exception {
         return twoButtonPrompt() && at(87,851,0xe8e5ed) && at(612,860,0x89ce04) &&
                 label(245,386,479,438).equals("訓練通行證") &&

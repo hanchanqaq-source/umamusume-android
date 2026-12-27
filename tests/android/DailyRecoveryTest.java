@@ -47,7 +47,46 @@ public final class DailyRecoveryTest {
         other.recordFaded(180,200);
         check(!other.pair(s(TRIALS),d,15,280,290));
     }
+    static void testDate() throws Exception {
+        FrameHealth.Pixels p=(x,y)->y==411 ? 0x7dcd0c : y==815 ? x<360?0x9edd08:0x86cb04 :
+                y==843 && x>219 && x<500 ? x<360?0x77c80c:0x8dd104 : 0xf9f9f9;
+        DailyNavigation.Text c=(l,t,r,b)->t==383?"變更日期":t==624?"日期已變更":"Ｏ Ｋ";
+        check(DailyRecovery.dateNotice(720,1280,p,c)==DailyRecovery.DateNotice.READY);
+        check(DailyRecovery.dateNotice(1280,720,p,c)==DailyRecovery.DateNotice.NONE);
+        for (int missing:new int[]{383,624,805}) check(DailyRecovery.dateNotice(720,1280,p,
+                (l,t,r,b)->t==missing?"購買":c.read(l,t,r,b))!=DailyRecovery.DateNotice.READY);
+        for (int row:new int[]{547,835}) check(DailyRecovery.dateNotice(720,1280,
+                (x,y)->y==row && x<190?0x7dcd0c:p.getPixel(x,y),c)==DailyRecovery.DateNotice.CHECK);
+        Step s=DailyRecovery.dateChange(ARENA);
+        DailyFlow f=new DailyFlow();
+        check(!DailyRecovery.valid(new Step(CLOSE_NOTICE,ARENA,202,834,4,s.key)));
+        check(!f.pair(s,d,15,20,40) && f.pair(DailyRecovery.dateChange(ARENA),d,15,280,310));
+        f.submitted(s);
+        check(f.beforeFirstJob() && !f.eligible(s,d,15) && f.eligible(DailyRecovery.passReminder(ARENA),d,15));
+        f=new DailyFlow();f.submitted(s(ALL_RESULTS));
+        check(!f.eligible(s,d,15));
+        FrameHealth.Pixels q=(x,y)->y==832 && (x==219 || x==500)?0x615c7d :
+                y==411?0x7dcd0c:0xf9f9f9;
+        DailyNavigation.Text r=(x,y,w,h)->y==383?"資料更新":y==606?"需要更新最新資料。":
+                y==638?"將返回標題畫面。":"返回標題";
+        check(DailyRecovery.dateNotice(720,1280,q,r)==DailyRecovery.DateNotice.RETURN_TITLE);
+        for(int y:new int[]{383,606,638,808})
+            check(DailyRecovery.dateNotice(720,1280,q,(a,b,x,z)->b==y?"下載資料":r.read(a,b,x,z))
+                    !=DailyRecovery.DateNotice.RETURN_TITLE);
+        check(DailyRecovery.dateNotice(720,1280,p,r)!=DailyRecovery.DateNotice.RETURN_TITLE);
+        Step refresh=DailyRecovery.returnTitle(ARENA);
+        check(!f.eligible(refresh,d,15));
+        f=new DailyFlow();
+        f.submitted(DailyNavigation.start(ARENA));
+        f.submitted(s);
+        check(!f.canStart(ARENA) && f.eligible(refresh,d,15));
+        f.submitted(refresh);
+        check(!f.eligible(refresh,d,15) && f.canStart(ARENA) && !f.titleSent);
+        f.submitted(DailyNavigation.start(ARENA));
+        check(!f.canStart(ARENA) && f.titleSent);
+    }
     public static void main(String[] args) throws Exception {
+        testDate();
         FrameHealth.Pixels update=(x,y)->y==404 ? 0x85d009 : y==871 ? 0x625d7d : 0xfafafa;
         DailyNavigation.Text store=(l,t,r,b)->t==386 ? "更新應用程式" : t==808 ? "前往商店"
                 : t==603 ? "目前已推出最新版本" : "";

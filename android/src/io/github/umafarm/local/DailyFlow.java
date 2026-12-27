@@ -60,6 +60,7 @@ final class DailyFlow {
     private boolean retryFresh(long now) {return transferAt>=0 && now>transferAt && now-transferAt<120000;}
     boolean atOrderEntry() {return !submittedAny && !taskStarted && shopInactive() && !shopComplete();}
     boolean titleSent;
+    private boolean titleAfterUpdate;
     // Multiple calendars and receipts can follow each other. Runner and
     // support trailers may follow in sequence. Each can be skipped once.
     private static final int[] LOGIN_LIMIT={4,4,1,1};
@@ -73,7 +74,7 @@ final class DailyFlow {
                 (loginTaps[page]==0 || nanos-loginAt[page]>=4000000000L);
     }
     boolean canStart(int job) {
-        return !submittedAny && completed==0 && canReturn(job) && !race.active();
+        return (!submittedAny || titleAfterUpdate && beforeFirstJob()) && completed==0 && canReturn(job) && !race.active();
     }
     boolean needsLeftClear() {
         return race.sorting() || (legendEntered && legendRun!=null && legendRun.needsLeftClear());
@@ -376,6 +377,8 @@ final class DailyFlow {
         }
         transferRetried=transferHigh;
         submittedAny=true;
+        titleAfterUpdate=s.type==CLOSE_NOTICE && s.value==5 && DailyRecovery.valid(s) && beforeFirstJob();
+        if (titleAfterUpdate) titleSent=false;
         if (s.type==LOGIN_GIFT) {
             loginAt[s.value]=System.nanoTime();
             loginTaps[s.value]++;

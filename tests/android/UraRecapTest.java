@@ -2,6 +2,16 @@ package io.github.umafarm.local;
 
 final class UraRecapTest {
     public static void main(String[] args) {
+        String anchor="04:01:02  确认参赛 · 目标赛 資深級4月後半 京都草地3200m\n";
+        String reward="04:02:03  比赛奖励 · 继续\n";
+        String choice="04:03:01  训练 智 55%\n04:03:02  二选 第1项\n04:04:05  休息 33%\n";
+        if (!UraRecap.resumeDate(anchor).isEmpty() || !UraRecap.resumeDate(choice).isEmpty() ||
+                !UraRecap.resumeDate(anchor+reward+choice+choice+choice+choice).equals("資深級9月前半") ||
+                !UraRecap.resumeDate(anchor+reward+"04:04:04  报名 · 待确认\n").isEmpty() ||
+                !UraRecap.resumeDate(anchor+reward+reward).isEmpty() ||
+                !UraRecap.resumeDate(anchor.replace("4月","12月")+reward).isEmpty() ||
+                !UraRecap.resumeDate(anchor.replace("資深級4","經典級12")+reward).equals("資深級1月前半"))
+            throw new AssertionError("resume calendar");
         UraRecap r=new UraRecap("01-01 12:00　培育完成 · 评分 14900 · 速耐力毅智 1100/900/800/600/800 · 11战10胜 · 因子 蓝持久力3★、白彎道回復1★、白前列直線2★\n"+
             "练法 · 自己设置 · 均衡\n12:12:00  已确认习得 · 前列直線、直線靈巧、貪吃鬼\n"+
             "12:12:30  训练 智 50% [1100, 900, 800, 600, 800]\n12:13:00  休息 29% [1100, 900, 800, 600, 810]\n");

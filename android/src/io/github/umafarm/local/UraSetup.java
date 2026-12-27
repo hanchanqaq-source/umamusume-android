@@ -16,6 +16,11 @@ final class UraSetup {
         selector=new UraParents(hall,profile);
     }
     private boolean autoPair,sawExcellent,shortened,skippedIntro;
+    private int loginNotices;
+    private boolean savedOpened;
+    private boolean saveConfirmed;
+    private boolean guideClosed;
+    private RosterScan savedScanner;
     private boolean resetPairDialog,disabledRental,acceptedPairDialog,returnedFromBill;
     private String confirmation="";
     String confirmation() {return confirmation;}
@@ -38,7 +43,7 @@ final class UraSetup {
     }
     private UraStep tap(UraFrame f,int x,int y,String label,int delay) {
         if(last.equals(label) && (label.contains("登录") || label.contains("标题") || f.now-sent<15000)) return UraStep.waitFor("等待 · "+label,350);
-        if (!label.equals(candidate) || f.now-seen>5500) {
+        if (!label.equals(candidate) || f.now<=seen || f.now-seen>5500) {
             candidate=label;seen=f.now;
             return UraStep.waitFor("复核 · "+label,145);
         }
@@ -309,15 +314,21 @@ final class UraSetup {
         if(step.kind==UraStep.TAP) {guide++;navigatedPage=page;}
         return step;
     }
-    UraStep read(UraFrame f) throws Exception {
-        if(parents==null && pool==null && f.green(412,832) && f.green(636,832)
-                && f.text(242,386,487,442).equals("確認自動選擇"))return autoDialog(f);
+    // A paid-in run can reuse login only. Keep selection, rental and start
+    // confirmations unreachable on this path.
+    UraStep login(UraFrame f) throws Exception {
         if (DailyNavigation.START.equals(DailyNavigation.title(720,1280,f.b::getPixel,f::alt)))
             return tap(f,360,1125,TITLE,1500);
         DailyPanels panels=DailyRoutine.panels(f.b,f.ocr);
         if (parents==null && pool==null && guide==0) {
             DailyFlow.Step notice=DailyRoutine.openingNotice(f.b,panels,DailyChecklist.REWARD);
-            if (notice!=null) return tap(f,notice.x,notice.y,"关闭"+notice.key,1350);
+            if (notice!=null) {
+                int bit=DailyRecovery.noticeBit(notice);
+                if ((loginNotices & bit)!=0) return UraStep.waitFor(notice.key+"仍在，未重复点击",430);
+                UraStep close=tap(f,notice.x,notice.y,"关闭"+notice.key,1350);
+                if (close.kind==UraStep.TAP) loginNotices|=bit;
+                return close;
+            }
         }
         if (panels.loginCalendar()) return tap(f,656,1214,"今日登录奖励 · 继续",1500);
         if (panels.loginReceipt()) return tap(f,656,1214,"登录奖励已到账 · 继续",1210);
@@ -331,6 +342,85 @@ final class UraSetup {
                 return step;
             }
         }
+        return null;
+    }
+    private boolean savedScenario(UraFrame f) throws Exception {
+        if (scenario==UraScenario.MECHA)
+            return f.text(93,393,278,449).equals("奔跑吧!") &&
+                    f.text(42,495,262,541).matches("一?連結夢想的發明一?");
+        // The ordinary URA carousel logo is not a template for this dialog.
+        return false;
+    }
+    private UraStep resumePrompt(UraFrame f,String trace) throws Exception {
+        if (saveConfirmed) return UraStep.waitFor("已点继续，等待本局存档加载",550);
+        String day=UraRecap.resumeDate(trace);
+        // The top right action deletes the save. Only the lower-right continue
+        // button on this exact panel is ever eligible. No new run or TP path.
+        if (day.isEmpty() || !trace.trim().endsWith("  查看本局存档 · "+day) ||
+                !day.equals(f.text(297,437,535,494)) || !day.equals(f.alt(302,441,528,490)) ||
+                !savedScenario(f) || !f.text(32,696,209,744).equals("培育中賽馬娘") ||
+                !f.text(550,388,685,426).equals("刪除資料") || !f.text(23,535,157,584).equals("培育目標") ||
+                !f.text(132,887,268,949).equals("取消") || !f.text(436,886,594,952).equals("繼續") ||
+                !f.text(449,891,583,945).equals("繼續") || !f.green(404,917) || !f.green(630,917) ||
+                !DailyNavigation.at(f::pixel,81,917,0xf3f2f5) || !DailyNavigation.at(f::pixel,320,917,0xffffff)) {
+            candidate="";
+            return UraStep.waitFor("本局存档的日期、剧本或继续按钮未核实，未操作",520);
+        }
+        if (savedScanner==null) {
+            savedScanner=RosterImport.liveTemplates(f.context);
+            return UraStep.waitFor("核对本局存档头像",170);
+        }
+        int[] crop=new int[102*112];
+        f.b.getPixels(crop,0,102,25,730,102,112);
+        if (!profile.id.equals(savedScanner.savedPortrait(crop))) {
+            candidate="";
+            return UraStep.waitFor("本局存档头像与衣装未核实，未操作",480);
+        }
+        UraStep step=tap(f,517,919,resumeLabel(day),1850);
+        if(step.kind==UraStep.TAP) saveConfirmed=true;
+        return step;
+    }
+    private String resumeLabel(String day) {
+        return "继续本局存档 · "+profile.name+" · "+scenario.label+" · "+day;
+    }
+    private UraStep guidePrompt(UraFrame f,DailyPanels panels,String paidTrace) throws Exception {
+        if (!panels.trainerGuide()) return null;
+        if (guideClosed) return UraStep.waitFor("等待训练员引导提示关闭",440);
+        if (paidTrace!=null) {
+            String day=UraRecap.resumeDate(paidTrace);
+            if (day.isEmpty() || !paidTrace.trim().endsWith("  "+resumeLabel(day)))
+                return UraStep.waitFor("未核实本局存档接续记录，未操作引导",510);
+        }
+        UraStep step=tap(f,203,836,"不启用训练员引导",1100);
+        if (step.kind==UraStep.TAP) guideClosed=true;
+        return step;
+    }
+    UraStep saved(UraFrame f,String trace) throws Exception {
+        if (f.green(225,326) && f.green(574,326) && f.text(272,302,448,350).equals("繼續培育"))
+            return resumePrompt(f,trace);
+        UraStep guideStep=guidePrompt(f,DailyRoutine.panels(f.b,f.ocr),trace);
+        if (guideStep!=null) return guideStep;
+        if (!DailyHome.savedTag(f.b) || !DailyHome.lobby(f.b,f.ocr)) return null;
+        if (savedOpened) return UraStep.waitFor("等待打开本局存档",500);
+        String day=UraRecap.resumeDate(trace);
+        if (day.isEmpty() || !day.equals(f.text(432,955,663,1010)) || !day.equals(f.alt(440,961,651,1001)) ||
+                !f.text(584,45,711,107).equals("選單") || !f.text(532,1067,682,1131).equals("培育") ||
+                !f.green(680,1113) || !f.green(533,1110)) {
+            candidate="";
+            return UraStep.waitFor("本局存档日期或培育按钮未核实，未进入",530);
+        }
+        UraStep s=tap(f,603,1094,"查看本局存档 · "+day,1350);
+        if(s.kind==UraStep.TAP)savedOpened=true;
+        return s;
+    }
+    UraStep read(UraFrame f) throws Exception {
+        if(parents==null && pool==null && f.green(412,832) && f.green(636,832)
+                && f.text(242,386,487,442).equals("確認自動選擇"))return autoDialog(f);
+        UraStep entry=login(f);
+        if(entry!=null)return entry;
+        if (DailyHome.savedTag(f.b) && DailyHome.lobby(f.b,f.ocr))
+            return UraStep.stop("主页有未完成的培育，未开始新局");
+        DailyPanels panels=DailyRoutine.panels(f.b,f.ocr);
         if (f.green(24,74) && f.text(264,36,462,88).equals("最後確認")) return confirm(f);
         if (f.green(390,917) && f.text(291,302,425,356).equals("作戰") &&
                 f.text(405,749,490,804).equals("前列A") && f.text(451,895,591,944).equals("決定")) {
@@ -338,8 +428,8 @@ final class UraSetup {
                 return tap(f,510,920,"确认前列 A",820);
             return tap(f,437,780,"选择前列",500);
         }
-        if (f.text(139,807,265,860).equals("不使用") && f.text(192,383,521,438).contains("引導使用確認"))
-            return tap(f,203,836,"不启用训练员引导",1100);
+        UraStep guideStep=guidePrompt(f,panels,null);
+        if (guideStep!=null) return guideStep;
         UraStep choice=selector.read(f);
         if(choice!=null)return choice;
         if (f.text(6,148,151,197).equals("編組支援")) return cards(f);

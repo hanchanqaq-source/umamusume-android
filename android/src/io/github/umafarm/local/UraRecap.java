@@ -45,6 +45,30 @@ final class UraRecap {
         for (String line:trace.split("\n")) if (TRAIN.matcher(line).find()) count++;
         return count;
     }
+    // Use the last dated race with its reward receipt as a calendar anchor.
+    // A later entry without a receipt or an out-of-season day is not a match.
+    private static final Pattern RACE_DAY=Pattern.compile(
+            "^确认参赛 · .+? (新手級|經典級|資深級)([1-9]|1[0-2])月(前半|後半) .+");
+    private static final String[] YEARS={"新手級","經典級","資深級"};
+    static String resumeDate(String trace) {
+        int anchor=-1,turn=-1;
+        for (String line:trace.split("\n")) {
+            if (line.length()<11 || line.charAt(2)!=':' || line.charAt(5)!=':') continue;
+            String action=line.substring(8).trim();
+            if (action.startsWith("报名 · ") || action.startsWith("确认参赛 · ")) {
+                anchor=turn=-1;
+                Matcher m=RACE_DAY.matcher(action);
+                if (m.matches()) {
+                    int year=m.group(1).equals(YEARS[0])?0:m.group(1).equals(YEARS[1])?1:2;
+                    anchor=24*year+(Integer.parseInt(m.group(2))-1)*2+(m.group(3).equals("後半")?1:0);
+                }
+            } else if (action.equals("比赛奖励 · 继续")) {
+                turn=anchor<0?-1:anchor+1;
+                anchor=-1;
+            } else if (turn>=0 && isDecision(action)) turn++;
+        }
+        return turn<0 || turn>=72?"":YEARS[turn/24]+(turn%24/2+1)+"月"+(turn%2==0?"前半":"後半");
+    }
     private static String key(String s) {
         return SkillGroups.key(s).replaceAll("[〇○◎]$","");
     }

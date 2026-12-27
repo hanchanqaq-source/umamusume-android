@@ -118,6 +118,16 @@ final class RosterScan {
     private String match(int[] frame, int x, int y) {
         float[][] face = {patch(frame, WIDTH, HEIGHT, x-42, y-96, 0),
                           patch(frame, WIDTH, HEIGHT, x-36, y-87, 0)};
+        return closest(face);
+    }
+
+    // Only the small costume portrait in the 720p saved-career dialog.
+    // Keep the same runner-up margin and four-quadrant checks as the roster.
+    String savedPortrait(int[] crop) {
+        if (crop==null || crop.length!=102*112 || size()<2) return null;
+        return closest(new float[][]{patch(crop,102,112,21,43,128),patch(crop,102,112,21,43,118)});
+    }
+    private String closest(float[][] face) {
         float best = -1, second = -1;
         Portrait winner = null;
         int variant = 0;

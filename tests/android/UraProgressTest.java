@@ -15,6 +15,12 @@ final class UraProgressTest {
         check(UraProgress.label(128,5200,UraProgress.transition("因子继承",5200)).equals("停止 128\n继承 5秒"));
         check(UraProgress.phase("因子继承演出 · 灵感等级提升").equals("继承"));
         check(UraProgress.phase("等待机械调整").equals("调校"));
+        check(UraProgress.label(2,1200,"游戏启动 33.3%").equals("停止 2\n启动 33%"));
+        check(UraProgress.label(2,6100,"游戏启动 100.0%").equals("停止 2\n启动 100%"));
+        check(!UraProgress.label(2,6100,"游戏启动 101.0%").contains("101"));
+        check(UraProgress.phase("复核日期变更提示和唯一按钮").equals("换日"));
+        check(UraProgress.phase("资料更新 · 返回标题").equals("重登"));
+        check(UraProgress.phase("核对本局存档").equals("接续"));
         check(UraProgress.phase(UraProgress.transition("机械 · UGE 上场 確切的成果",8500)).equals("考核"));
         check(UraProgress.phase("已确认驱动加速，等待效果").equals("加速"));
         check(UraProgress.transition("因子继承",25000).isEmpty());

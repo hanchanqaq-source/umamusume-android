@@ -17,6 +17,24 @@ public final class RosterScanTest {
         return pixels;
     }
 
+    static void saved() {
+        RosterScan s=new RosterScan();
+        int[] a=new int[102*112],b=new int[102*112];
+        for(int i=0;i<a.length;i++) {
+            int x=i%102,y=i/102;
+            a[i]=0xff000000 | (x*2)<<16 | (y*2)<<8 | (x+y);
+            b[i]=0xff000000 | ~a[i];
+        }
+        s.add("one",a,102,112);
+        check(s.savedPortrait(a)==null);
+        s.add("two",b,102,112);
+        check("one".equals(s.savedPortrait(a)) && "two".equals(s.savedPortrait(b)));
+        check(s.savedPortrait(new int[102*112])==null && s.savedPortrait(null)==null);
+        check(s.savedPortrait(new int[102*111])==null);
+        s.add("duplicate",a,102,112);
+        check(s.savedPortrait(a)==null);
+    }
+
     private static void place(int[] screen, int[] face, int x, int y, int rating) {
         for (int j=0; j<67; j++)
             System.arraycopy(face,(43+j)*128+21,screen,(y-96+j)*720+x-42,84);
@@ -26,6 +44,7 @@ public final class RosterScanTest {
     }
 
     public static void main(String[] args) {
+        saved();
         int[] a = face(1), b = face(2), screen = new int[WIDTH*HEIGHT];
         RosterScan s = new RosterScan();
         s.add("A",a,128,140);

@@ -21,12 +21,17 @@ final class UraProgress {
         if(reason!=null && reason.contains("结尾"))return top+"\n"+(reason.contains("演出")?"演出中":"等竖屏");
         if(reason!=null && reason.matches("资料下载 (?:[0-9]{1,2}[.][0-9]{2}|100[.]00)%"))
             return top+"\n下载 "+reason.substring(5,reason.indexOf('.'))+"%";
+        if(reason!=null && reason.matches("游戏启动 (?:[0-9]{1,2}[.][0-9]|100[.]0)%"))
+            return top+"\n启动 "+reason.substring(5,reason.indexOf('.'))+"%";
         if(waitingMillis<5000)return top;
         return top+"\n"+phase(reason)+" "+Math.min(99,waitingMillis/1000)+"秒";
     }
     static String phase(String text) {
         String s=text==null?"":text;
         if(s.contains("资料下载"))return "下载";
+        if(s.contains("日期变更"))return "换日";
+        if(s.contains("资料更新") || s.contains("游戏启动") || s.contains("返回标题"))return "重登";
+        if(s.contains("本局存档"))return "接续";
         if(s.contains("转场"))return "转场";
         if(s.contains("继承"))return "继承";
         if(s.contains("UGE") || s.contains("考核"))return "考核";

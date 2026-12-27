@@ -25,11 +25,17 @@ final class UraSession {
     }
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
     private final DailyLoading transfer=new DailyLoading();
+    private long dateSeen=-1;
+    private boolean dateConfirmed;
+    private DailyRecovery.DateNotice dateCandidate=DailyRecovery.DateNotice.NONE;
+    private static final String UPDATE="资料更新 · 返回标题";
+    private volatile boolean rejoining;
+    private boolean updateConfirmed;
     private Map<String,byte[]> colors;
     private volatile boolean entered;
     private boolean leftTitle;
     private volatile boolean titleSent;
-    boolean beforeSetup() {return !entered && !leftTitle;}
+    boolean beforeSetup() {return rejoining || !entered && !leftTitle;}
     // Called in OCR queue order after the invalidated frame has finished.
     void interrupted(boolean login) {
         stillSince=0;
@@ -37,7 +43,8 @@ final class UraSession {
         transfer.reset();
         finale.interrupted();
         if(mechanical!=null)mechanical.interrupted();
-        if (login && beforeSetup()) setup=null;
+        dateSeen=-1;
+        if (login && !entered && beforeSetup()) setup=null;
         else if (setup!=null) setup.interrupted();
     }
     private volatile long submitted;
@@ -55,6 +62,8 @@ final class UraSession {
         app=context.getApplicationContext();
         prefs=app.getSharedPreferences(HISTORY,0);
         entered=prefs.getBoolean("started",false);
+        rejoining=entered && prefs.getBoolean("runReconnect",false);
+        updateConfirmed=rejoining;
         settings=UraSettings.read(prefs);
         mechanical=settings.scenario==UraScenario.MECHA?new MechaCareer(
                 entered?prefs.getInt("runMechaStage",0):0,settings.researchPlan(prefs),
@@ -89,9 +98,19 @@ final class UraSession {
                 .putString("pauseReason",UraProgress.stopped(reason,steps)).apply();
     }
     boolean reserve(UraStep step) {
+        if (UPDATE.equals(step.msg)) {
+            if (step.kind!=UraStep.TAP || step.x!=360 || step.y!=834 || step.submit || !updateConfirmed) return false;
+            if (entered && (!prefs.getBoolean("started",false) ||
+                    !prefs.edit().putBoolean("runReconnect",true).commit())) return false;
+            rejoining=entered;
+            leftTitle=titleSent=false;
+            setup=entered?new UraSetup(null,settings.profile,settings.scenario):null;
+            return true;
+        }
+        if (rejoining && UraSetup.TITLE.equals(step.msg)) titleSent=true;
         if (!entered) {
             if (UraSetup.TITLE.equals(step.msg)) titleSent=true;
-            else leftTitle=true;
+            else if (!step.msg.equals("确认游戏日期变更")) leftTitle=true;
         }
         if(!step.submit) return true;
         if (entered || setup==null || prefs.getBoolean("started",false) || settings.profile==null
@@ -100,7 +119,7 @@ final class UraSession {
         String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
                 setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
-                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans")
+                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans").remove("runReconnect")
                 .remove("runMechaStage").remove("runMechaExam").remove("runMechaAction")
                 .remove("pauseScope").remove("pauseReason").commit())
             return false;
@@ -200,9 +219,27 @@ final class UraSession {
         }
         return n>=48 && f.alt(487,56,713,98).toLowerCase(java.util.Locale.ROOT).contains("connect");
     }
+    private UraStep dateNotice(UraFrame f,boolean idle) throws Exception {
+        DailyRecovery.DateNotice date=idle?DailyRecovery.dateNotice(f.b.getWidth(),f.b.getHeight(),
+                f::pixel,f::text):DailyRecovery.DateNotice.NONE;
+        if (date!=dateCandidate || date==DailyRecovery.DateNotice.CHECK) dateSeen=-1;
+        dateCandidate=date;
+        if (date==DailyRecovery.DateNotice.NONE) return null;
+        if (date==DailyRecovery.DateNotice.CHECK) return UraStep.waitFor("日期或资料更新提示内容待核对，未确认",360);
+        boolean refresh=date==DailyRecovery.DateNotice.RETURN_TITLE;
+        if (refresh ? updateConfirmed : dateConfirmed) return UraStep.waitFor("已确认更新提示，等待页面恢复",500);
+        if (dateSeen<0 || f.now<=dateSeen || f.now-dateSeen>4000) dateSeen=f.now;
+        if (f.now-dateSeen<100) return UraStep.waitFor("复核"+(refresh?"资料更新":"日期变更")+"提示和唯一按钮",180);
+        if (refresh) {
+            updateConfirmed=true;
+            return UraStep.tap(360,834,UPDATE,1450);
+        }
+        dateConfirmed=true;
+        return UraStep.tap(360,834,"确认游戏日期变更",1100);
+    }
     private UraStep unread(UraFrame f,boolean loading) throws Exception {
         // Share the daily reader, never start a daily job or enter the mailbox.
-        DailyFlow.Step cancel=!loading && (!entered || skills.returningHome())
+        DailyFlow.Step cancel=!loading && (!entered || rejoining || skills.returningHome())
                 ? DailyRoutine.panels(f.b,f.ocr).unread(DailyChecklist.REWARD) : null;
         switch(mail.observe(cancel!=null,entered,f.now)) {
             case CHECK:return UraStep.waitFor("核对未读邮件提醒与取消按钮",180);
@@ -273,8 +310,19 @@ final class UraSession {
         if (colors==null) colors=UraFrame.load(app);
         UraFrame f=new UraFrame(app,frame,ocr,now,colors,mechanical!=null && mechanical.finalTuningDone());
         DailyLoading.Reading progress=entered?DailyLoading.career(f::pixel,f::text):null;
+        // A login movie can last longer than the normal wait. Only an increasing
+        // percentage backed by the progress bar extends it, never the animation.
+        if (progress==null && (!entered || rejoining)) progress=DailyLoading.read(f::pixel,f::alt);
         boolean connecting=progress==null && loading(f);
-        UraStep step=progress==null?unread(f,connecting):UraStep.waitFor(progress.label(),650);
+        UraStep step=dateNotice(f,progress==null && !connecting);
+        if (step==null) step=progress==null?unread(f,connecting):UraStep.waitFor(progress.label(),650);
+        if (step==null && !connecting && rejoining) {
+            step=setup.login(f);
+            if (titleSent && step!=null && UraSetup.TITLE.equals(step.msg))
+                step=UraStep.waitFor("已进入标题，等待恢复本局",500);
+        }
+        if (step==null && !connecting && entered && (rejoining || !underway && submitted==0))
+            step=setup.saved(f,prefs.getString("trace",""));
         if (connecting) step=UraStep.waitFor("游戏连接中",430);
         else if (step==null && !entered) {
             if(setup==null) {
@@ -302,6 +350,10 @@ final class UraSession {
                 if (step==null) step=training.read(f);
                 if (step!=null) underway=true;
             }
+            if (rejoining && step!=null && (step.kind==UraStep.TAP || step.kind==UraStep.SWIPE)) {
+                rejoining=false;
+                prefs.edit().remove("runReconnect").apply();
+            }
         }
         if (step==null || step.kind==UraStep.WAIT) {
             if (stillSince==0) stillSince=now;
@@ -313,7 +365,7 @@ final class UraSession {
                 }
                 step=UraStep.waitFor(previous,420);
             }
-            else if (previous.equals("游戏连接中") || previous.startsWith("资料下载"))
+            else if (previous.equals("游戏连接中") || previous.startsWith("资料下载") || previous.startsWith("游戏启动 "))
                 previous=entered?"连接结束后未识别本局画面":"连接结束后未识别登录或编组画面";
             if(progress!=null)transfer.observe(progress,now);
             if (now-transfer.since(stillSince)>52000) return UraStep.stop(UraProgress.pause(previous,lastAction,entered));
