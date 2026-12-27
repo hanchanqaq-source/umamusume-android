@@ -2,16 +2,38 @@ package io.github.umafarm.local;
 
 /** Extra observations for an already opened mechanical career. */
 final class MechaCareer {
-    private boolean tutorialSent;
+    private boolean tutorialSent,examGuideSent;
     private final MechaGuide guide=new MechaGuide();
     private final MechaGuide tuningGuide=new MechaGuide();
     private final MechaPanel panel;
+    private int drive;
+    private boolean enteredExam,graded,legacyExam;
+    void restoreExam(String trace,int checkpoint,int decisions) {
+        graded=checkpoint==2 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.RESULT);
+        enteredExam=graded || checkpoint==1 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.ENTER);
+        // A run saved before the typed exam receipt existed. Recover only
+        // the free Continue button on the independent result, never Entry.
+        legacyExam=checkpoint<0 && !enteredExam && decisions>=8 &&
+                panel.checkpoint()>=1 && panel.checkpoint()<=5;
+        if(checkpoint<0 && decisions>=8)android.util.Log.i("UmaUra","机械旧进度 · 调校 "+panel.checkpoint()+
+                " · 上场 "+enteredExam+" · 已继续 "+graded+" · 记录含上场 "+trace.contains(MechaGuide.ENTER));
+    }
+    int examCheckpoint(){return graded?2:enteredExam?1:0;}
+    void restoreDrive(int value) {drive=value;}
     private long observed=-1;
     private String candidate="";
 
     MechaCareer(int saved,boolean stamina) {panel=new MechaPanel(saved,stamina);}
     void interrupted() {observed=-1;candidate="";panel.interrupted();}
     int checkpoint(String gesture) {
+        if(gesture.startsWith(MechaGuide.ENTER))enteredExam=true;
+        if(gesture.startsWith(MechaGuide.RESULT))enteredExam=graded=true;
+        legacyExam=false;
+        if(gesture.startsWith(MechaPanel.SENT))enteredExam=graded=false;
+        if(gesture.startsWith(MechaGear.OPEN))drive=MechaGear.OPENED;
+        else if(gesture.startsWith(MechaGear.SENT))drive=MechaGear.CONFIRMED;
+        else if(gesture.startsWith("训练 ") || gesture.startsWith("休息 ") ||
+                gesture.startsWith("目标日 · "))drive=MechaGear.IDLE;
         if(gesture.startsWith("查看 ") || gesture.startsWith("训练 ") || gesture.startsWith("休息 ") ||
                 gesture.startsWith("目标日 · "))panel.acknowledge();
         return panel.checkpoint();
@@ -39,7 +61,73 @@ final class MechaCareer {
                 f.text(30,1073,665,1104)+f.text(30,1099,657,1134);
     }
 
+    private static boolean examTitle(UraFrame f)throws Exception {
+        return "UpgradeExam".equalsIgnoreCase(f.text(41,275,681,389)) ||
+                "UpgradeExam".equalsIgnoreCase(f.alt(41,275,681,389));
+    }
+    String examHint(UraFrame f)throws Exception {
+        if(examTitle(f)) {
+            if(!enteredExam)return "已看到 UGE 评价，缺本局上场回执";
+            if(graded)return "UGE 评价已继续，等待下一页";
+            return "已看到 UGE 评价，等待继续按钮就绪";
+        }
+        if(enteredExam && !graded && "繼續".equals(f.text(289,1085,438,1143)))
+            return "UGE 已上场，等待核对评分标题";
+        if("UGE".equals(f.text(3,2,107,40)))return "UGE 考核页，等待核对研究进度和上场按钮";
+        return "";
+    }
     UraStep read(UraFrame f)throws Exception {
+        if((enteredExam || legacyExam) && f.green(232,1106) && f.green(475,1119) && examTitle(f)) {
+            if(graded)return UraStep.waitFor("等待考核奖励，不重复继续",440);
+            if(!enteredExam && (!f.green(247,1127) || !f.green(477,1096) ||
+                    !"UpgradeExam".equalsIgnoreCase(f.text(48,286,680,388)) ||
+                    !"繼續".equals(f.text(286,1089,436,1142)))) {
+                interrupted();
+                return UraStep.waitFor("核对旧存档的独立 UGE 成绩单和继续按钮",450);
+            }
+            String grade=MechaGuide.grade("UpgradeExam",f.text(167,374,560,496),f.text(289,1085,438,1143));
+            if(grade.isEmpty()) {
+                interrupted();
+                return UraStep.waitFor("繼續".equals(f.text(289,1085,438,1143))?
+                        "核对 UGE 实际评价字样":"核对 UGE 继续按钮",390);
+            }
+            if(!stable(f,"result"+grade) || !enteredExam && f.now-observed<440)
+                return UraStep.waitFor("复核 UGE 评价",240);
+            if(!enteredExam)android.util.Log.i("UmaUra","机械旧进度 · 从独立成绩页恢复");
+            graded=true;
+            return UraStep.tap(360,1111,MechaGuide.RESULT+grade,1300);
+        }
+        if(MechaGuide.entryColors(f.pixel(268,993),f.pixel(265,1111)) &&
+                MechaGuide.entryColors(f.pixel(448,993),f.pixel(471,1111)) &&
+                "UGE".equals(f.text(3,2,107,40))) {
+            if(enteredExam)return UraStep.waitFor("等待考核演出，不重复上场",420);
+            String progress=f.text(267,351,454,402);
+            if(!MechaGuide.entering("UGE",f.text(299,322,425,352),progress,
+                    f.text(304,978,416,1025),f.text(301,1085,415,1130))) {
+                interrupted();
+                return UraStep.waitFor("核对 UGE 研究进度和上场按钮",420);
+            }
+            if(!stable(f,"enter"+progress))return UraStep.waitFor("复核 UGE 上场",170);
+            enteredExam=true;
+            return UraStep.tap(359,1083,MechaGuide.ENTER+progress,1600);
+        }
+        if(drive!=MechaGear.IDLE && f.green(132,53) && f.green(612,54) &&
+                f.green(411,1180) && f.green(611,1180) &&
+                "驅動加速發動確認".equals(f.text(202,39,522,86))) {
+            if(drive==MechaGear.CONFIRMED)return UraStep.waitFor("等待加速，不重复发动",390);
+            String cost=MechaGear.spend(f.text(415,1031,491,1074),f.text(532,1031,612,1074));
+            if(cost.isEmpty() || !"驅動加速效果".equals(f.text(14,108,168,139)) ||
+                    !"限定1回合".equals(f.text(267,980,450,1020)) ||
+                    !"驅動加速次數".equals(f.text(86,1030,274,1072)) ||
+                    !"要發動驅動加速嗎?".equals(f.text(213,1083,508,1132)) ||
+                    !"關閉".equals(f.text(140,1154,254,1209)) || !"發動".equals(f.text(453,1151,586,1206))) {
+                interrupted();
+                return UraStep.waitFor("核对驱动加速次数、提示和按钮",420);
+            }
+            if(!stable(f,"drive"+cost))return UraStep.waitFor("复核驱动加速 "+cost,170);
+            drive=MechaGear.CONFIRMED;
+            return UraStep.tap(518,1181,MechaGear.SENT+cost,2300);
+        }
         int left=f.pixel(352,1156),right=f.pixel(368,1156);
         int page=MechaGuide.page(f.pixel(336,1156),left,right,f.pixel(384,1156));
         boolean tuning=page==0;
@@ -62,6 +150,18 @@ final class MechaCareer {
             if(!stable(f,name+page+label))return UraStep.waitFor("复核"+name+" "+page+"/"+count,160);
             slides.sent(page);
             return UraStep.tap(360,1203,name+" "+page+"/"+count+" · "+label,1000);
+        }
+        // The first exam has a standalone help page, not the actual grade.
+        if(page==0 && MechaGuide.page(f.pixel(360,1155))==1 && button(f,true)) {
+            if(!MechaGuide.exam(f.text(40,868,658,945),f.text(31,986,653,1020),
+                    f.text(34,1015,658,1047),f.text(293,1179,421,1231))) {
+                interrupted();
+                return panel.read(f);
+            }
+            if(examGuideSent)return UraStep.waitFor("等待考核说明关闭",450);
+            if(!stable(f,"examGuide"))return UraStep.waitFor("复核考核说明",170);
+            examGuideSent=true;
+            return UraStep.tap(360,1203,"机械 · 关闭 UGE 考核说明",1100);
         }
         if(UraTraining.option(f,718,0x98dc2e) && UraTraining.option(f,830,0xffcc17) &&
                 f.text(109,243,535,278).equals("教學")) {

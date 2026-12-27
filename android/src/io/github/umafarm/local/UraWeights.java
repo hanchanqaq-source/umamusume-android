@@ -23,6 +23,13 @@ final class UraWeights {
     private boolean enough, extra, checkPower, compareStamina;
     private int gearMask;
     private boolean scoutingGear;
+    private int researchLeft=-1;
+    private final int[] projected={-1,-1,-1,-1,-1};
+    void exam(int remaining) {if(count==0 && remaining>0)researchLeft=remaining;}
+    void research(int i,int left) {
+        if(researchLeft>0 && !seen(i) && left>=0 && left<=researchLeft)projected[i]=left;
+    }
+    boolean sameResearch(int i,int value) {return projected[i]<0 || projected[i]==value;}
     void mechanicalGears(int mask) {
         if(count==0 && mask>=0 && mask<32)gearMask=mask;
     }
@@ -113,6 +120,10 @@ final class UraWeights {
                 (targets[1]-stats[1])*100>8*policy.goal(1) && stats[2]<targets[2];
     }
     int next() {
+        if(researchLeft>0) {
+            for(int i:new int[]{4,1,0,2,3})if(!seen(i))return i;
+            return -1;
+        }
         // Cover the largest material deficit once, even when the original order omits this stat.
         if (priority>=0 && !seen(priority)) return priority;
         if (!enough) for (int i:order) if (!seen(i)) return i;
@@ -147,6 +158,16 @@ final class UraWeights {
                 wisdomRisk==0 && wisdom>0 && chosen>=wisdom && chosen-wisdom<=3.0;
     }
     int best() {
+        if(researchLeft>0 && best>=0) {
+            int pick=best;
+            // The panel's remaining level already includes the preview.
+            // Only prefer a documented improvement over another legible one.
+            for(int i=0;i<5;i++)if(scores[i]>0 && projected[i]>=0 && risks[i]<=risks[best] &&
+                    (projected[i]==0 && projected[pick]!=0 ||
+                     projected[pick]>0 && projected[i]<projected[pick] && scores[i]>=scores[best]*.7 ||
+                     projected[i]==projected[pick] && scores[i]>scores[pick]))pick=i;
+            return pick;
+        }
         if(best>=0 && best!=4 && seen(4) && stats[4]<policy.goal(4) && stats[4]<stats[1] &&
                 preferWisdom(energy,risks[best],scores[best],risks[4],scores[4])) return 4;
         // Only spend speed already ahead of this stage's curve. Preserve
@@ -164,6 +185,8 @@ final class UraWeights {
     String summary() {
         StringBuilder s=new StringBuilder(state());
         int pick=best();
+        if(researchLeft>0 && pick>=0)s.append(" UGE差额").append(researchLeft).append("→")
+                .append(projected[pick]<0?"待核对":Integer.toString(projected[pick]));
         if(gearMask!=0) {
             s.append(" 齿轮");
             for(int j=0;j<5;j++)if(geared(j))s.append(LABEL[j]);

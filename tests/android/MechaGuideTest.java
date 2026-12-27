@@ -3,6 +3,31 @@ final class MechaGuideTest {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args){
         int g=0xff9cde18,b=0xff794016;
+        String before="03:01:30  机械 · 关闭 UGE 考核说明\n";
+        String stamp=before+"03:01:35  "+MechaGuide.ENTER+"確切的成果\n";
+        check(MechaGuide.logged(stamp,MechaGuide.ENTER));
+        check(MechaGuide.logged("3:14:12 "+MechaGuide.ENTER+"確切的成果",MechaGuide.ENTER));
+        check(!MechaGuide.logged(stamp.trim()+" 待核对",MechaGuide.ENTER));
+        check(!MechaGuide.logged(stamp+"03:01:47  "+MechaGuide.RESULT+"例",MechaGuide.RESULT));
+        check("S".equals(MechaGuide.grade("UpgradeExam","S評價!!","繼續")));
+        check("A".equals(MechaGuide.grade("UpgradeExam","A評價!","繼續")));
+        check(MechaGuide.grade("UpgradeExam","S評價!!","關閉").isEmpty());
+        check(MechaGuide.grade("UGE","S評價!!","繼續").isEmpty());
+        check(MechaGuide.grade("UpgradeExam","S評價!!購買","繼續").isEmpty());
+        check(!MechaGuide.logged(stamp+before,MechaGuide.ENTER));
+        check(!MechaGuide.logged("待复核 "+MechaGuide.ENTER,MechaGuide.ENTER));
+        check(MechaGuide.entryColors(0xfff44540,0xfffd548d));
+        check(!MechaGuide.entryColors(0xfffd548d,0xfff44540));
+        for(String result:new String[]{"確切的成果","相當不錯的成果","還需努力的成果"})
+            check(MechaGuide.entering("UGE","研究進度",result,"上場","UGE"));
+        check(!MechaGuide.entering("UGE","研究進度","S評價","上場","UGE"));
+        check(!MechaGuide.entering("UGE","研究進度","確切的成果","上場","比賽"));
+        String title="以在UGE獲得S評價為目標!",intro="UGE會依據研究進度而改變結果。";
+        String condition="在「確切的成果」的狀態下進行UGE將獲得「S評價」";
+        check(MechaGuide.exam(title,intro,condition,"關閉"));
+        check(!MechaGuide.exam(title,intro,condition,"說明"));
+        check(!MechaGuide.exam("",intro,condition,"關閉"));
+        check(!MechaGuide.exam(title,intro,"S評價","關閉"));
         for(int flags=0;flags<16;flags++) {
             int[] dots={b,b,b,b};
             for(int i=0;i<4;i++)if((flags>>i&1)==1)dots[i]=g;
@@ -10,7 +35,7 @@ final class MechaGuideTest {
         }
         check(MechaGuide.page(g,b,b,0)==0);
         check(MechaGuide.page(g,b)==1 && MechaGuide.page(b,g)==2);
-        check(MechaGuide.page(g,g)==0 && MechaGuide.page(b,b)==0 && MechaGuide.page(g)==0);
+        check(MechaGuide.page(g,g)==0 && MechaGuide.page(b,b)==0 && MechaGuide.page(g)==1 && MechaGuide.page(b)==0);
         MechaGuide tuning=new MechaGuide();
         String head="調整是透過在頭部胸部腳部的核心所設置的晶片中";
         String chips="分配機械EN,來強化機械賽馬娘的性能。";

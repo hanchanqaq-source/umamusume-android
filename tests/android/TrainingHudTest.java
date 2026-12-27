@@ -3,6 +3,12 @@ package io.github.umafarm.local;
 public final class TrainingHudTest {
     static void check(boolean pass) {if (!pass) throw new AssertionError();}
     public static void main(String[] args) {
+        check(TrainingHud.bonusBand((x,y)->y==755?0xff10dcce:0xffffffff,648));
+        check(!TrainingHud.bonusBand((x,y)->y==788?0xff10dcce:0xffffffff,82));
+        check(!TrainingHud.bonusBand((x,y)->x<76?0xff10dcce:0xffffffff,82));
+        check(TrainingHud.gain("+17")+TrainingHud.gain("+7")==24);
+        for(String s:new String[]{null,"7","-7","+0","++9","+17+7","7%","+100"})
+            check(TrainingHud.gain(s)==0);
         for(int accent:new int[]{0x5992df,0xff7fdd,0xee6b46,0x42c878,0x9769dd}) {
             check(TrainingHud.statsBand((x,y)->y<834 || x==40?0xffffff:accent));
             check(!TrainingHud.statsBand((x,y)->y==841 || x==40 || x==580?0xffffff:accent));

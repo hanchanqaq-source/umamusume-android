@@ -3,6 +3,21 @@ package io.github.umafarm.local;
 /** 720 × 1280 Traditional Chinese career HUD. Unknown values never become zero. */
 final class TrainingHud {
     interface Pixel {int get(int x,int y);}
+    // On mechanical previews each actual bonus has its own turquoise top edge.
+    // Never turn a second OCR reading of the lower number into an extra gain.
+    static boolean bonusBand(Pixel p,int center) {
+        int columns=0;
+        for(int x=center-31;x<=center+25;x+=4) {
+            for(int y=752;y<=758;y++) {
+                int c=p.get(x,y),r=c>>16&255,g=c>>8&255,b=c&255;
+                if(r<=74 && g>=149 && b>=137 && Math.abs(g-b)<40) {columns++;break;}
+            }
+        }
+        return columns>=12;
+    }
+    static int gain(String value) {
+        return value!=null && value.matches("\\+[1-9][0-9]?")?Integer.parseInt(value.substring(1)):0;
+    }
     static boolean statsBand(Pixel p) {
         // Floating +gains overlap the top edge in several columns at once.
         // The column gutters stay clear, even with three or four gains.
@@ -31,6 +46,27 @@ final class TrainingHud {
     }
     static boolean uge(String label) {
         return "UGE舉辦剩餘".equals(label) || "UGE举办剩余".equals(label);
+    }
+    static boolean exam(String upper,String lower) {
+        return "回合結束後".equals(upper) && "舉辦UGE".equals(lower);
+    }
+    static int research(String first,String second) {
+        if(first==null || !first.equals(second) || !first.matches("還剩Lv(0|[1-9][0-9]{0,3})"))return -1;
+        int left=Integer.parseInt(first.substring(4));
+        return left<=5000?left:-1;
+    }
+    // Short counters have more blank space on the left. Allow narrower
+    // crops only when two complete labels agree and no other number conflicts.
+    static int research(String a,String b,String c,String d) {
+        int count=0,answer=-1;
+        for(String s:new String[]{a,b,c,d}) {
+            if(s==null || s.isEmpty())continue;
+            int n=research(s,s);
+            if(n<0 || answer>=0 && answer!=n)return -1;
+            answer=n;
+            count++;
+        }
+        return count>=2?answer:-1;
     }
     static int mechanicalTurn(String goalUnit,String upperWide,String upperNarrow) {
         return "回合".equals(goalUnit)?turn(upperWide,upperNarrow):-1;

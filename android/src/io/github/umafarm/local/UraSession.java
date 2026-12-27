@@ -61,6 +61,12 @@ final class UraSession {
             if(decisions<0) decisions=UraRecap.decisions(prefs.getString("trace",""));
         }
         training=new UraTraining(settings.policy,decisions,mechanical!=null);
+        if(entered && mechanical!=null) {
+            int drive=MechaGear.lastDrive(prefs.getString("trace",""));
+            mechanical.restoreDrive(drive);
+            mechanical.restoreExam(prefs.getString("trace",""),prefs.getInt("runMechaExam",-1),decisions);
+            if(drive!=MechaGear.IDLE)training.driveReserved();
+        }
     }
     void rememberStop(String reason,int steps) {
         // A completed run already cleared started. Never save its result as an error.
@@ -82,7 +88,7 @@ final class UraSession {
         String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
                 setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
-                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans").remove("runMechaStage")
+                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans").remove("runMechaStage").remove("runMechaExam")
                 .remove("pauseScope").remove("pauseReason").commit())
             return false;
         android.util.Log.i("UmaUra","练法 · "+settings.description());
@@ -97,6 +103,8 @@ final class UraSession {
         if(mechanical!=null) {
             int stage=mechanical.checkpoint(m);
             if(prefs.getInt("runMechaStage",0)!=stage)prefs.edit().putInt("runMechaStage",stage).apply();
+            int exam=mechanical.examCheckpoint();
+            if(prefs.getInt("runMechaExam",-1)!=exam)prefs.edit().putInt("runMechaExam",exam).apply();
         }
         String notes=skills.planNotes();
         if(!notes.isEmpty() && !notes.equals(recordedNotes)) {
@@ -130,6 +138,8 @@ final class UraSession {
         String oldRound=prefs.getString(slot,null),oldResult=prefs.getString("result",null);
         boolean hasSource=prefs.contains(source),oldSource=prefs.getBoolean(source,true);
         String trace=prefs.getString("trace","");
+        int stage=prefs.getInt("runMechaStage",0),exam=prefs.getInt("runMechaExam",-1);
+        String scope=prefs.getString("pauseScope",null),reason=prefs.getString("pauseReason",null);
         String date=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.ROOT).format(new java.util.Date());
         String edition="roundEdition"+index%5,oldEdition=prefs.getString(edition,null);
         String scenario="roundScenario"+index%5,oldScenario=prefs.getString(scenario,null);
@@ -145,7 +155,7 @@ final class UraSession {
         }
         if (save.putBoolean("started",false).putString("result",result)
                 .putString(slot,date+"　"+result+"\n"+trace).putBoolean(source,settings.auto)
-                .remove("trace").remove("runDecisions").remove("runDebutFans").remove("runMechaStage")
+                .remove("trace").remove("runDecisions").remove("runDebutFans").remove("runMechaStage").remove("runMechaExam")
                 .remove("pauseScope").remove("pauseReason")
                 .putInt("finished",index+1).commit()) return true;
         // SharedPreferences can expose edits in memory even when commit reports a disk failure.
@@ -155,7 +165,9 @@ final class UraSession {
                 .putString(key,oldAuto).putString(legacy,oldLegacy)
                 .putString("result",oldResult).putString(slot,oldRound)
                 .putString("trace",trace).putInt("runDecisions",training.decisions())
+                .putString("pauseScope",scope).putString("pauseReason",reason)
                 .putInt("runDebutFans",races.debutFans());
+        if(mechanical!=null)restore.putInt("runMechaStage",stage).putInt("runMechaExam",exam);
         if (hasSource) restore.putBoolean(source,oldSource); else restore.remove(source);
         restore.commit();
         return false;
@@ -206,6 +218,10 @@ final class UraSession {
             if(f.text(101,194,364,244).contains("事件"))return "等待事件演出或选项";
             if(f.text(319,990,399,1036).matches("[訓训][練练]"))return "训练主页等待核对回合和按钮";
             if(f.alt(48,1212,122,1254).equals("返回"))return "训练预览等待核对项目和失败率";
+        }
+        if(mechanical!=null) {
+            String hint=mechanical.examHint(f);
+            if(!hint.isEmpty())return hint;
         }
         return "当前画面还没有可确认的操作";
     }

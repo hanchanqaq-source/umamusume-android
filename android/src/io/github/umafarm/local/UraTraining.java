@@ -18,8 +18,17 @@ final class UraTraining {
     private long changedAt, committedAt, eventAt;
     private boolean opening, returning, summerSent;
     private int driveDecision=-1;
+    void driveReserved(){driveDecision=decisions;}
     private long driveAt;
     private boolean pendingDrive;
+    private boolean exam;
+    private int research(UraFrame f)throws Exception {
+        if(!exam)return -1;
+        String a=f.text(13,576,146,605),b=f.text(38,576,146,606);
+        int n=TrainingHud.research(a,b);
+        if(n>=0)return n;
+        return TrainingHud.research(a,b,f.text(43,578,144,605),f.text(52,578,146,606));
+    }
 
     UraTraining() {this(UraPolicy.DEFAULT);}
     UraTraining(UraPolicy policy) {this(policy,0);}
@@ -66,13 +75,16 @@ final class UraTraining {
     }
     // -1 unverified, 0 standard HUD, positive for the two-clock layout.
     private int header(UraFrame f) throws Exception {
+        exam=false;
         if (lo(f.pixel(480,898))<203 || !TrainingHud.statsBand(f::pixel))return -1;
         if(!mechanical && f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08)return 0;
         if(!f.alt(166,146,224,176).matches("[體体]力"))return -1;
         int goal=0;
         // During UGE the ordinary countdown slot contains the exam timer.
         // Use only the upper two crops for the career goal.
-        if(mechanical && TrainingHud.uge(f.text(35,139,145,161))) {
+        String timer=mechanical?f.text(35,139,145,161):"";
+        if("回合結束後".equals(timer))exam=TrainingHud.exam(timer,f.text(25,156,146,185));
+        if(exam || TrainingHud.uge(timer)) {
             goal=TrainingHud.mechanicalTurn(f.text(91,91,147,122),f.text(16,64,91,120),
                     f.text(17,65,88,122));
             if(goal<1)return -1;
@@ -150,7 +162,7 @@ final class UraTraining {
         if (risk<0) risk=Rules.risk(f.text(x-64,916,x+63,950));
         return risk;
     }
-    private static int[] gains(UraFrame f) throws Exception {
+    static int[] gains(UraFrame f,boolean mechanical) throws Exception {
         int[] out=new int[6];
         for (int i=0;i<6;i++) {
             int u=i==5?648:82+113*i;
@@ -160,9 +172,16 @@ final class UraTraining {
                 if (r(p)>225 && g(p)>75 && g(p)<216 && b(p)<115) ink++;
             }
             if (ink<22) continue;
-            String s=f.alt(u-39,775,u+39,824);
-            if (!s.matches("\\+[1-9][0-9]?")) s=f.text(u-39,775,u+39,824);
-            if (s.matches("\\+[1-9][0-9]?")) out[i]=Integer.parseInt(s.substring(1));
+            // The upper bonus overlaps the old lower crop by several pixels.
+            int base=mechanical?TrainingHud.gain(f.alt(u-39,787,u+39,830)):0;
+            if(base==0)base=TrainingHud.gain(f.alt(u-39,775,u+39,824));
+            if(base==0)base=TrainingHud.gain(f.text(u-39,775,u+39,824));
+            out[i]=base;
+            if(mechanical && base>0 && TrainingHud.bonusBand(f::pixel,u)) {
+                int bonus=TrainingHud.gain(f.alt(u-35,747,u+35,788));
+                if(bonus==0)bonus=TrainingHud.gain(f.text(u-35,747,u+35,788));
+                out[i]+=bonus;
+            }
         }
         return out;
     }
@@ -189,17 +208,21 @@ final class UraTraining {
         int energy=energy(f,false);
         int[] values=stats(f);
         if (energy<0 || values==null) return delay(f,"核对体力和属性");
+        // A low energy boost requires the original two full width readings.
+        // Narrow alternatives are reserved for non-spending preview scores.
+        int remaining=exam?TrainingHud.research(f.text(13,576,146,605),f.text(38,576,146,606)):-1;
         // Only from the verified menu. Rebuild the entire preview after the
         // effect to avoid comparing gains from before and after activation.
         if(charged && pendingDrive && driveDecision!=decisions &&
-                MechaGear.drive(energy,policy.rest,f.text(35,696,134,723),f.text(60,655,104,674))) {
+                MechaGear.drive(energy,policy.rest,f.text(35,696,134,723),f.text(60,655,104,674),remaining>0)) {
             driveDecision=decisions;driveAt=f.now;pendingMenu=null;pendingDrive=false;
             clearPreview();
-            return UraStep.tap(81,658,"机械 · 发动驱动加速 "+energy+"%",1200);
+            return UraStep.tap(81,658,MechaGear.OPEN+energy+"%",1200);
         }
         if(driveDecision==decisions && f.now-driveAt<2500)
             return UraStep.waitFor("等待驱动加速效果",340);
         hud=now;round=new UraWeights(energy,values,policy,decisions);
+        round.exam(remaining);
         if (returning || energy<policy.rest) {
             if (!rest(f)) return delay(f,"核对休息入口");
             pendingMenu=null;
@@ -229,15 +252,17 @@ final class UraTraining {
         if (requested>=0 && i!=requested) return delay(f,"等待切至"+LABEL[requested]);
         opening=false;requested=-1;
         int risk=risk(f,X[i]);
-        int[] gain=risk>=0 && risk<=policy.risk ? gains(f) : new int[6];
+        int[] gain=risk>=0 && risk<=policy.risk ? gains(f,mechanical) : new int[6];
         if ((risk<0 || risk<=policy.risk && gain[i]<=0) && ++misses<=2)
             return delay(f,"复核"+LABEL[i]+"训练与失败率");
         if (confirming==i) {
-            if (risk<0 || risk>policy.risk || gain[i]<=0 || !round.same(i,risk,gain))
+            if (risk<0 || risk>policy.risk || gain[i]<=0 || !round.same(i,risk,gain) ||
+                    !round.sameResearch(i,research(f)))
                 return delay(f,"训练收益或失败率变化");
             return commit(f,X[i],1047,"训练 "+LABEL[i]+" "+round.summary());
         }
         if(mechanical && now[0]>0 && !round.started())round.mechanicalGears(MechaGear.mask(f::pixel));
+        if(exam && risk>=0 && risk<=policy.risk)round.research(i,research(f));
         round.observe(i,risk,gain);
         int next=round.next();
         if (next>=0) return switchTo(f,next);

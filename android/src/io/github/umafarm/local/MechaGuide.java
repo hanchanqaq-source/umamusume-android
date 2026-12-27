@@ -4,8 +4,39 @@ package io.github.umafarm.local;
  * and keep the position across the slide animation, never infer a tap from time. */
 final class MechaGuide {
     private int sent;
+    static final String ENTER="机械 · UGE 上场 ";
+    static final String RESULT="机械 · UGE 评价 ";
+    static String grade(String title,String rating,String next) {
+        if(!"UpgradeExam".equals(title) || !"繼續".equals(next) || rating==null ||
+                !rating.matches("[SABC]評價!{0,2}"))return "";
+        return rating.substring(0,1);
+    }
+    static boolean entering(String title,String research,String progress,String banner,String event) {
+        return "UGE".equals(title) && "研究進度".equals(research) &&
+                ("確切的成果".equals(progress) || "相當不錯的成果".equals(progress) ||
+                 "還需努力的成果".equals(progress)) && "上場".equals(banner) && "UGE".equals(event);
+    }
+    static boolean logged(String trace,String prefix) {
+        if(trace==null || prefix==null || prefix.isEmpty())return false;
+        String tail=trace.trim();
+        tail=tail.substring(tail.lastIndexOf('\n')+1);
+        int action=tail.indexOf(prefix);
+        if(action<0 || !tail.substring(0,action).matches("[0-9]{1,2}:[0-9]{2}:[0-9]{2}\\s+"))return false;
+        String value=tail.substring(action+prefix.length());
+        if(prefix.equals(RESULT))return value.matches("[SABC]");
+        return prefix.equals(ENTER) && entering("UGE","研究進度",value,"上場","UGE");
+    }
+    static boolean entryColors(int red,int pink) {
+        return (red>>16&255)>225 && (red>>8&255)<97 && (red&255)<97 &&
+                (pink>>16&255)>225 && (pink>>8&255)<159 && (pink&255)>111 && (pink&255)<197;
+    }
+    static boolean exam(String header,String first,String second,String close) {
+        return "關閉".equals(close) && "以在UGE獲得S評價為目標!".equals(header) &&
+                "UGE會依據研究進度而改變結果。".equals(first) &&
+                "在「確切的成果」的狀態下進行UGE將獲得「S評價」".equals(second);
+    }
     static int page(int... dots) {
-        if(dots==null || (dots.length!=4 && dots.length!=2))return 0;
+        if(dots==null || (dots.length!=4 && dots.length!=2 && dots.length!=1))return 0;
         int active=0;
         for(int i=0;i<dots.length;i++) {
             int c=dots[i],r=c>>16&255,g=c>>8&255,b=c&255;

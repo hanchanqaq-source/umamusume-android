@@ -3,6 +3,21 @@ package io.github.umafarm.local;
 /** Optional mechanical gear marks. They only break close training decisions.
  * Call this after the preview, tab, risk and stat regions have been identified. */
 final class MechaGear {
+    static final String OPEN="机械 · 发动驱动加速 ", SENT="机械 · 确认驱动加速 ";
+    static final int IDLE=0, OPENED=1, CONFIRMED=2;
+    static int lastDrive(String trace) {
+        if(trace==null)return IDLE;
+        String s=trace.trim();
+        String last=s.substring(s.lastIndexOf('\n')+1);
+        if(last.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}  "+OPEN+"([5-9][0-9]|100)%"))return OPENED;
+        if(last.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}  "+SENT+"(2→1|1→0)"))return CONFIRMED;
+        return IDLE;
+    }
+    static String spend(String available,String resulting) {
+        if("2次".equals(available) && "1次".equals(resulting))return "2→1";
+        if("1次".equals(available) && ("0次".equals(resulting) || "O次".equals(resulting)))return "1→0";
+        return "";
+    }
     interface Pixel {int get(int x,int y);}
     private static boolean pink(int c) {
         int r=c>>16&255,g=c>>8&255,b=c&255;
@@ -18,7 +33,11 @@ final class MechaGear {
         return true;
     }
     static boolean drive(int energy,int rest,String badge,String effect) {
-        return energy>=Math.max(55,rest+8) && energy<=100 &&
+        return drive(energy,rest,badge,effect,false);
+    }
+    static boolean drive(int energy,int rest,String badge,String effect,boolean finalChance) {
+        int minimum=finalChance?Math.max(45,rest):Math.max(55,rest+8);
+        return energy>=minimum && energy<=100 &&
                 "可發動".equals(badge) && "加速".equals(effect);
     }
     static int mask(Pixel p) {
