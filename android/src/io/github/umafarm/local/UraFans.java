@@ -23,6 +23,42 @@ final class UraFans {
                 || goal==null || fans<1000 || fans>=1750)return false;
         return goal.replace('郁','鬱').replace('赏','賞').contains("鬱金香賞");
     }
+    // Special Week can clear the debut without winning. Before Kisaragi
+    // both the maiden win and the fan deficit must be addressed.
+    static int maidenTurns(String date) {
+        if(date==null)return -1;
+        if(date.equals("經典級1月前半"))return 2;
+        if(date.equals("經典級1月後半"))return 1;
+        if(!date.matches("新手級(?:9|1[0-2])月[前後]半"))return -1;
+        int month=Integer.parseInt(date.substring(3,date.indexOf('月')));
+        return (14-month)*2-(date.endsWith("後半")?1:0);
+    }
+    static int maidenGap(UraProfile profile,String day,int turns,String goal,String condition,
+                         String remaining,String count) {
+        if(profile!=UraProfile.SPECIAL || turns<=0 || turns!=maidenTurns(day) ||
+                !"於如月賞跑入前5名以內".equals(goal) || !"參賽條件未獲勝戰第1名·".equals(condition) ||
+                count==null || !count.matches("[1-9][0-9]{0,2}人") ||
+                !("·還剩"+count).equals(remaining))return -1;
+        return Integer.parseInt(count.substring(0,count.length()-1));
+    }
+    static boolean maidenTotal(int gap,String label,String count) {
+        if (gap<1 || gap>999 || !"粉絲數".equals(label))return false;
+        return ((1000-gap)+"人").equals(count);
+    }
+    static boolean maidenRace(String race,String tag,String course,String reward) {
+        // Winning the maiden and reaching 1,000 fans are distinct goals.
+        // Never assume a bonus from the displayed first-place reward.
+        return "未獲勝戰".equals(race) && "未獲勝".equals(tag) &&
+                course!=null && course.matches("(?:阪神|東京|中山|京都|中京|新潟|札幌|函館|小倉|福島)草地2[024]00m")
+                && "+500人".equals(reward);
+    }
+    static int maidenReceipt(int start,String label,String result) {
+        if(start<=0 || start>=1000 || !"粉絲數".equals(label))return -1;
+        Matcher m=AFTER.matcher(result==null?"":result);
+        if(!m.matches())return -1;
+        int total=number(m.group(1));
+        return start+number(m.group(2))==total?total:-1;
+    }
     static boolean sameTotal(int expected,String label,String count) {
         if(expected<1000||expected>=1750 || !"粉絲數".equals(label))return false;
         Matcher m=LIST.matcher(count==null?"":count);

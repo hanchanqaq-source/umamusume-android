@@ -2,6 +2,28 @@ package io.github.umafarm.local;
 
 final class UraWeightsTest {
     public static void main(String[] args) {
+        int[] stats={350,310,280,150,200},shown={20,0,4,0,0,8},old={20,0,4,0,0,6};
+        for(int kind=0;kind<8;kind++) {
+            UraWeights r=new UraWeights(100,stats);
+            r.beforeExam(4,181,false);
+            r.research(0,122);r.observe(0,0,old);
+            if(!r.difference(0,0,shown,122).contains("技能Pt收益 6→8") ||
+                    !r.difference(0,2,old,122).contains("失败率 0%→2%") ||
+                    !r.difference(0,0,old,110).contains("研究差额 122→110"))
+                throw new AssertionError("preview diagnosis");
+            r.observe(4,0,new int[]{2,0,0,0,11,5});
+            if(r.recheck(0,0,shown,122,100))throw new AssertionError("one sample");
+            if(r.recheck(0,0,shown,122,190))throw new AssertionError("too soon");
+            boolean redo=r.recheck(0,kind==1?6:kind==2?-1:kind==3?1:0,kind==4?old:kind==5?new int[6]:shown,
+                    kind==6?120:122,kind==7?4000:540);
+            if(redo!=(kind==0))throw new AssertionError("retry case "+kind);
+            if(redo) {
+                if(r.started() || r.best()!=-1 || r.seen(4) || !r.trackingExam())throw new AssertionError("stale data");
+                r.observe(0,0,shown);
+                if(r.recheck(0,0,old,122,800) || r.recheck(0,0,old,122,1200))
+                    throw new AssertionError("rescan loop");
+            }
+        }
         UraWeights trial=new UraWeights(82,new int[]{1120,617,790,260,562});
         trial.observe(1,0,new int[]{0,21,0,12,0,9});
         if(!trial.bonus || trial.next()!=4)

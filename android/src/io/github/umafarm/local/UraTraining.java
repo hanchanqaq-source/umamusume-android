@@ -282,9 +282,18 @@ final class UraTraining {
         if ((risk<0 || risk<=policy.risk && gain[i]<=0) && ++misses<=2)
             return delay(f,"复核"+LABEL[i]+"训练与失败率");
         if (confirming==i) {
+            int left=research(f);
             if (risk<0 || risk>policy.risk || gain[i]<=0 || !round.same(i,risk,gain) ||
-                    !round.sameResearch(i,research(f)))
-                return delay(f,"训练收益或失败率变化");
+                    !round.sameResearch(i,left)) {
+                if(risk>=0 && risk<=policy.risk && gain[i]>0 && !round.same(i,risk,gain) &&
+                        !java.util.Arrays.equals(round.stats,stats(f)))return delay(f,"训练预览五维变化");
+                String why=LABEL[i]+"预览 · "+round.difference(i,risk,gain,left);
+                if(round.recheck(i,risk,gain,left,f.now)) {
+                    confirming=-1;misses=0;changedAt=f.now;
+                    return UraStep.waitFor(why+"，重新比较本回合",245);
+                }
+                return delay(f,why);
+            }
             return commit(f,X[i],1047,"训练 "+LABEL[i]+" "+round.summary());
         }
         if(mechanical && now[0]>0 && !round.started())round.mechanicalGears(MechaGear.mask(f::pixel));

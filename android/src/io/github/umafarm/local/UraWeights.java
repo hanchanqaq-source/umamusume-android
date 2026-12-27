@@ -100,6 +100,40 @@ final class UraWeights {
     boolean same(int i,int risk,int[] gain) {
         return risks[i]==risk && Arrays.equals(gains[i],gain);
     }
+    String difference(int i,int risk,int[] gain,int left) {
+        if(risk<0)return "未读到失败率";
+        if(risk!=risks[i])return "失败率 "+risks[i]+"%→"+risk+"%";
+        if(!sameResearch(i,left))return "研究差额 "+projected[i]+"→"+(left<0?"未读到":left);
+        if(gains[i]!=null && gain!=null && gain.length==6) {
+            for(int k=0;k<6;k++)if(gains[i][k]!=gain[k])
+                return (k==5?"技能Pt":LABEL[k])+"收益 "+gains[i][k]+"→"+gain[k];
+        }
+        return "收益待复核";
+    }
+    private long changedAt=-1;
+    private int[] changed;
+    private int changedTab=-1;
+    private boolean rescanned;
+    // A transient first read can otherwise poison every later comparison.
+    // Two fresh consistent readings can only invalidate the old preview
+    // set. They never authorize a training tap or relax a risk check.
+    boolean recheck(int i,int risk,int[] gain,int left,long now) {
+        if(rescanned || i<0 || i>=5 || !seen(i) || risk<0 || risk>policy.risk ||
+                risk!=risks[i] || gain==null || gain.length!=6 || gain[i]<=0 ||
+                same(i,risk,gain) || !sameResearch(i,left)) {
+            changed=null;return false;
+        }
+        if(i!=changedTab || !Arrays.equals(gain,changed) || now<=changedAt || now-changedAt>2200) {
+            changed=gain.clone();changedTab=i;changedAt=now;
+            return false;
+        }
+        if(now-changedAt<220)return false;
+        Arrays.fill(gains,null);Arrays.fill(scores,0);Arrays.fill(risks,0);Arrays.fill(projected,-1);
+        count=0;best=scoutedResearch=-1;
+        enough=extra=checkPower=compareStamina=scoutingGear=false;
+        rescanned=true;changed=null;
+        return true;
+    }
     boolean seen(int i) {return gains[i]!=null;}
     boolean started() {return count>0;}
     void observe(int i,int risk,int[] gain) {

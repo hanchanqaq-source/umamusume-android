@@ -3,6 +3,36 @@ package io.github.umafarm.local;
 final class UraFansTest {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args) {
+        String target="於如月賞跑入前5名以內",need="參賽條件未獲勝戰第1名·";
+        for(int turn=1;turn<=10;turn++) {
+            String day=(turn<3?"經典級1":"新手級"+(14-(turn+1)/2))+"月"+(turn%2==0?"前":"後")+"半";
+            check(UraFans.maidenTurns(day)==turn);
+            check(UraFans.maidenGap(UraProfile.SPECIAL,day,turn,target,need,"·還剩610人","610人")==610);
+            check(UraFans.maidenGap(UraProfile.SPECIAL,day,turn+1,target,need,"·還剩610人","610人")==-1);
+        }
+        check(UraFans.maidenTurns(null)<0 && UraFans.maidenTurns("新手級8月後半")<0);
+        String autumn="新手級10月前半";
+        check(UraFans.maidenGap(UraProfile.SCARLET,autumn,8,target,need,"·還剩610人","610人")<0);
+        check(UraFans.maidenGap(UraProfile.SPECIAL,autumn,8,"於日本打比跑入前5名以內",need,"·還剩610人","610人")<0);
+        check(UraFans.maidenGap(UraProfile.SPECIAL,autumn,8,target,"參賽條件還剩","·還剩610人","610人")<0);
+        for(String s:new String[]{"","640人","610","+610人","1,610人","6100人",null})
+            check(UraFans.maidenGap(UraProfile.SPECIAL,autumn,8,target,need,"·還剩610人",s)<0);
+        check(UraFans.maidenTotal(610,"粉絲數","390人"));
+        for(String wrong:new String[]{"391人","390","390人I","3,90人","+390人","",null})
+            check(!UraFans.maidenTotal(610,"粉絲數",wrong));
+        check(!UraFans.maidenTotal(610,"新增","390人") && !UraFans.maidenTotal(0,"粉絲數","1000人"));
+        check(UraFans.maidenReceipt(390,"粉絲數","1,290(+900)")==1290);
+        check(UraFans.maidenReceipt(390,"粉絲數","440(+50)")==440);
+        for(String wrong:new String[]{"1,290(+901)","900(+1,290)","440","4,40(+50)","440(+0)",null})
+            check(UraFans.maidenReceipt(390,"粉絲數",wrong)<0);
+        check(UraFans.maidenReceipt(390,"道具","440(+50)")<0 && UraFans.maidenReceipt(-1,"粉絲數","440(+441)")<0);
+        check(UraFans.maidenRace("未獲勝戰","未獲勝","東京草地2000m","+500人"));
+        check(UraFans.maidenRace("未獲勝戰","未獲勝","京都草地2200m","+500人"));
+        for(String track:new String[]{"東京沙地1300m","東京沙地2000m","東京草地1600m","東京草地200m","",null})
+            check(!UraFans.maidenRace("未獲勝戰","未獲勝",track,"+500人"));
+        check(!UraFans.maidenRace("出道戰","未獲勝","東京草地2000m","+500人"));
+        check(!UraFans.maidenRace("未獲勝戰","目標","東京草地2000m","+500人"));
+        check(!UraFans.maidenRace("未獲勝戰","未獲勝","東京草地2000m","+5,000人"));
         String derby="於日本打比跑入前5名以內",title="參賽條件還剩",aoba="經典級4月後半";
         for(UraProfile p:UraProfile.values())
             check(UraFans.derbyShortage(p,derby,title,"1,600人")== (p==UraProfile.SPECIAL?1600:-1));
