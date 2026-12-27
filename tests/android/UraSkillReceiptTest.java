@@ -12,6 +12,14 @@ class UraSkillReceiptTest {
         for(String invalid:new String[]{"8","80Pt","080","¥80","0","-80","8O",null})
             check(UraSkillReceipt.price(invalid,invalid,invalid,invalid)<0);
         check(UraSkillReceipt.delta(288,171,117));
+        check(UraSkillReceipt.circleVariant("前列彎道○","前列彎道","前列彎道〇"));
+        check(UraSkillReceipt.circleVariant("路況差勁","路況差勁○","路況差勁"));
+        for(String bad:new String[]{"前列彎道◎","前列彎道×","前列彎道O","前列彎道0","彎道",
+                "前列直線","前列彎道○○","",null}) {
+            check(!UraSkillReceipt.circleVariant("前列彎道○",bad,"前列彎道"));
+            check(!UraSkillReceipt.circleVariant("前列彎道○","前列彎道",bad));
+        }
+        check(!UraSkillReceipt.circleVariant("前列彎道◎","前列彎道","前列彎道"));
         check(!UraSkillReceipt.delta(288,172,117));
         check(!UraSkillReceipt.delta(288,288,0));
         check(!UraSkillReceipt.delta(10,-3,13));

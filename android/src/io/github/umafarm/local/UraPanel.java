@@ -359,9 +359,10 @@ final class UraPanel {
                 show(r.title,(r.strategy.isEmpty()?"":r.strategy+"\n\n")+r.choices+
                         "\n\n蓝因子　"+r.blue+"\n\n学会的目标技能\n"+r.learned+
                         "\n\n结算时的目标白因子\n"+r.targets+
+                        (r.other.isEmpty()?"":"\n\n其他适配技能白因子（不计入目标）\n"+r.other)+
                         "\n\n学到技能仍可能没有对应的白因子。"+
                         (r.lineup.isEmpty()?"":"\n\n本局双亲和支援卡\n"+r.lineup)+
-                        (r.scans.isEmpty()?"":"\n\n两次学习时看到的目标\n"+r.scans),
+                        (r.scans.isEmpty()?"":"\n\n技能计划与回查\n"+r.scans),
                         ()->show("本局记录",UraReview.forDisplay(entry),null));
             }).setPositiveButton("关闭",null).show();
     }

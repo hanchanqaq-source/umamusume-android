@@ -22,6 +22,17 @@ final class UraRecapTest {
         UraRecap missing=new UraRecap("评分 ? · 因子 蓝速度1★、白)文字2★ · 清理候选");
         if(!missing.partial || !missing.targets.contains("待核对")) throw new AssertionError();
         if(!new UraRecap("").blue.contains("待核对")) throw new AssertionError();
+        String stack="评分 12345 · 因子 蓝智力1★、白直線回復2★、白補充營養1★、白滑流2★、白探求心3★、白下坡靈巧2★、白東京賽場1★ · 清理候选";
+        UraRecap group=new UraRecap(stack+"\n终局回查 · 未核实，未勾选 伏兵 · 余 68 Pt",UraProfile.SPECIAL);
+        if(group.goalWhite || !group.other.contains("探求心3★") || !group.other.contains("技能备用")
+                || group.other.contains("東京賽場") || !group.scans.contains("未勾选 伏兵"))
+            throw new AssertionError(group.other+" "+group.scans);
+        if(!new UraRecap(stack,null).other.isEmpty() ||
+                !new UraRecap(stack+" · 部分待核对",UraProfile.SPECIAL).other.isEmpty())
+            throw new AssertionError("unverified extras");
+        UraRecap both=new UraRecap(stack.replace("白東京賽場","白前列直線"),UraProfile.SPECIAL);
+        if(!both.goalWhite || both.other.contains("前列直線") || !both.targets.contains("前列直線"))
+            throw new AssertionError("overlapping groups");
         String header="练法 · 自己设置 · 稍偏耐力\n目标 · 1150/950/900/400/1100 · 前期多练\n";
         String trace=header+"12:00:02  训练 速 71% [600, 600, 400, 200, 400] 进度50% 阶段目标[620, 460, 484, 199, 420]\n"
                 +"12:00:03  预览 耐\n12:00:04  查看 73% [700, 600, 400, 220, 400]\n"

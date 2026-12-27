@@ -387,8 +387,15 @@ final class UraSkills {
                 int y=rows.get(i);
                 String name=name(f,y);
                 Item item=chosen.get(id(name));
-                if (item==null || item.price>budget || !item.name.equals(name) ||
-                        price(f,y)!=item.price || !available(f,y)) continue;
+                if (item==null || item.price>budget || !available(f,y)) continue;
+                if (!item.name.equals(name)) {
+                    String second=f.alt(128,y-43,479,y-6);
+                    // A blank alternate reader may be checked with a distinct
+                    // crop. An explicit conflicting result blocks this row.
+                    if(second.isEmpty())second=f.text(133,y-39,431,y-8);
+                    if(!UraSkillReceipt.circleVariant(item.name,name,second))continue;
+                }
+                if (price(f,y)!=item.price)continue;
                 timeout=0;
                 pending=item;
                 pendingY=y;
@@ -396,6 +403,11 @@ final class UraSkills {
                 return UraStep.tap(650,y,"勾选 "+name+" · "+item.price+" Pt",680);
             }
             if (bottom>=top && top>481) return scroll(top,false);
+        }
+        if (!chosen.isEmpty()) {
+            List<String> skipped=new ArrayList<>();
+            for(Item item:chosen.values())skipped.add(item.name);
+            notes=(finalPass?"终局":"赛前")+"回查 · 未核实，未勾选 "+names(skipped)+" · 余 "+budget+" Pt";
         }
         if (marked.isEmpty()) return leave(f);
         if (!enabled(f,287,1079) || !has(f,292,1057,427,1106,"决定"))
@@ -585,7 +597,7 @@ final class UraSkills {
             case "直线滑下": case "加快节奏": case "無所迷惘":
             case "邁向更高的境界": case "青春点火.力量": case "倾注一切": case "深呼吸":
                 return finalPass?60:0;
-            default:return 0;
+            default:return finalPass?UraSeedSkills.extra(name):0;
         }
     }
 

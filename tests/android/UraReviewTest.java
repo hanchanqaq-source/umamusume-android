@@ -17,6 +17,19 @@ final class UraReviewTest {
         expect("三星蓝与目标",false,"蓝耐力3★","白前列彎道2★");
         expect("三星蓝备用",false,"蓝速度3★");
         expect("识别未齐",true,"蓝力量2★");
+        HashSet<String> pile=new HashSet<>(Arrays.asList("蓝智力2★","白直線靈巧2★","白滑流1★",
+                "白下坡靈巧1★","白直線回復2★","白探求心3★","白日本打比2★","白草地的基因2★"));
+        String middle=UraReview.evaluate(pile,false,UraProfile.SPECIAL.skills);
+        if(!middle.startsWith("技能备用") || !middle.contains("目标白 1 项") ||
+                !middle.contains("另有适配技能白 4 项"))throw new AssertionError(middle);
+        if(!UraReview.evaluate(pile,false,UraProfile.OGURI.skills).startsWith("清理候选"))
+            throw new AssertionError("middle-only skill in mile score");
+        if(!UraReview.evaluate(pile,true,UraProfile.SPECIAL.skills).startsWith("识别未齐"))
+            throw new AssertionError("partial factors");
+        pile.remove("白探求心3★");
+        pile.addAll(Arrays.asList("白直線回復○1★","白下坡灵巧3★","白居中直線3★","白前列直線的覺醒2★"));
+        if(!UraReview.evaluate(pile,false,UraProfile.SPECIAL.skills).contains("另有适配技能白 3 项"))
+            throw new AssertionError("duplicate, different style or non-skill counted");
         expect("识别未齐",false,"蓝力量2★","蓝耐力1★");
         expect("识别未齐",false,"白前列直線1★");
         expect("识别未齐",false,"蓝速度1★","白)未识别2★");

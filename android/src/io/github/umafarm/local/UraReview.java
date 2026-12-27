@@ -59,9 +59,26 @@ final class UraReview {
     static String evaluate(Set<String> factors,boolean incomplete) {
         return evaluate(factors,incomplete,UraProfile.OGURI.skills);
     }
+
+    private static final class Advice {
+        final String summary,other;
+        Advice(String summary,String other) {this.summary=summary;this.other=other;}
+    }
+    // Recompute from the immutable result rows for older runs as well.
+    static String additional(String rows,UraProfile profile) {
+        Set<String> all=new LinkedHashSet<>();
+        for(String row:rows.split("、"))addDistinct(all,row);
+        return review(all,false,profile.skills).other;
+    }
     static String evaluate(Set<String> factors,boolean incomplete,String targets) {
+        return review(factors,incomplete,targets).summary;
+    }
+    private static Advice review(Set<String> factors,boolean incomplete,String targets) {
         Set<String> wanted=new HashSet<>(),matched=new HashSet<>();
         for (String s : SkillPlan.parse(targets).values()) wanted.add(key(s));
+        Set<String> useful=new HashSet<>(),other=new LinkedHashSet<>();
+        boolean specific=false;
+        int mask=targets.contains("中距離")?4:targets.contains("長距離")?8:2;
         int blues=0;String blue="";
         boolean rareRed=false,rareGreen=false;
         for(String s:factors) {
@@ -74,6 +91,11 @@ final class UraReview {
                 case '红': rareRed|=three;break;
                 case '绿': rareGreen|=three;break;
                 case '白':
+                    int fit=UraSeedSkills.fit(name,1,mask);
+                    if(fit>0 && useful.add(key(name))) {
+                        specific|=fit==2;
+                        if(!wanted.contains(key(name)))other.add(s.substring(1));
+                    }
                     if (wanted.contains(key(name))) {
                         int group=SkillGroups.group(name);
                         matched.add(SkillGroups.key(group<0 && SkillGroups.group(name+"○")>=0 ? name+"○" :name));
@@ -82,11 +104,17 @@ final class UraReview {
         }
         String distance=targets.contains("中距離")?"中距离":targets.contains("長距離")?"长距离":"一哩";
         String hits=" · 前列"+distance+"目标白 "+matched.size()+" 项";
-        if(incomplete || blues!=1) return "识别未齐，保留复核"+hits;
-        if(blue.endsWith("3★")) return (matched.isEmpty()?"三星蓝备用":"三星蓝与目标技能白，优先复核")+hits;
-        if(rareRed && rareGreen) return "红绿双三星，复核用途"+hits;
-        if(StableFilter.compatible(matched)>=3) return "技能备用，复核稀缺性"+hits;
-        return "清理候选，未做转籍。稀缺目标可另留"+hits;
+        if(!other.isEmpty())hits+=" · 另有适配技能白 "+other.size()+" 项";
+        if(incomplete || blues!=1) return new Advice("识别未齐，保留复核"+hits,"");
+        String detail=String.join("、",other);
+        if(blue.endsWith("3★"))return new Advice((matched.isEmpty()?"三星蓝备用":"三星蓝与目标技能白，优先复核")+hits,detail);
+        if(rareRed && rareGreen)return new Advice("红绿双三星，复核用途"+hits,detail);
+        boolean core=StableFilter.compatible(matched)>=3;
+        if(core || specific && useful.size()>=5) {
+            String label=core?"技能备用，复核稀缺性":"技能备用，多项适配技能白，复核用途";
+            return new Advice(label+hits,detail.isEmpty()?"":detail+"\n按当前规则可作技能备用。");
+        }
+        return new Advice("清理候选，未做转籍。稀缺目标可另留"+hits,detail);
     }
     private UraReview() {}
 }

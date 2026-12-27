@@ -18,6 +18,7 @@ final class UraRecap {
     final String title;
     final String blue;
     final String targets;
+    final String other;
     final String learned;
     final String choices;
     final String strategy;
@@ -119,7 +120,8 @@ final class UraRecap {
             if(line.startsWith("最后确认 · "))inSetup=true;
             if(line.startsWith("练法 · ")) mode=line.substring(5);
             if(line.startsWith("目标 · ")) goals=line;
-            if(line.startsWith("赛前目标") || line.startsWith("终局目标")) notes.append(line).append('\n');
+            if(line.startsWith("赛前目标") || line.startsWith("终局目标") ||
+                    line.startsWith("赛前回查") || line.startsWith("终局回查")) notes.append(line).append('\n');
             int start=line.indexOf("已确认习得 · ");
             if(start>=0) {
                 hasRecord=true;
@@ -141,6 +143,7 @@ final class UraRecap {
         confirmed=!partial;
         staminaThree=confirmed && stars.equals("3") && attribute.matches("持久力|耐力");
         goalWhite=confirmed && !hit.isEmpty();
+        other=confirmed && profile!=null ? UraReview.additional(rows,profile) : "";
         targets=hit.isEmpty()?(partial?"还有因子待核对":"未见本次目标白因子"):hit+(partial?"（部分待核对）":"");
         learned=!hasRecord?"没有完整的学习回执":skill.isEmpty()?"未见本次目标技能":skill;
         choices=(n[0]+n[1]+n[2]+n[3]+n[4]+n[5])==0?"训练次数待核对":
