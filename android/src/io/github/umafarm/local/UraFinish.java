@@ -25,6 +25,7 @@ final class UraFinish {
     private int factorBottom=-1;
     private boolean incomplete,bestDone;
     private final UraExtraReward personal=new UraExtraReward();
+    private final UraExtraReward scenarioRecord=new UraExtraReward();
     private final UraExtraReward defaultTitle=new UraExtraReward();
 
     String waitingFor() {
@@ -108,7 +109,7 @@ final class UraFinish {
         return run>0 && prefs.edit().putLong("endRun",run).putInt("endStage",stage)
                 .putString("endScore",score).putString("endStats",stats).putString("endRaces",races)
                 .putString("endEvolution",evolution).putBoolean("endMovieDone",movieDone)
-                .putBoolean("endBestDone",bestDone)
+                .putBoolean("endBestDone",bestDone).putBoolean("endRecordDone",recordDone)
                 .putString("endFactors",String.join("、",factors))
                 .putInt("endBlue",blueStars).putBoolean("endPartial",incomplete).commit();
     }
@@ -124,6 +125,7 @@ final class UraFinish {
             evolution=prefs.getString("endEvolution","");
             movieDone=prefs.getBoolean("endMovieDone",false);
             bestDone=prefs.getBoolean("endBestDone",false);
+            recordDone=prefs.getBoolean("endRecordDone",false);
             blueStars=prefs.getInt("endBlue",0);
             incomplete=prefs.getBoolean("endPartial",true);
             for (String item:prefs.getString("endFactors","").split("、"))
@@ -159,8 +161,9 @@ final class UraFinish {
         int old=stage;
         boolean wasDone=movieDone;
         boolean wasBest=bestDone;
+        boolean wasRecord=recordDone;
         UraStep step=advance(f);
-        if (step!=null && (stage!=old || wasDone!=movieDone || wasBest!=bestDone ||
+        if (step!=null && (stage!=old || wasDone!=movieDone || wasBest!=bestDone || wasRecord!=recordDone ||
                 stage==RANK && step.kind==UraStep.SWIPE) && !checkpoint(f))
             return UraStep.stop("未能保存本局结算进度，未提交下一步");
         return step;
@@ -372,6 +375,14 @@ final class UraFinish {
                 return UraStep.tap(360,1111,"历代评分更新 · 本局 "+score+" · 继续",1500);
             }
             if(career)return UraStep.waitFor("核对本局评分与历代排名",360);
+        }
+        if(!recordDone) {
+            boolean earned=UraExtraReward.scenario(f::pixel,f::text,score);
+            if(scenarioRecord.confirm(earned?"劇本紀錄更新":"",f.now)) {
+                recordDone=true;
+                return UraStep.tap(360,1111,"剧本纪录奖励 · 本局 "+score+" · 继续",1500);
+            }
+            if(earned)return UraStep.waitFor("核对本局评分与剧本奖励",360);
         }
         if (!recordDone && enabled(f,265,1115) && has(f,306,1090,419,1130,"继续") &&
                 has(f,132,344,596,441,"剧本纪录更新")) {

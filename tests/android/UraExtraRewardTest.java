@@ -13,6 +13,16 @@ final class UraExtraRewardTest {
                     x==334 && y==top+9?"評價分數":x==467 && y==top?"19,275":"";
             check(UraExtraReward.career(one,read,"19275"));
             check(!UraExtraReward.career(one,read,"19276"));
+            UraExtraReward.Caption earned=(x,y,r,b)->x==306?"繼續":x==144?"劇本紀錄更新!":
+                    x==199?"評價分數":x==290?"獲得報酬":x==339?"19,275":x==348?"19275":"";
+            check(UraExtraReward.scenario(one,earned,"19275"));
+            for(String bad:new String[]{"19276","1,9275","?","",null})
+                check(!UraExtraReward.scenario(one,earned,bad));
+            for(int missing:new int[]{144,199,290,306,339,348})
+                check(!UraExtraReward.scenario(one,(x,y,r,b)->x==missing?"確認":earned.read(x,y,r,b),"19275"));
+            check(!UraExtraReward.scenario(one,(x,y,r,b)->x==339?"1,9275":earned.read(x,y,r,b),"19275"));
+            check(!UraExtraReward.scenario(one,(x,y,r,b)->x==348?"19276":earned.read(x,y,r,b),"19275"));
+            check(!UraExtraReward.scenario((x,y)->0x75c90c,earned,"19275"));
             check(!UraExtraReward.career(one,read,"?"));
             check(!UraExtraReward.career((x,y)->0x75c90c,read,"19275"));
             for(int bad:new int[]{306,151,361,334,467})

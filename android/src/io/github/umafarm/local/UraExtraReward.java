@@ -31,6 +31,20 @@ final class UraExtraReward {
         }
         return true;
     }
+    private static boolean matchesScore(String value,String score) {
+        return value!=null && value.matches("(?:[1-9][0-9]{0,2},[0-9]{3}|[1-9][0-9]{2,5})")
+                && score.equals(value.replace(",",""));
+    }
+    // The scenario reward grid moves the heading up. The counter animates,
+    // so match this run's final score in two crops before confirming a frame.
+    static boolean scenario(Pixels p,Caption c,String score) throws Exception {
+        return score!=null && score.matches("[1-9][0-9]{2,5}") && middle(p,1092) &&
+                "繼續".equals(c.read(306,1090,419,1130)) &&
+                "劇本紀錄更新!".equals(c.read(144,165,579,255)) &&
+                "評價分數".equals(c.read(199,296,311,352)) &&
+                "獲得報酬".equals(c.read(290,383,427,423)) &&
+                matchesScore(c.read(339,290,529,356),score) && matchesScore(c.read(348,287,528,352),score);
+    }
     // A new personal best may follow the details sheet. The score seen in
     // this run, not simply a button with the word "continue", identifies it.
     static boolean career(Pixels p,Caption c,String score) throws Exception {
@@ -40,8 +54,7 @@ final class UraExtraReward {
                 !"更新!".equals(c.read(361,277,577,383)))return false;
         for(int dy:new int[]{0,156,312}) {
             String value=c.read(467,480+dy,652,558+dy);
-            if(value!=null && value.matches("(?:[1-9][0-9]{0,2},[0-9]{3}|[1-9][0-9]{2,5})") &&
-                    score.equals(value.replace(",","")) &&
+            if(matchesScore(value,score) &&
                     "評價分數".equals(c.read(334,489+dy,469,546+dy)))return true;
         }
         return false;
