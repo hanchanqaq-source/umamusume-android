@@ -8,6 +8,21 @@ final class MechaGuide {
     static final String RESULT="机械 · UGE 评价 ";
     static final String SCHEDULE="机械 · UGE 日程 ";
     static final String UNLOCK="机械 · 关闭晶片开放提示 ";
+    static final String REPORT="机械 · 发布研究报告给空中神宫 · 目标弯道灵巧";
+    private static final String[] AUTHORS={
+            "琵琶晨光","成田大進","空中神宮","克莉斯耶絲象徵","谷水琴蕾","燈光博士"};
+    static int reportRow(String targets,String[] rows) {
+        if(targets==null || !targets.contains("彎道靈巧") || rows==null || rows.length!=AUTHORS.length)return -1;
+        int seen=0,choice=-1;
+        for(int i=0;i<rows.length;i++) {
+            int k=0;
+            while(k<AUTHORS.length && !AUTHORS[k].equals(rows[i]))k++;
+            if(k==AUTHORS.length || (seen & (1<<k))!=0)return -1;
+            seen|=1<<k;
+            if("空中神宮".equals(rows[i]))choice=i;
+        }
+        return choice;
+    }
     static boolean unlocked(int done,String title,String message,String close) {
         return (done==2 || done==4) && "晶片開放!".equals(title) &&
                 "晶片已開放!".equals(message) && "關閉".equals(close);

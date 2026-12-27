@@ -7,8 +7,10 @@ final class MechaCareer {
     private final MechaGuide tuningGuide=new MechaGuide();
     private final MechaPanel panel;
     private int drive;
-    private boolean enteredExam,graded,legacyExam,scheduleSent,unlockSent;
+    private boolean enteredExam,graded,legacyExam,scheduleSent,unlockSent,reported;
+    private final String targets;
     void restoreExam(String trace,int checkpoint,int decisions) {
+        reported=checkpoint==5;
         unlockSent=checkpoint==4 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.UNLOCK);
         scheduleSent=unlockSent || checkpoint==3 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.SCHEDULE);
         graded=scheduleSent || checkpoint==2 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.RESULT);
@@ -20,15 +22,20 @@ final class MechaCareer {
         if(checkpoint<0 && decisions>=8)android.util.Log.i("UmaUra","机械旧进度 · 调校 "+panel.checkpoint()+
                 " · 上场 "+enteredExam+" · 已继续 "+graded+" · 记录含上场 "+trace.contains(MechaGuide.ENTER));
     }
-    int examCheckpoint(){return unlockSent?4:scheduleSent?3:graded?2:enteredExam?1:0;}
+    int examCheckpoint(){return reported?5:unlockSent?4:scheduleSent?3:graded?2:enteredExam?1:0;}
+    boolean finalTuningDone(){return panel.finalTuningDone();}
     void restoreDrive(int value) {drive=value;}
     int driveCheckpoint(){return drive;}
     private long observed=-1;
     private String candidate="";
 
-    MechaCareer(int saved,boolean stamina) {panel=new MechaPanel(saved,stamina);}
+    MechaCareer(int saved,boolean stamina,String targets) {
+        panel=new MechaPanel(saved,stamina);
+        this.targets=targets;
+    }
     void interrupted() {observed=-1;candidate="";panel.interrupted();}
     int checkpoint(String gesture) {
+        if(MechaGuide.REPORT.equals(gesture))reported=true;
         if(gesture.startsWith(MechaGuide.ENTER))enteredExam=true;
         if(gesture.startsWith(MechaGuide.RESULT))enteredExam=graded=true;
         legacyExam=false;
@@ -85,6 +92,31 @@ final class MechaCareer {
         return "";
     }
     UraStep read(UraFrame f)throws Exception {
+        // The report is a named six-way event, not a generic two-choice story.
+        // Resolve all six names before using a row, even when the order changes.
+        if(finalTuningDone() && white(f,449,371) && white(f,449,831) &&
+                "發布研究報告書".equals(f.text(166,239,455,281))) {
+            if(reported)return UraStep.waitFor("已选择报告对象，等待事件结果",420);
+            if(f.ugeClock()!=TrainingHud.Clock.FINALS || !"主要劇情事件".equals(f.text(105,202,346,240)) ||
+                    !"選項效果".equals(f.text(560,910,690,956))) {
+                interrupted();
+                return UraStep.waitFor("核对研究报告的剧本、标题和选项",360);
+            }
+            String[] names=new String[6];
+            for(int i=0;i<6;i++) {
+                int dy=92*i;
+                if(white(f,449,371+dy) && white(f,541,378+dy))
+                    names[i]=f.text(156,360+dy,405,402+dy);
+            }
+            int index=MechaGuide.reportRow(targets,names);
+            if(index<0) {
+                interrupted();
+                return UraStep.waitFor("核对六名报告对象和目标弯道技能",400);
+            }
+            if(!stable(f,"report"+java.util.Arrays.toString(names)))return UraStep.waitFor("复核研究报告对象",170);
+            reported=true;
+            return UraStep.tap(288,380+92*index,MechaGuide.REPORT,1300);
+        }
         // The warning appears after a training choice. This OK consumes no
         // currency: the game warns it cannot add any charge to a full gauge.
         if(f.green(65,418) && f.green(646,414) && f.green(395,831) && f.green(636,833) &&

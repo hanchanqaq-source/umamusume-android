@@ -44,6 +44,17 @@ final class MechaGuideTest {
         check(!MechaGuide.finalEntry(4,"UGE","研究進度","相當不錯的成果","舉辦!","縮短版","履歷"));
         check(!MechaGuide.finalEntry(5,"UGE","研究進度","S評價","舉辦!","縮短版","履歷"));
         check(!MechaGuide.finalEntry(5,"UGE","研究進度","確切的成果","上場","縮短版","履歷"));
+        String[] names={"琵琶晨光","成田大進","空中神宮","克莉斯耶絲象徵","谷水琴蕾","燈光博士"};
+        for(int i=0;i<6;i++) {
+            String[] changed=names.clone();
+            changed[2]=names[i];changed[i]=names[2];
+            check(MechaGuide.reportRow("集中力、彎道靈巧○",changed)==i);
+            check(MechaGuide.reportRow("集中力",changed)==-1);
+            changed[i]=names[5];
+            check(MechaGuide.reportRow("彎道靈巧○",changed)==-1);
+            changed[i]=null;
+            check(MechaGuide.reportRow("彎道靈巧○",changed)==-1);
+        }
         String title="以在UGE獲得S評價為目標!",intro="UGE會依據研究進度而改變結果。";
         String condition="在「確切的成果」的狀態下進行UGE將獲得「S評價」";
         check(MechaGuide.exam(title,intro,condition,"關閉"));

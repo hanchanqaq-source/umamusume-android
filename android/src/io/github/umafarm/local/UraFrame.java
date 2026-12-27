@@ -13,8 +13,13 @@ final class UraFrame {
     final Ocr ocr;
     final long now;
     private final Map<String,byte[]> patches;
+    private final boolean finalTuningDone;
     UraFrame(Context context,Bitmap b,Ocr ocr,long now,Map<String,byte[]> patches) {
+        this(context,b,ocr,now,patches,false);
+    }
+    UraFrame(Context context,Bitmap b,Ocr ocr,long now,Map<String,byte[]> patches,boolean finalTuningDone) {
         this.context=context;this.b=b;this.ocr=ocr;this.now=now;this.patches=patches;
+        this.finalTuningDone=finalTuningDone;
     }
     int pixel(int x,int y) {return b.getPixel(x,y);}
     private static String clean(String s) {
@@ -27,8 +32,14 @@ final class UraFrame {
     private TrainingHud.Clock clock;
     TrainingHud.Clock ugeClock() throws Exception {
         if(clock==null) {
-            String upper=text(35,139,145,161);
-            clock=TrainingHud.clock(upper,"回合結束後".equals(upper)?text(25,156,146,185):"");
+            if(finalTuningDone) {
+                clock=TrainingHud.finals(text(28,134,137,181),text(163,82,227,118),
+                        text(153,34,373,67),text(230,73,603,103))?
+                        TrainingHud.Clock.FINALS:TrainingHud.Clock.NONE;
+            } else {
+                String upper=text(35,139,145,161);
+                clock=TrainingHud.clock(upper,"回合結束後".equals(upper)?text(25,156,146,185):"");
+            }
         }
         return clock;
     }

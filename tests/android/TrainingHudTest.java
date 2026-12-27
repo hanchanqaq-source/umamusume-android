@@ -8,6 +8,15 @@ public final class TrainingHudTest {
         check(TrainingHud.clock("回合結束後","")==TrainingHud.Clock.NONE);
         check(TrainingHud.clock("","舉辦UGE")==TrainingHud.Clock.NONE);
         check(TrainingHud.clock(null,null)==TrainingHud.Clock.NONE);
+        for(String race:new String[]{"預賽","準決賽","決賽"}) {
+            String goal="於URA決勝系列賽"+race+"獲得第1名";
+            check(TrainingHud.finals("結束","EX","決勝系列賽舉辦中",goal));
+            check(!TrainingHud.finals("","EX","決勝系列賽舉辦中",goal));
+            check(!TrainingHud.finals("結束","EX","",goal));
+            check(!TrainingHud.finals("結束","目標","決勝系列賽舉辦中",goal));
+            check(!TrainingHud.finals("結束","EX","決勝系列賽舉辦中",goal+"?"));
+        }
+        check(!TrainingHud.finals("結束","EX","決勝系列賽舉辦中","於有馬紀念獲得第1名"));
         check(TrainingHud.bonusBand((x,y)->y==755?0xff10dcce:0xffffffff,648));
         for(int center:new int[]{82,195,308,421,534,648}) {
             TrainingHud.Pixel band=(x,y)->(y==756 || y==791)?

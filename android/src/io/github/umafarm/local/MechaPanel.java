@@ -24,6 +24,7 @@ final class MechaPanel {
     }
     // A negative checkpoint latches a submitted decision until a later career page is verified.
     int checkpoint() {return confirmed?-stage-11:pending?-stage-1:stage;}
+    boolean finalTuningDone() {return stage==6 && !pending || stage==5 && confirmed;}
     void acknowledge() {
         if(!pending)return;
         pending=false;confirmed=false;stage++;grid=null;interrupted();

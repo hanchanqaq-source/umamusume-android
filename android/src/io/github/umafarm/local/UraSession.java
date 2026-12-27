@@ -49,7 +49,8 @@ final class UraSession {
         entered=prefs.getBoolean("started",false);
         settings=UraSettings.read(prefs);
         mechanical=settings.scenario==UraScenario.MECHA?new MechaCareer(
-                entered?prefs.getInt("runMechaStage",0):0,settings.policy.focus==1):null;
+                entered?prefs.getInt("runMechaStage",0):0,settings.policy.focus==1,
+                settings.profile==null?"":settings.profile.skills):null;
         skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile,mechanical!=null);
         races=new UraRaces(settings.profile,entered?prefs.getInt("runDebutFans",-1):-1,mechanical!=null);
         int decisions=0;
@@ -245,7 +246,7 @@ final class UraSession {
             return UraStep.stop("角色或剧本设置异常或发生变化，未继续操作");
         if (frame.getWidth()!=720 || frame.getHeight()!=1280) return UraStep.stop("请使用 720 × 1280 竖屏");
         if (colors==null) colors=UraFrame.load(app);
-        UraFrame f=new UraFrame(app,frame,ocr,now,colors);
+        UraFrame f=new UraFrame(app,frame,ocr,now,colors,mechanical!=null && mechanical.finalTuningDone());
         DailyLoading.Reading progress=entered?DailyLoading.career(f::pixel,f::text):null;
         boolean connecting=progress==null && loading(f);
         UraStep step=progress==null?unread(f,connecting):UraStep.waitFor(progress.label(),650);

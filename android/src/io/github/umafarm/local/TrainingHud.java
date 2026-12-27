@@ -67,10 +67,14 @@ final class TrainingHud {
     static boolean exam(String upper,String lower) {
         return "回合結束後".equals(upper) && "舉辦UGE".equals(lower);
     }
-    enum Clock { NONE, COUNTDOWN, EXAM }
+    enum Clock { NONE, COUNTDOWN, EXAM, FINALS }
     static Clock clock(String upper,String lower) {
         if(uge(upper))return Clock.COUNTDOWN;
         return exam(upper,lower)?Clock.EXAM:Clock.NONE;
+    }
+    static boolean finals(String label,String kind,String date,String goal) {
+        return "結束".equals(label) && "EX".equals(kind) && "決勝系列賽舉辦中".equals(date) &&
+                goal!=null && goal.matches("於URA決勝系列賽(?:預賽|準決賽|決賽)獲得第1名");
     }
     static int examIn(String title,String a,String b,String unit) {
         if(!uge(title) || !"回合".equals(unit) || a==null || !a.equals(b) ||
