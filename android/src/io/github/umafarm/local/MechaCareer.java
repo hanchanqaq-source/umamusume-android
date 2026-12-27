@@ -29,8 +29,8 @@ final class MechaCareer {
     private long observed=-1;
     private String candidate="";
 
-    MechaCareer(int saved,boolean stamina,String targets) {
-        panel=new MechaPanel(saved,stamina);
+    MechaCareer(int saved,MechaTuning.Plan strategy,String targets) {
+        panel=new MechaPanel(saved,strategy);
         this.targets=targets;
     }
     void interrupted() {observed=-1;candidate="";panel.interrupted();}

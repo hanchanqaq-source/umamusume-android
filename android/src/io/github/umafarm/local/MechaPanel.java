@@ -9,15 +9,15 @@ final class MechaPanel {
     private static final String[] CHIP={"智力研究","技能靈感","擅長率提升","持久力研究","意志力研究",
             "友情強化","速度研究","力量研究","技能Pt"};
     private static final int[] TINT={0xfbd6d6,0xcfdef8,0xccf3c7};
-    private final boolean stamina;
+    private final MechaTuning.Plan strategy;
     private int stage;
     private boolean pending,confirmed;
     private MechaGrid grid;
     private String candidate="";
     private long since=-1;
 
-    MechaPanel(int saved,boolean stamina) {
-        this.stamina=stamina;
+    MechaPanel(int saved,MechaTuning.Plan strategy) {
+        this.strategy=strategy;
         pending=saved<0;
         confirmed=saved<=-11;
         stage=confirmed?-saved-11:pending?-saved-1:saved;
@@ -119,7 +119,7 @@ final class MechaPanel {
             candidate=key;since=f.now;
         }
         if(f.now-since<100)return UraStep.waitFor("复核"+CORE[tab]+"和机械 EN",150);
-        if(grid==null)grid=new MechaGrid(stage,stamina);
+        if(grid==null)grid=new MechaGrid(stage,strategy);
         int move=grid.observe(tab,en,totals,shown,open,ready);
         if(move==MechaGrid.WAIT)return UraStep.waitFor("等待机械点数、晶片和按钮回执",370);
         if(move==MechaGrid.BLOCK)return unclear("三项总点数和晶片等级是否相符");

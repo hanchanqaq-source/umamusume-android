@@ -6,13 +6,20 @@ class MechaTuningTest {
     static int checks=0;
     static void test(boolean b) {if(!b)throw new AssertionError("check "+checks);checks++;}
     static final int[][] BASE={{3,0,3},{9,3,0},{15,3,0},{15,9,0},{0,15,15},{6,15,15}};
-    static void one(int s,int n,boolean stamina,Random r) {
+    static void one(int s,int n,MechaTuning.Plan plan,Random r) {
         boolean[] avail={true,true,s>=2,true,true,s>=4,true,true,s>=4};
-        MechaTuning p=MechaTuning.recommend(s,n,avail,stamina);
+        MechaTuning p=MechaTuning.recommend(s,n,avail,plan);
         test(p!=null);
+        if(plan==MechaTuning.Plan.EARLY_PAIR) {
+            MechaTuning base=MechaTuning.recommend(s,n,avail,MechaTuning.Plan.STANDARD);
+            if(s==1 && n==11) {
+                test(p.equalsReadback(new int[]{5,4,0,1,0,0,1,0,0},0));
+                test(base.equalsReadback(new int[]{5,4,0,0,2,0,0,0,0},0));
+            } else for(int j=0;j<9;j++)test(p.level(j)==base.level(j));
+        }
         if(n==6*(s+1)) {
             for(int col=0;col<3;col++)test(p.core(col)==BASE[s][col]);
-            if(!stamina)System.out.println(p);
+            if(plan==MechaTuning.Plan.STANDARD)System.out.println(p);
         }
         int sum=0;
         for(int j=0;j<9;j++) {
@@ -20,7 +27,7 @@ class MechaTuningTest {
             test(x>=0 && x<=5 && (avail[j] || x==0));
             sum+=x;
             avail[j]=!avail[j];
-            test(MechaTuning.recommend(s,n,avail,stamina)==null);
+            test(MechaTuning.recommend(s,n,avail,plan)==null);
             avail[j]=!avail[j];
         }
         test(sum==n);
@@ -61,9 +68,10 @@ class MechaTuningTest {
         Random r=new Random(20261227);
         for(int s=0;s<6;s++) {
             boolean[] a={true,true,s>=2,true,true,s>=4,true,true,s>=4};
-            test(MechaTuning.recommend(s,8+6*s,a,false)==null);
-            test(MechaTuning.recommend(s,0,a,false)==null);
-            for(int n=5+s*2;n<=7+s*6;n++)for(int t=0;t<2;t++)one(s,n,t!=0,r);
+            test(MechaTuning.recommend(s,8+6*s,a,MechaTuning.Plan.STANDARD)==null);
+            test(MechaTuning.recommend(s,0,a,MechaTuning.Plan.STANDARD)==null);
+            test(MechaTuning.recommend(s,6+s*6,a,null)==null);
+            for(int n=5+s*2;n<=7+s*6;n++)for(MechaTuning.Plan plan:MechaTuning.Plan.values())one(s,n,plan,r);
         }
         System.out.println("OK "+checks);
     }

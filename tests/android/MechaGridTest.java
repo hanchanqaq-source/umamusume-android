@@ -9,13 +9,13 @@ class MechaGridTest {
     static boolean[] open(int stage,int tab) {
         return new boolean[]{true,true,stage>=(tab==0?2:4)};
     }
-    static void run(int stage,int en,int tab,boolean stamina,Random rng) {
+    static void run(int stage,int en,int tab,MechaTuning.Plan plan,Random rng) {
         boolean[] allowed=new boolean[9];
         int[] cores=new int[3],board=new int[9];
         for(int j=0;j<9;j++)allowed[j]=MechaTuning.unlocked(stage,j);
-        MechaTuning target=MechaTuning.recommend(stage,en,allowed,stamina);
+        MechaTuning target=MechaTuning.recommend(stage,en,allowed,plan);
         check(target!=null);
-        MechaGrid grid=new MechaGrid(stage,stamina);
+        MechaGrid grid=new MechaGrid(stage,plan);
         int n=rng.nextInt(en+1);
         for(int j=0;j<n;j++) {
             int slot=rng.nextInt(9);
@@ -46,7 +46,7 @@ class MechaGridTest {
         check(MechaGrid.points("15pt",15)==15);
         for(String x:new String[]{"6pt","-1pt","05pt","5","1TP","5pt寶石","O5pt","",null})
             check(MechaGrid.points(x,5)<0);
-        MechaGrid g=new MechaGrid(0,true);
+        MechaGrid g=new MechaGrid(0,MechaTuning.Plan.STAMINA);
         int[] zero={0,0,0};
         check(g.observe(0,4,zero,zero,open(0,0),false)==MechaGrid.BLOCK);
         check(g.observe(0,5,zero,zero,open(2,0),false)==MechaGrid.BLOCK);
@@ -55,7 +55,7 @@ class MechaGridTest {
         check(g.observe(1,6,zero,zero,open(0,1),false)==MechaGrid.WAIT);
         Random r=new Random(20261228);
         for(int stage=0;stage<6;stage++)for(int n=5+2*stage;n<=7+6*stage;n++)
-            for(int i=0;i<60;i++)run(stage,n,i%3,(i&1)==1,r);
+            for(int i=0;i<90;i++)run(stage,n,i%3,MechaTuning.Plan.values()[(i/3)%3],r);
         System.out.println("Mechanical core readback, duplicate frames and interrupted reallocation "+checks);
     }
 }

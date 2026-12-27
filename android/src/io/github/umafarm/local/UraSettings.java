@@ -111,10 +111,21 @@ final class UraSettings {
                 (policy.pairGains?" · 中段兼顾耐力和力量":"");
     }
 
+    private boolean splitResearch() {
+        return auto && scenario==UraScenario.MECHA && profile==UraProfile.SPECIAL && policy.focus==0;
+    }
+    MechaTuning.Plan researchPlan(SharedPreferences p) {
+        if(policy.focus==1)return MechaTuning.Plan.STAMINA;
+        // Sessions saved before this variant keep their original choice.
+        if(splitResearch() && (!p.getBoolean("started",false) || p.getBoolean("runSplitResearch",false)))
+            return MechaTuning.Plan.EARLY_PAIR;
+        return MechaTuning.Plan.STANDARD;
+    }
     SharedPreferences.Editor freeze(SharedPreferences.Editor e) {
         for(int i=0;i<5;i++) e.putInt("runGoal"+i,policy.goal(i));
         return e.putString("runScenario",scenario.id).putString("runEdition",profile.id)
                 .putInt("runPace",policy.pace).putBoolean("runAuto",auto).putInt("runFocus",policy.focus)
+                .putBoolean("runSplitResearch",splitResearch())
                 .putInt("runRest",policy.rest).putInt("runRisk",policy.risk)
                 .putBoolean("runPairGains",auto && policy.pairGains);
     }

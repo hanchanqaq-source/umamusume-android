@@ -57,7 +57,7 @@ final class UraSession {
         entered=prefs.getBoolean("started",false);
         settings=UraSettings.read(prefs);
         mechanical=settings.scenario==UraScenario.MECHA?new MechaCareer(
-                entered?prefs.getInt("runMechaStage",0):0,settings.policy.focus==1,
+                entered?prefs.getInt("runMechaStage",0):0,settings.researchPlan(prefs),
                 settings.profile==null?"":settings.profile.skills):null;
         skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile,mechanical!=null);
         races=new UraRaces(settings.profile,entered?prefs.getInt("runDebutFans",-1):-1,mechanical!=null);

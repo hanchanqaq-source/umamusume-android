@@ -8,7 +8,7 @@ import java.util.Arrays;
 final class MechaGrid {
     static final int TAB=10, WAIT=13, BLOCK=14, SUBMIT=0;
     private final int stage;
-    private final boolean staminaBehind;
+    private final MechaTuning.Plan strategy;
     private final int[] levels=new int[9];
     private final boolean[] observed=new boolean[3];
     private int[] totals;
@@ -16,8 +16,8 @@ final class MechaGrid {
     private boolean submitted;
     private MechaTuning plan;
 
-    MechaGrid(int stage,boolean staminaBehind) {
-        this.stage=stage;this.staminaBehind=staminaBehind;
+    MechaGrid(int stage,MechaTuning.Plan strategy) {
+        this.stage=stage;this.strategy=strategy;
     }
     static int points(String text,int max) {
         // The game renders the single zero like a capital O in its small pt labels.
@@ -54,7 +54,7 @@ final class MechaGrid {
         if(plan==null) {
             boolean[] available=new boolean[9];
             for(int j=0;j<9;j++)available[j]=MechaTuning.unlocked(stage,j);
-            plan=MechaTuning.recommend(stage,total,available,staminaBehind);
+            plan=MechaTuning.recommend(stage,total,available,strategy);
             if(plan==null)return BLOCK;
         }
         int step=plan.edit(levels,remaining);

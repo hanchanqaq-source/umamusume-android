@@ -4,6 +4,7 @@ import java.util.Arrays;
 
 /** Pure planning for one inspected UGE screen. No OCR, gestures, purchase or game state. */
 final class MechaTuning {
+    enum Plan { STANDARD, STAMINA, EARLY_PAIR }
     // Read the remaining research level from the live screen. Targets vary by game edition.
     // Wisdom research, hints, specialty / stamina, guts, friendship / speed, power, skill points.
     private static final int W=0,H=1,A=2,S=3,G=4,F=5,V=6,P=7,K=8;
@@ -26,18 +27,22 @@ final class MechaTuning {
             (slot!=A || stage>=2) && (slot!=F && slot!=K || stage>=4);
     }
     // The display must supply the budget and unlocks. Neither comes from an assumed exam grade.
-    static MechaTuning recommend(int stage,int budget,boolean[] available,boolean staminaBehind) {
-        if(stage<0 || stage>5 || available==null || available.length!=9 ||
+    static MechaTuning recommend(int stage,int budget,boolean[] available,Plan plan) {
+        if(plan==null || stage<0 || stage>5 || available==null || available.length!=9 ||
                 budget<1 || budget>7+stage*6)return null;
         for(int j=0;j<9;j++) if(available[j]!=unlocked(stage,j))return null;
-        int chestFirst=staminaBehind?S:G, chestSecond=staminaBehind?G:S;
+        int chestFirst=plan==Plan.STAMINA?S:G, chestSecond=plan==Plan.STAMINA?G:S;
         int[] priority;
         switch(stage) {
             case 0:
                 priority=new int[]{H,H,H,P,P,P,H};
                 break;
             case 1:
-                priority=new int[]{H,H,H,W,W,W,W,H,W,chestFirst,chestFirst,chestFirst,H};
+                // Keep the 9-point head bonus. With 11 EN compare one point
+                // for each frequent research type against the usual pair.
+                priority=plan==Plan.EARLY_PAIR && budget==11
+                        ?new int[]{H,H,H,W,W,W,W,H,W,S,V}
+                        :new int[]{H,H,H,W,W,W,W,H,W,chestFirst,chestFirst,chestFirst,H};
                 break;
             case 2:
             case 3:
