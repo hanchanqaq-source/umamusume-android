@@ -15,6 +15,12 @@ public final class TrainingHudTest {
             check(!TrainingHud.finals("結束","EX","",goal));
             check(!TrainingHud.finals("結束","目標","決勝系列賽舉辦中",goal));
             check(!TrainingHud.finals("結束","EX","決勝系列賽舉辦中",goal+"?"));
+            String[] a={"結束","","決勝系列賽舉辦中",goal,"決勝系列賽舉辦中","EX",race,"達成參賽條件!"};
+            for(int i=-1;i<a.length;i++){
+                String[] v=a.clone();
+                if(i>=0)v[i]=i==1?"G1":i==6?("決賽".equals(race)?"預賽":"決賽"):"";
+                check(TrainingHud.finalRow(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7])==(i==-1));
+            }
         }
         check(!TrainingHud.finals("結束","EX","決勝系列賽舉辦中","於有馬紀念獲得第1名"));
         check(TrainingHud.bonusBand((x,y)->y==755?0xff10dcce:0xffffffff,648));

@@ -31,6 +31,7 @@ final class UraFrame {
 
     // Races, training and skill windows share one clock observation per frame.
     private TrainingHud.Clock clock;
+    boolean finalTuningDone() {return finalTuningDone;}
     TrainingHud.Clock ugeClock() throws Exception {
         if(clock==null) {
             if(finalTuningDone) {

@@ -81,6 +81,13 @@ final class TrainingHud {
         return "結束".equals(label) && "EX".equals(kind) && "決勝系列賽舉辦中".equals(date) &&
                 goal!=null && goal.matches("於URA決勝系列賽(?:預賽|準決賽|決賽)獲得第1名");
     }
+    // In the race list only, the EX badge can move to the selected row.
+    // An explicit, different badge in the header is never a fallback case.
+    static boolean finalRow(String label,String badge,String date,String goal,String rowDate,
+                            String rowBadge,String round,String condition) {
+        return "".equals(badge) && finals(label,rowBadge,date,goal) && date.equals(rowDate) &&
+                "達成參賽條件!".equals(condition) && goal.equals("於URA決勝系列賽"+round+"獲得第1名");
+    }
     static int examIn(String title,String a,String b,String unit) {
         if(!uge(title) || !"回合".equals(unit) || a==null || !a.equals(b) ||
                 !a.matches("[1-9]|1[0-2]"))return -1;

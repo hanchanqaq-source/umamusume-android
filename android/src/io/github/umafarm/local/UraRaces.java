@@ -178,6 +178,17 @@ final class UraRaces {
     private boolean upperRace(UraFrame f)throws Exception {
         return mechanical && f.ugeClock()!=TrainingHud.Clock.NONE && is(f,12,60,151,126,"上場");
     }
+    private boolean finalRow(UraFrame f,String day)throws Exception {
+        if (!mechanical || !f.finalTuningDone() || !day.equals("決勝系列賽舉辦中") ||
+                !DailyNavigation.at(f::pixel,190,95,0x0ce2d6) || !DailyNavigation.at(f::pixel,192,102,0x0ce2d6) ||
+                !DailyNavigation.at(f::pixel,207,97,0x0ce2d6) || !DailyNavigation.at(f::pixel,271,743,0xecb20e) ||
+                !is(f,12,60,151,126,"上場") || !is(f,0,0,142,36,"競賽一覽")) return false;
+        String goal=f.text(230,73,603,103);
+        String stage=goal.equals("於URA決勝系列賽決賽獲得第1名") ?
+                f.text(115,805,175,831) : f.text(80,793,211,832);
+        return TrainingHud.finalRow(f.text(28,134,137,181),f.text(163,82,227,118),
+                f.text(153,34,373,67),goal,day,f.text(268,723,318,754),stage,f.text(369,96,628,135));
+    }
     private int maidenGap(UraFrame f,String day)throws Exception {
         if(profile!=UraProfile.SPECIAL || !mechanical || UraFans.maidenTurns(day)<1 ||
                 !is(f,153,34,373,67,day) || !is(f,91,91,147,122,"回合"))return -1;
@@ -205,7 +216,7 @@ final class UraRaces {
         String category="自选赛";
         int fansBefore=-1;
         String place;
-        if(first && is(f,101,706,189,735,"目標") && (is(f,13,98,143,171,"上場") || upperRace(f))) {
+        if(first && is(f,101,706,189,735,"目標") && (is(f,13,98,143,171,"上場") || upperRace(f) || finalRow(f,day))) {
             category="目标赛";
             place=track(f,320,724,504,757);
         } else if(mechanical && profile==UraProfile.SPECIAL && UraFans.maidenTurns(day)>0) {
