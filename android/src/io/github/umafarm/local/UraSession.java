@@ -15,6 +15,7 @@ final class UraSession {
     private final UraSettings settings;
     private final UraSkills skills;
     private final UraRaces races;
+    private final MechaCareer mechanical;
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
     private final DailyLoading transfer=new DailyLoading();
     private Map<String,byte[]> colors;
@@ -27,6 +28,7 @@ final class UraSession {
         stillSince=0;
         nextHint=0;
         transfer.reset();
+        if(mechanical!=null)mechanical.interrupted();
         if (login && beforeSetup()) setup=null;
         else if (setup!=null) setup.interrupted();
     }
@@ -45,6 +47,7 @@ final class UraSession {
         prefs=app.getSharedPreferences(HISTORY,0);
         entered=prefs.getBoolean("started",false);
         settings=UraSettings.read(prefs);
+        mechanical=settings.scenario==UraScenario.MECHA?new MechaCareer():null;
         skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile);
         races=new UraRaces(settings.profile,entered?prefs.getInt("runDebutFans",-1):-1);
         int decisions=0;
@@ -221,14 +224,18 @@ final class UraSession {
                 setup=new UraSetup(hall,settings.profile,settings.scenario);
             }
             step=setup.read(f);
-            if (titleSent && UraSetup.TITLE.equals(step.msg)) step=UraStep.waitFor("等待登录完成",500);
+            // A transition frame may have no setup action after the title tap.
+            // Let the normal wait and page diagnosis handle it.
+            if (titleSent && step!=null && UraSetup.TITLE.equals(step.msg))
+                step=UraStep.waitFor("等待登录完成",500);
         }
         else if (step==null) {
             if (!underway && submitted==0) step=skills.recover(f);
             if (!underway && step==null) step=setup.intro(f,submitted!=0 && now-submitted<60000);
             if (step!=null && skills.active()) underway=true;
             if (step==null) {
-                step=skills.read(f);
+                if(mechanical!=null)step=mechanical.read(f);
+                if(step==null)step=skills.read(f);
                 if (step==null) step=races.read(f);
                 if (step==null) step=training.read(f);
                 if (step!=null) underway=true;

@@ -4,6 +4,12 @@ package io.github.umafarm.local;
 final class UraEvent {
     private UraEvent() {}
 
+    static boolean mechanicalTutorial(String header,String category,String title,String yes,String no) {
+        return "UGE舉辦剩餘".equals(header) && "主要劇情事件".equals(category) && "教學".equals(title) &&
+                ("聽說明".equals(yes) || "聽説明".equals(yes)) &&
+                ("不聽說明".equals(no) || "不聽説明".equals(no));
+    }
+
     /** One cancellation on entry and one on return. A tap is never a home receipt. */
     static final class MailNotice {
         enum Action { NONE, CHECK, CANCEL, WAIT }

@@ -26,6 +26,14 @@ enum UraScenario {
         return title.equals(text);
     }
 
+    // Only the mechanical confirmation uses this second line. Both lines
+    // must be present. OCR can render each horizontal rule as a CJK one.
+    String confirmedTitle(String first,String subtitle) {
+        if(!matches(first))return "";
+        if(this==NORMAL)return subtitle==null || subtitle.isEmpty()?title:"";
+        return subtitle!=null && subtitle.matches("[一—－ー-]連結夢想的發明[一—－ー-]")?title:"";
+    }
+
     // 0 means unverified, a positive value is the current page.
     int pageNumber(String counter) {
         if(counter==null || !counter.matches("[1-9][0-9]?/[1-9][0-9]?"))return 0;

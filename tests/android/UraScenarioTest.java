@@ -14,6 +14,16 @@ public final class UraScenarioTest {
         check(UraScenario.legacy(null)==UraScenario.NORMAL);
         check(UraScenario.legacy("")==null);
         check(UraScenario.legacy("normal")==null);
+        UraScenario normal=UraScenario.NORMAL, mech=UraScenario.MECHA;
+        check(normal.confirmedTitle(normal.title,"").equals(normal.title));
+        for(String line:new String[]{"一連結夢想的發明一","—連結夢想的發明—"}) {
+            check(mech.confirmedTitle(mech.title,line).equals(mech.title));
+            check(normal.confirmedTitle(mech.title,line).isEmpty());
+            check(normal.confirmedTitle(normal.title,line).isEmpty());
+            check(mech.confirmedTitle(normal.title,line).isEmpty());
+        }
+        for(String invalid:new String[]{null,"","一連結夢想的發明","一連結夢想的發明一!","一其他劇本一"})
+            check(mech.confirmedTitle(mech.title,invalid).isEmpty());
         for(UraScenario s:UraScenario.values()) {
             check(UraScenario.legacy(s.id)==s);
             for(String unread:new String[]{null,"","11","/11","0/11","1/0","11/5","01/11",

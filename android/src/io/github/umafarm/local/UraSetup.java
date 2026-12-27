@@ -16,7 +16,7 @@ final class UraSetup {
         selector=new UraParents(hall,profile);
     }
     private boolean autoPair,sawExcellent,shortened,skippedIntro;
-    private boolean resetPairDialog,disabledRental,acceptedPairDialog;
+    private boolean resetPairDialog,disabledRental,acceptedPairDialog,returnedFromBill;
     private String confirmation="";
     String confirmation() {return confirmation;}
     private UraTeam.Pair parents,pairPreview;
@@ -207,20 +207,37 @@ final class UraSetup {
         return step;
     }
     private UraStep confirm(UraFrame f) throws Exception {
-        String title=f.text(122,119,421,174),mode=f.text(119,184,246,240);
+        String title=scenario==UraScenario.MECHA
+                ?scenario.confirmedTitle(f.text(126,108,374,146),f.text(126,146,376,183))
+                :scenario.confirmedTitle(f.text(122,119,421,174),"");
+        String mode=f.text(119,184,246,240);
         String runner=f.text(166,363,309,410),costume=f.text(169,326,304,370);
         if (!profile.matches(runner,costume)) {
             runner=f.text(168,367,344,408);
             costume=f.text(167,331,385,371);
         }
-        if (scenario!=UraScenario.NORMAL && !scenario.matches(title))
-            title=f.text(122,119,547,174);
         if (!UraEntry.matches(scenario,profile,title,mode,f.green(83,211),runner,costume)) {
             candidate="";
             return UraStep.waitFor(!scenario.matches(title) ? "未核实"+scenario.label+"剧本，未开局" :
                     "核对一般培育和"+profile.label()+"，未开局",390);
         }
-        if (parents==null || deck==null) return UraStep.stop("还未核对编组，请返回双亲页再启动，未扣 TP");
+        if (parents==null || deck==null) {
+            // Resuming before the TP reservation has no usable team in memory.
+            // Dismiss only this exact, unsent bill, then re-read both pages.
+            if(returnedFromBill)return UraStep.waitFor("已取消开局预览，等待支援卡页",380);
+            if(parents!=null || deck!=null || pool!=null || !confirmation.isEmpty())
+                return UraStep.stop("编组核对中断，未提交开局");
+            if(!f.text(145,1149,260,1205).equals("取消") || !f.green(405,1180) ||
+                    !f.text(416,1154,616,1205).startsWith("開始培育") ||
+                    UraEntry.fee(f.text(312,1084,405,1125),f.text(419,1085,494,1127),
+                            f.text(147,1036,554,1080))==0) {
+                candidate="";
+                return UraStep.waitFor("等待核对开局预览与取消按钮，未扣 TP",360);
+            }
+            UraStep back=tap(f,200,1179,"取消开局预览，重新核对双亲和牌组",1050);
+            if(back.kind==UraStep.TAP)returnedFromBill=true;
+            return back;
+        }
         if (!parents.matches(f) || !deck.matches(f)) {
             candidate="";
             return UraStep.waitFor("复核确认页双亲和支援卡是否改变",400);

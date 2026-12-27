@@ -221,7 +221,7 @@ final class UraTraining {
                 f.text(219,614,506,660).matches("[確确]定要休息[並并]且外出[嗎吗]\\?") &&
                 f.text(480,812,558,854).equals("OK");
     }
-    private static boolean option(UraFrame f,int y,int color) {
+    static boolean option(UraFrame f,int y,int color) {
         int mark=0,white=0;
         for (int x=32;x<71;x+=2) for (int v=y-21;v<y+19;v+=2)
             if (close(f.pixel(x,v),color,36)) mark++;

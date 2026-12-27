@@ -3,6 +3,13 @@ package io.github.umafarm.local;
 final class UraEventTest {
     private static void check(boolean value) {if(!value)throw new AssertionError();}
     public static void main(String[] args) {
+        String uge="UGE舉辦剩餘",story="主要劇情事件";
+        check(UraEvent.mechanicalTutorial(uge,story,"教學","聽説明","不聽說明"));
+        check(!UraEvent.mechanicalTutorial("",story,"教學","聽説明","不聽說明"));
+        check(!UraEvent.mechanicalTutorial(uge,story,"教學","明","不明"));
+        check(!UraEvent.mechanicalTutorial(uge,story,"教學","不聽說明","聽說明"));
+        check(!UraEvent.mechanicalTutorial(uge,story,"教學","聽說明","不聽說明並購買"));
+        check(!UraEvent.mechanicalTutorial(uge,story,"教學以外","聽說明","不聽說明"));
         UraEvent.MailNotice m=new UraEvent.MailNotice();
         check(m.observe(true,false,0)==UraEvent.MailNotice.Action.CHECK);
         check(m.observe(false,false,200)==UraEvent.MailNotice.Action.NONE);
