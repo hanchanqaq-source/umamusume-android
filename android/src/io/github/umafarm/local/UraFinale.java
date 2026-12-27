@@ -4,6 +4,7 @@ package io.github.umafarm.local;
  * is legal on a wide frame. The one exception is a fully identified receipt. */
 final class UraFinale {
     static final String CLOSED="机械 · 关闭已获得歌曲通知";
+    static final String SKIPPED="机械 · 跳过闭幕演唱会";
     static final int NONE=0,SHOW=1,ACK=2;
     static final long LIMIT=300000;
     private static final String ENTRY="确认参赛 · 目标赛 決勝系列賽舉辦中 ";
@@ -40,7 +41,12 @@ final class UraFinale {
     static boolean receipt(String title,String message,String button) {
         return "獲得歌曲".equals(title) && "已獲得歌曲".equals(message) && "關閉".equals(button);
     }
+    static boolean concert(String title,String show,String prompt,String left,String right) {
+        return "演唱會確認".equals(title) && "閉幕演唱會".equals(show) &&
+                "確定要前往演唱會嗎?".equals(prompt) && "跳過".equals(left) && "前往演唱會".equals(right);
+    }
     static boolean accepted(int phase,boolean wide,boolean tap,int x,int y,String label) {
+        if(SKIPPED.equals(label))return phase==SHOW && !wide && tap && x==202 && y==919;
         if(!wide)return !CLOSED.equals(label);
         return phase==SHOW && tap && x==640 && y==555 && CLOSED.equals(label);
     }

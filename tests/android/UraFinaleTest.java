@@ -21,6 +21,17 @@ final class UraFinaleTest {
         check(UraFinale.restore(6,prior+"未完成")==UraFinale.NONE);
         check(UraFinale.restore(6,prior+"01:23:45  "+UraFinale.CLOSED+"\n")==UraFinale.ACK);
         check(UraFinale.receipt("獲得歌曲","已獲得歌曲","關閉"));
+        String[] valid={"演唱會確認","閉幕演唱會","確定要前往演唱會嗎?","跳過","前往演唱會"};
+        for(int i=-1;i<5;i++){
+            String[] a=valid.clone();
+            if(i>=0)a[i]="確定";
+            check(UraFinale.concert(a[0],a[1],a[2],a[3],a[4])==(i==-1));
+        }
+        check(!UraFinale.concert(valid[0],valid[1],valid[2],valid[4],valid[3]));
+        check(UraFinale.restore(6,prior+"00:00:03  "+UraFinale.SKIPPED)==UraFinale.NONE);
+        for(int phase=0;phase<3;phase++)for(int mask=0;mask<16;mask++)
+            check(UraFinale.accepted(phase,(mask&1)==0,(mask&2)!=0,(mask&4)!=0?202:518,
+                    (mask&8)!=0?919:918,UraFinale.SKIPPED)==(phase==UraFinale.SHOW && mask==15));
         check(!UraFinale.receipt("獲得歌曲","已獲得歌曲","確定"));
         check(!UraFinale.receipt("獲得歌曲","獲得歌曲","關閉"));
         check(!UraFinale.receipt(null,"已獲得歌曲","關閉"));

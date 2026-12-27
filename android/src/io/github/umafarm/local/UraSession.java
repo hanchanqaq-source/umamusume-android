@@ -17,6 +17,7 @@ final class UraSession {
     private final UraRaces races;
     private final MechaCareer mechanical;
     private final UraFinale finale=new UraFinale();
+    private final UraFinale concert=new UraFinale();
     private volatile int finalePhase;
     boolean mayRotate(){return entered && mechanical!=null && finalePhase!=UraFinale.NONE;}
     boolean validOrientation(boolean wide,UraStep step) {
@@ -42,6 +43,7 @@ final class UraSession {
         nextHint=0;
         transfer.reset();
         finale.interrupted();
+        concert.interrupted();
         if(mechanical!=null)mechanical.interrupted();
         dateSeen=-1;
         if (login && !entered && beforeSetup()) setup=null;
@@ -287,7 +289,27 @@ final class UraSession {
         if(!transition.isEmpty())return transition;
         return "当前画面还没有可确认的操作";
     }
+    // Repeat completions may ask whether to attend in portrait, instead of
+    // rotating directly into the show. Only after the three race receipts.
+    private UraStep concert(UraFrame f) throws Exception {
+        if(!mayRotate() || finalePhase!=UraFinale.SHOW || !f.green(225,326) || !f.green(574,326) ||
+                !f.text(253,297,479,356).equals("演唱會確認")) {
+            concert.interrupted();
+            return null;
+        }
+        boolean verified=DailyNavigation.at(f::pixel,202,955,0x615c7d) &&
+                DailyNavigation.at(f::pixel,518,955,0x346a00) &&
+                DailyNavigation.at(f::pixel,81,917,0xf3f2f5) && DailyNavigation.at(f::pixel,320,917,0xffffff) &&
+                f.green(404,917) && f.green(630,917) &&
+                UraFinale.concert(f.text(267,299,456,354),f.text(177,644,545,740),
+                        f.text(210,780,504,854),f.text(142,890,267,953),f.text(398,886,645,949)) &&
+                f.alt(126,891,273,949).equals("跳過") && f.alt(409,891,620,942).equals("前往演唱會");
+        if (!concert.ready(f.now,verified))
+            return UraStep.waitFor(verified?"复核闭幕演唱会的跳过按钮":"闭幕演唱会按钮未核实，未点击",330);
+        return UraStep.tap(202,919,UraFinale.SKIPPED,1450);
+    }
     private UraStep ending(UraFrame f) throws Exception {
+        concert.interrupted();
         if(!mayRotate())return UraStep.stop("当前不是已核实的机械结尾，横屏未操作");
         if(finale.expired(f.now))return UraStep.stop("结尾横屏持续超过 5 分钟，保留本局");
         if(stillSince==0)stillSince=f.now;
@@ -315,6 +337,8 @@ final class UraSession {
         if (progress==null && (!entered || rejoining)) progress=DailyLoading.read(f::pixel,f::alt);
         boolean connecting=progress==null && loading(f);
         UraStep step=dateNotice(f,progress==null && !connecting);
+        if (step==null && progress==null && !connecting) step=concert(f);
+        else concert.interrupted();
         if (step==null) step=progress==null?unread(f,connecting):UraStep.waitFor(progress.label(),650);
         if (step==null && !connecting && rejoining) {
             step=setup.login(f);
