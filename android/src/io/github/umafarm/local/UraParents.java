@@ -1,14 +1,21 @@
 package io.github.umafarm.local;
 
-/** Read-only observations during setup. Never change a slot or dismiss a detail page. */
+/** Observe by default. Automatic matching requires a fresh runner confirmation. */
 final class UraParents {
     private final UraLineup.Plan plan;
+    private final HallBook hall;
+    private UraParentPicker picker;
+    private boolean armed;
     private UraTeam.Pair preview;
     private String prior="",summary="";
     private long seen;
-    void interrupted() {preview=null;prior="";seen=0;}
+    void interrupted() {preview=null;prior="";seen=0;if(picker!=null)picker.interrupted();}
+    void arm() {if(plan!=null && picker==null)armed=true;}
+    boolean complete(UraTeam.Pair pair) {return !armed || picker!=null && picker.confirmed(pair);}
+    boolean selecting() {return picker!=null && !picker.done();}
 
     UraParents(HallBook hall,UraProfile profile) {
+        this.hall=hall;
         plan=UraLineup.automatic(hall,profile);
     }
 
@@ -16,13 +23,23 @@ final class UraParents {
 
     // Require both recognizers on the parent. On smaller ancestor text use
     // two different crops, and reject an explicit conflicting second reading.
-    private static UraLineage side(UraFrame f,int side) throws Exception {
+    static UraLineage side(UraFrame f,int side) throws Exception {
         return UraLineage.read(side,f::pixel,(x,second)->{
-            if(!second)return f.text(x-19,812,x+19,830);
+            // Narrow an unreadable crop to exclude the adjacent red factor.
+            // Never override a complete (even conflicting) attribute.
+            if(!second) {
+                String name=f.text(x-19,812,x+19,830);
+                return attribute(name)?name:f.text(x-17,812,x+17,830);
+            }
             String alternate=f.alt(x-18,812,x+20,830);
-            if(x==64 || x==404 || alternate.matches("速度|持久力|力量|意志力|智力"))return alternate;
+            if(attribute(alternate))return alternate;
+            alternate=f.alt(x-16,812,x+16,830);
+            if(x==64 || x==404 || attribute(alternate))return alternate;
             return f.text(x-17,812,x+17,830);
         });
+    }
+    private static boolean attribute(String name) {
+        return name.matches("速度|持久力|力量|意志力|智力");
     }
 
     private void observe(UraFrame f,UraTeam.Pair pair) throws Exception {
@@ -35,7 +52,13 @@ final class UraParents {
             if(!left.isEmpty() && !right.isEmpty() &&
                     !(a.equals(left) && b.equals(right) || a.equals(right) && b.equals(left)))
                 text+="\n本体蓝因子与建议不同";
-            text="马库建议（未自动替换） · "+plan.first.label()+" ＋ "+plan.second.label()+"\n"+text;
+            if(picker!=null && picker.applied())
+                text="已核对本人双亲 · "+plan.first.label()+" ＋ "+plan.second.label()+"\n"+
+                        text.replace("，个体待核对","");
+            else {
+                text="马库建议（未自动替换） · "+plan.first.label()+" ＋ "+plan.second.label()+"\n"+text;
+                if(picker!=null && !picker.fallback().isEmpty())text+="\n沿用原编组 · "+picker.fallback();
+            }
         }
         summary=pair.same(preview) && text.equals(prior) && f.now>seen && f.now-seen<=5500 ? text : "";
         preview=pair;
@@ -43,12 +66,23 @@ final class UraParents {
         seen=f.now;
     }
 
-    UraStep read(UraFrame f) throws Exception {
+    static UraTeam.Pair pairPage(UraFrame f) throws Exception {
         UraTeam.Pair active=UraTeam.pair(f);
-        if (active!=null && f.green(250,1070) && f.text(3,148,188,198).contains("選擇繼承")
+        return active!=null && f.green(250,1070) && f.text(3,148,188,198).contains("選擇繼承")
                 && f.text(36,683,153,724).equals("第1人")
                 && f.text(368,683,477,724).equals("第2人")
-                && f.text(315,1050,402,1100).equals("繼續")) {
+                && f.text(315,1050,402,1100).equals("繼續")?active:null;
+    }
+
+    UraStep read(UraFrame f) throws Exception {
+        if(selecting())return picker.read(f);
+        UraTeam.Pair active=pairPage(f);
+        if (active!=null) {
+            if(armed && picker==null) {
+                picker=new UraParentPicker(hall,plan,active);
+                return picker.read(f);
+            }
+            if(!complete(active))return UraStep.waitFor("双亲编组和核对结果不一致，未开局",400);
             observe(f,active);
         } else if (plan!=null && f.green(43,50) && f.green(288,549) && f.green(112,615)) {
             // Only provide feedback when the user opens a matching detail.

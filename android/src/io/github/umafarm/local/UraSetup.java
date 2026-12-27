@@ -6,11 +6,17 @@ final class UraSetup {
     private final UraScenario scenario;
     private final UraRoster roster=new UraRoster();
     private final UraParents selector;
+    private final boolean matchParents;
+    private boolean checkedRunner,returnedToRunner,returnedToPair;
     private UraDeckPool pool;
     UraSetup(HallBook hall,UraProfile profile) {
         this(hall,profile,UraScenario.NORMAL);
     }
     UraSetup(HallBook hall,UraProfile profile,UraScenario scenario) {
+        this(hall,profile,scenario,false);
+    }
+    UraSetup(HallBook hall,UraProfile profile,UraScenario scenario,boolean matchParents) {
+        this.matchParents=matchParents;
         this.profile=profile;
         this.scenario=scenario;
         selector=new UraParents(hall,profile);
@@ -140,6 +146,10 @@ final class UraSetup {
                 return UraStep.waitFor("已见相性◎，等待双亲头像和继续按钮",350);
             }
             if(!active.same(pairPreview)) candidate="";
+            if(!selector.complete(active)) {
+                candidate="";
+                return UraStep.waitFor("等待本人双亲的编组回执，未开局",400);
+            }
             pairPreview=active;
             UraStep step=tap(f,356,1078,autoPair?"自动双亲 · 相性◎":"当前双亲 · 相性◎",1200);
             if (step.kind==UraStep.TAP)parents=active;
@@ -243,7 +253,7 @@ final class UraSetup {
             if(back.kind==UraStep.TAP)returnedFromBill=true;
             return back;
         }
-        if (!parents.matches(f) || !deck.matches(f)) {
+        if (!selector.complete(parents) || !parents.matches(f) || !deck.matches(f)) {
             candidate="";
             return UraStep.waitFor("复核确认页双亲和支援卡是否改变",400);
         }
@@ -414,6 +424,7 @@ final class UraSetup {
         return s;
     }
     UraStep read(UraFrame f) throws Exception {
+        if(selector.selecting())return selector.read(f);
         if(parents==null && pool==null && f.green(412,832) && f.green(636,832)
                 && f.text(242,386,487,442).equals("確認自動選擇"))return autoDialog(f);
         UraStep entry=login(f);
@@ -430,6 +441,21 @@ final class UraSetup {
         }
         UraStep guideStep=guidePrompt(f,panels,null);
         if (guideStep!=null) return guideStep;
+        // A pre-TP restart may land on an in-progress draft. Re-enter via
+        // the runner page so a partial selection never bypasses both checks.
+        if(matchParents && !checkedRunner && (UraParentGrid.showing(f,0) || UraParentGrid.showing(f,1))) {
+            if(returnedToPair)return UraStep.waitFor("等待本人列表返回双亲页",410);
+            UraStep back=tap(f,76,1077,"退出上次未决定的本人列表，重新核对双亲",1170);
+            if(back.kind==UraStep.TAP)returnedToPair=true;
+            return back;
+        }
+        if(matchParents && !checkedRunner && UraParents.pairPage(f)!=null) {
+            if(returnedToRunner || !f.text(35,1054,115,1102).equals("返回"))
+                return UraStep.waitFor("等待从双亲页返回核对主马",410);
+            UraStep back=tap(f,76,1077,"开局前返回核对主马和衣装",1120);
+            if(back.kind==UraStep.TAP)returnedToRunner=true;
+            return back;
+        }
         UraStep choice=selector.read(f);
         if(choice!=null)return choice;
         if (f.text(6,148,151,197).equals("編組支援")) return cards(f);
@@ -437,8 +463,14 @@ final class UraSetup {
         if (f.text(14,149,184,197).equals("選擇培育賽馬娘")) {
             boolean selected=profile.matches(f.text(40,408,154,442),f.text(42,386,155,415))
                     || profile.matches(f.text(36,411,194,444),f.text(38,385,211,416));
-            if(selected && f.green(255,1072) && f.text(304,1049,410,1106).equals("繼續"))
-                return tap(f,360,1079,profile.label(),1110);
+            if(selected && f.green(255,1072) && f.text(304,1049,410,1106).equals("繼續")) {
+                UraStep step=tap(f,360,1079,profile.label(),1110);
+                if(matchParents && step.kind==UraStep.TAP) {
+                    checkedRunner=true;
+                    selector.arm();
+                }
+                return step;
+            }
             candidate="";
             return selected?UraStep.waitFor("等待角色确认按钮",380):roster.find(f,profile);
         }

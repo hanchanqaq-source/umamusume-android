@@ -68,11 +68,24 @@ final class UraTeam {
         boolean same(Pair other) {
             return other!=null && similar(first,other.first,12) && similar(second,other.second,12);
         }
+        boolean keeps(Pair other,int slot) {
+            return other!=null && (slot==0?similar(first,other.first,12):slot==1 && similar(second,other.second,12));
+        }
+        boolean shows(int slot,int[] portrait) {
+            return slot>=0 && slot<=1 && similar(slot==0?first:second,portrait,24);
+        }
         boolean matches(UraFrame f) {
             return similar(first,sample(f,81,564,80,80),26)
                     && similar(second,sample(f,419,562,80,80),26);
         }
     }
+
+    // The score baseline is below the portrait. Match its central area to
+    // the new slot only after the individual detail and the selection ring.
+    static int[] parentArt(UraFrame f,int x,int scoreY) {
+        return sample(f,x-39,scoreY-116,79,79);
+    }
+    static boolean sameArt(int[] first,int[] second) {return similar(first,second,16);}
 
     static Pair pair(UraFrame f) {
         int a=f.pixel(38,690),b=f.pixel(377,695);

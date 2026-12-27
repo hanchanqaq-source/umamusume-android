@@ -20,6 +20,19 @@ final class UraStep {
     static UraStep tap(int x,int y,String msg,int delay) {
         return new UraStep(TAP,x,y,x,y,95,msg,delay);
     }
+    static UraStep inspectParent(int x,int y,String msg) {
+        return new UraStep(TAP,x,y,x,y,850,msg,900);
+    }
+    static UraStep scrollParents(int shift,String msg) {
+        if(shift==0 || shift==Integer.MIN_VALUE)throw new IllegalArgumentException();
+        boolean far=Math.abs(shift)>=920;
+        int from=shift>0?947:718;
+        int distance=far?229:Math.min(195,Math.max(74,Math.abs(shift)));
+        int to=from-(shift>0?distance:-distance);
+        // Use inertia only far from the target. Stop small corrections under
+        // the same pointer, then require stationary scores and thumb again.
+        return new UraStep(SWIPE,355,from,355,to,far?155:505,msg,far?3000:610,false,far?0:485);
+    }
     static UraStep displayToggle(int x,String msg) {
         return new UraStep(TAP,x,988,x,988,155,msg,1030);
     }

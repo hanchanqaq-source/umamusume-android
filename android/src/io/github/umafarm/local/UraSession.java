@@ -358,7 +358,7 @@ final class UraSession {
                 catch(java.io.IOException | IllegalArgumentException | SecurityException invalid) {
                     hall=new HallBook();
                 }
-                setup=new UraSetup(hall,settings.profile,settings.scenario);
+                setup=new UraSetup(hall,settings.profile,settings.scenario,settings.auto);
             }
             step=setup.read(f);
             // A transition frame may have no setup action after the title tap.

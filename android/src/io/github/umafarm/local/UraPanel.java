@@ -136,7 +136,7 @@ final class UraPanel {
         custom.addView(copy,h.full(9));
         LinearLayout detail=h.card(pilot,WHITE);
         h.label(detail,"双亲、支援和技能",17,INK,true,0);
-        h.label(detail,"按当前角色的距离和前列技能推荐双亲，优先耐力三星。开局核对相性◎，从现有完整牌组中优先选 2 速、2 耐、1 力、1 智。",14,MUTED,false,6);
+        h.label(detail,"自动模式从本人马库配双亲，优先耐力三星和前列技能。开局核对相性◎。从完整牌组中优先选 2 速、2 耐、1 力、1 智。",14,MUTED,false,6);
         detail.addView(h.button("查看推荐双亲与 9 项目标技能",GREEN,PALE,v->lineup()),h.full(9));
         LinearLayout result=h.card(pilot,WHITE);
         h.label(result,"这匹马的近期结果",17,INK,true,0);
@@ -317,7 +317,7 @@ final class UraPanel {
         UraProfile profile=UraSettings.selected(p);
         if(profile==null)return;
         show("前列"+profile.distance+" · 双亲与技能",UraLineup.suggest(h.hall,profile)+
-                "\n\n这是本机马库的配对建议。开局沿用游戏里相性◎的双亲，不会自动换入这两匹。同名时请按评分、本体蓝因子和技能白因子核对。实际编组见本局记录。"+
+                "\n\n自动模式从选马页核对角色后，在本人列表按评分找人，核对衣装、本体蓝因子和目标白因子，不租借。列表需关闭筛选和显示因子，按登记日期升序。没有可核对的推荐组合或排序不符时优先保留原相性◎编组。更换后缺回执会在扣 TP 前暂停。DIY 沿用原编组规则。"+
                 "\n\n支援卡比较已存的完整牌组，兼顾耐力、目标技能提示和等级。整组隐藏等级时，只接受六张均能核实卡名和版本的满突 SSR，确认页再核对一次。满突不等于满级。跨组搭配只作建议，不覆盖你的编组。"+
                 "\n\n前列优先\n"+SkillPlan.CORE[1]+"\n\n"+profile.distance+"优先\n"+SkillPlan.distance(profile.mask)+
                 "\n\n通用\n彎道靈巧○、直線靈巧、豎起尾巴"+

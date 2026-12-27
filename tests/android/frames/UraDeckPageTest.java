@@ -1,7 +1,7 @@
 package io.github.umafarm.local;
 
 /** Compile separately with the real UraTeam. No bitmap, OCR, or game assets. */
-final class UraFrame {
+final class DeckFrame extends UraFrame {
     int slot=11, extra=-1, ribbon=0x29c4e7, offset=670;
     boolean broken, arrow=true;
     int[] marks;
@@ -30,7 +30,7 @@ final class UraDeckPageTest {
         if (!condition) throw new AssertionError();
     }
     public static void main(String[] args) throws Exception {
-        UraFrame f=new UraFrame();
+        DeckFrame f=new DeckFrame();
         for (int i=1;i<=11;i++) {
             f.slot=i;
             f.ribbon=0x4ac84a;
@@ -60,7 +60,7 @@ final class UraDeckPageTest {
         gems(f,true);
         System.out.println("URA saved decks, browse-only preset, missing arrows and hidden levels OK");
     }
-    private static void emptyFriend(UraFrame f) {
+    private static void emptyFriend(DeckFrame f) {
         f.marks=new int[720*1280];
         for(int x=145;x<=445;x+=60)f.marks[213*720+x]=0x4ac84a;
         for(int i=0;i<11;i++)f.marks[984*720+280+16*i]=i==1?0x9bde18:0x794016;
@@ -86,7 +86,7 @@ final class UraDeckPageTest {
         expect(!UraTeam.emptyFriend(f));
         f.marks=null;
     }
-    private static void gems(UraFrame f,boolean confirm) {
+    private static void gems(DeckFrame f,boolean confirm) {
         int[] xs=confirm?new int[]{49,158,266,375,484,592}:new int[]{67,279,491,67,279,490};
         int[] ys=confirm?new int[]{906,906,906,906,906,890}:new int[]{505,505,505,779,779,754};
         f.marks=new int[720*1280];

@@ -27,6 +27,7 @@ final class UraProgressTest {
                 "回查技能 · 尚余 1234","扫描技能 · 已收录 2\n其他","勾选已核对 · 余 81 Pt","",null})
             check(UraProgress.skill(11,text).equals("点此停止\n第 11 步"));
         check(UraProgress.phase("等待机械调整").equals("调校"));
+        check(UraProgress.phase("双亲 · 核对本体蓝因子和目标白因子").equals("双亲"));
         check(UraProgress.label(2,1200,"游戏启动 33.3%").equals("点此停止\n启动 33%"));
         check(UraProgress.label(2,6100,"游戏启动 100.0%").equals("点此停止\n启动 100%"));
         check(!UraProgress.label(2,6100,"游戏启动 101.0%").contains("101"));

@@ -45,6 +45,7 @@ final class UraProgress {
     }
     static String phase(String text) {
         String s=text==null?"":text;
+        if(s.contains("双亲"))return "双亲";
         if(s.contains("资料下载"))return "下载";
         if(s.contains("日期变更"))return "换日";
         if(s.contains("资料更新") || s.contains("游戏启动") || s.contains("返回标题"))return "重登";
@@ -67,7 +68,6 @@ final class UraProgress {
         if(s.contains("因子"))return "因子";
         if(s.contains("技能") || s.contains("习得"))return "技能";
         if(s.contains("支援") || s.contains("牌组"))return "卡组";
-        if(s.contains("双亲"))return "双亲";
         if(s.contains("结算"))return "结算";
         if(s.contains("确认") || s.contains("复核") || s.contains("核对"))return "核对";
         return "识别";
