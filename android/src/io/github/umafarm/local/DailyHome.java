@@ -10,9 +10,10 @@ final class DailyHome {
         int c=b.getPixel(x,y);
         return Math.abs(((c>>>16)&255)-red)<24 && Math.abs(((c>>>8)&255)-green)<24 && Math.abs((c&255)-blue)<24;
     }
-    static int[] raceTab(Bitmap b,int job) {
-        if ((job==ARENA || job==RACE || job==LEGEND) && tone(b,506,1255,155,155,174) &&
-                tone(b,580,1250,239,238,241)) return new int[]{525,1220};
+    static int[] raceTab(Bitmap b,Ocr o,int job) throws Exception {
+        if ((job==ARENA || job==RACE || job==LEGEND) && tone(b,580,1250,239,238,241) &&
+                (tone(b,506,1255,155,155,174) ||
+                DailyNavigation.raceLabel(b::getPixel,(x,y,r,h)->o.readCaption(b,x,y,r,h)))) return new int[]{525,1220};
         return null;
     }
     static int[] locate(Bitmap b,Ocr o,int job,boolean mail) throws Exception {
@@ -26,14 +27,16 @@ final class DailyHome {
                 !(o.readEvent(b,2,1242,125,1266).matches("[編编][組组][強强]化") ||
                   o.readEvent(b,623,1238,682,1269).matches("[轉转]蛋"))) return null;
         if (job==SHOP) {
-            if (!tone(b,230,1080,119,57,27) || !tone(b,240,1095,230,230,230) || !tone(b,230,1099,255,255,255)) return null;
+            boolean standard=tone(b,230,1080,119,57,27) && tone(b,240,1095,230,230,230)
+                    && tone(b,230,1099,255,255,255);
+            if (!standard && !DailyNavigation.festivalCart(b::getPixel)) return null;
             if ("限定".equals(o.readCaption(b,214,1031,278,1067)) &&
                     "限定".equals(o.readCaption(b,214,1034,272,1062))) return new int[]{242,1095};
             // No confirmed badge. Defer only for this session, as another sale can open later.
             return new int[]{0,0};
         }
         if (job==CLUB && tone(b,42,1086,121,62,30) && tone(b,66,1072,249,159,16)) return new int[]{65,1090};
-        if (job!=REWARD && job!=EVENT) return raceTab(b,job);
+        if (job!=REWARD && job!=EVENT) return raceTab(b,o,job);
         if (mail && tone(b,647,909,223,101,126) && tone(b,628,916,254,254,254)) return new int[]{651,917};
         if (!mail && tone(b,653,819,255,255,255) && tone(b,651,826,255,255,255)) return new int[]{653,826};
         return null;

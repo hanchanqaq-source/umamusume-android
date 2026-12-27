@@ -180,6 +180,7 @@ final class UraSetup {
         return UraStep.waitFor("仅允许 15 或 30 TP，未核实费用和余额，不使用宝石",420);
     }
     private boolean returnedHome;
+    private int trailersSent;
     private UraStep fromDaily(UraFrame f,DailyPanels panels) throws Exception {
         if (returnedHome || guide!=0 || parents!=null || pool!=null) return null;
         String source=DailyNavigation.source(720,1280,f::pixel,
@@ -213,6 +214,16 @@ final class UraSetup {
         }
         if (panels.loginCalendar()) return tap(f,656,1214,"今日登录奖励 · 继续",1500);
         if (panels.loginReceipt()) return tap(f,656,1214,"登录奖励已到账 · 继续",1210);
+        if (guide==0 && parents==null && pool==null) {
+            DailyFlow.Step trailer=panels.trailer(0);
+            if (trailer!=null) {
+                int flag=1<<trailer.value;
+                if ((trailersSent & flag)!=0) return UraStep.waitFor("已点登录宣传片快进，等待离开",430);
+                UraStep step=tap(f,trailer.x,trailer.y,trailer.key,1400);
+                if (step.kind==UraStep.TAP) trailersSent|=flag;
+                return step;
+            }
+        }
         if (f.green(24,74) && f.text(264,36,462,88).equals("最後確認")) return confirm(f);
         if (f.green(390,917) && f.text(291,302,425,356).equals("作戰") &&
                 f.text(405,749,490,804).equals("前列A") && f.text(451,895,591,944).equals("決定")) {

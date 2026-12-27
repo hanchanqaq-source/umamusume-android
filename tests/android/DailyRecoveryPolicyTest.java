@@ -12,6 +12,7 @@ public final class DailyRecoveryPolicyTest {
         return page;
     }
     private static void consecutiveNotices(DailyChecklist d) throws Exception {
+        premium(d);
         int[][] points={{96,405,0x84d00a},{553,411,0x7fcd0a},{637,827,0x93d404},
                 {115,817,0xfbfafc},{87,851,0xe8e5ed},{612,860,0x89ce04}};
         String[] lines={"訓練通行證","訓練通行證的統計期間就快重置了！","關閉","前往訓練通行證"};
@@ -44,6 +45,40 @@ public final class DailyRecoveryPolicyTest {
             check(!flow.eligible(pass,d,15) && flow.attempted==0 && flow.beforeFirstJob());
             check(flow.eligible(new Step(HOME,ARENA,525,1220,0,"竞技场"),d,15));
         }
+    }
+    private static void premium(DailyChecklist d) throws Exception {
+        int[][] points={{96,405,0x84d00a},{553,411,0x7fcd0a},{637,827,0x93d404},{115,817,0xfbfafc},
+                {87,851,0xe8e5ed},{612,860,0x89ce04},{203,871,0x625d7d},{517,871,0x346a00}};
+        String[] words={"可購買高級通行證","高級通行證","現在可以購買高級通行證了！","購買","取消","取消"};
+        DailyNavigation.Text caption=(x,y,r,b)->y==384?words[0]:y==633?words[1]:y==728?words[2]:
+                y==810?words[3]:y==811?words[4]:"";
+        DailyPanels p=new DailyPanels((x,y)->{
+            for(int[] pt:points) if(pt[0]==x && pt[1]==y) return pt[2];
+            return 0;
+        },(x,y,r,b)->y==811?words[5]:"",caption);
+        check(p.premiumInvitation() && !p.passReminder() && !p.downloadTimeout() && p.saleNotice()==0);
+        for(int[] pt:points) {
+            int old=pt[2];pt[2]=0;check(!p.premiumInvitation());pt[2]=old;
+        }
+        for(int i=0;i<words.length;i++) {
+            String old=words[i];
+            for(String bad:new String[]{"確認購買","消耗寶石","同意","",i==3?"取消":"購買"}) {
+                words[i]=bad;
+                check(!p.premiumInvitation());
+            }
+            words[i]=old;
+        }
+        DailyFlow flow=new DailyFlow();
+        Step decline=DailyRecovery.declinePass(ARENA);
+        check(decline.x==202 && decline.y==834);
+        for(int x:new int[]{360,518,519})check(!flow.eligible(new Step(CLOSE_NOTICE,ARENA,x,834,3,decline.key),d,15));
+        check(!flow.pair(decline,d,15,100,130));
+        flow.interrupted();
+        check(!flow.pair(DailyRecovery.declinePass(ARENA),d,15,350,390));
+        check(flow.pair(DailyRecovery.declinePass(ARENA),d,15,800,850));
+        flow.submitted(decline);
+        check(!flow.eligible(decline,d,15) && flow.beforeFirstJob());
+        check(flow.eligible(DailyRecovery.passReminder(ARENA),d,15));
     }
     private static void failedNotice(DailyChecklist d) throws Exception {
         String[] lines={"公告","關閉","連線發生錯誤。","請在連線環境良好的地方再試一次。"};

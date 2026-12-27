@@ -1515,7 +1515,7 @@ public final class FarmService extends AccessibilityService {
                     action.type==DailyFlow.EVENT_SCROLL ? "读取任务进度" :
                     action.type==DailyFlow.EVENT_LIMITED ? "打开限定任务" :
                     action.type==DailyFlow.EVENT_BACK || action.type==DailyFlow.EVENT_EXIT ? "读完 · 核对返回" :
-                    action.type==DailyFlow.LOGIN_GIFT ? "登录奖励 · 核对已获得提示" :
+                    action.type==DailyFlow.LOGIN_GIFT ? "登录 · 核对"+action.key :
                     action.type==DailyFlow.START_TITLE ? "游戏标题 · 核对开始" :
                     action.type==DailyFlow.WRONG_RACE ? "赛事与目标不符" :
                     action.job==DailyChecklist.RACE && action.type>=DailyFlow.COURSE ? "核对"+flow.flow.race.hint() :
@@ -1625,7 +1625,7 @@ public final class FarmService extends AccessibilityService {
                         action.type==DailyFlow.UNREAD_CANCEL ? "已取消邮件提醒，继续日常" :
                         action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 已点关闭，重新识别页面" :
                         action.type==DailyFlow.SHOP_CANCEL ? "特卖未兑换 · 等待返回商品列表" :
-                        action.type==DailyFlow.LOGIN_GIFT ? "登录奖励已显示，继续核对" :
+                        action.type==DailyFlow.LOGIN_GIFT ? action.key+" · 已点快进，继续核对" :
                         action.type==DailyFlow.START_TITLE ? "已点开始，等待进入游戏" :
                         action.type==DailyFlow.RETURN_HOME ? action.key+" · 返回主页，准备"+DailyChecklist.NAMES[action.job] :
                         action.type==DailyFlow.OFFER_OPEN ? "前往限时特卖，核对商品和金币" :

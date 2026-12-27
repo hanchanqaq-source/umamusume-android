@@ -47,8 +47,9 @@ final class DailyPanels {
                 label(600,38,704,85).equals("社團選單");
     }
     boolean clubRaceTab() throws Exception {
-        return at(506,1255,0x9b9bae) && at(580,1250,0xefeef1) && clubLobby() &&
-                read(496,1238,554,1264).equals("競賽");
+        return at(580,1250,0xefeef1) && clubLobby() &&
+                (at(506,1255,0x9b9bae) && read(496,1238,554,1264).equals("競賽") ||
+                        DailyNavigation.raceLabel(pixels,caption));
     }
     boolean clubHome() throws Exception {
         return at(271,1246,0x2facf5) && at(422,1251,0x24a4f8) && clubLobby() &&
@@ -197,6 +198,33 @@ final class DailyPanels {
     static Step loginCalendar(int job) {
         return new Step(LOGIN_GIFT,job,656,1214,1,"今日登录奖励");
     }
+    static Step loginPreview(int job) {
+        return new Step(LOGIN_GIFT,job,656,1214,2,"快进角色宣传片");
+    }
+    static Step loginCards(int job) {
+        return new Step(LOGIN_GIFT,job,656,1214,3,"快进支援卡宣传片");
+    }
+    // Full-screen runner previews can stay on their last frame indefinitely.
+    // Check the two chevrons AND the stop bar, not just a round white control.
+    private boolean fastForwardGlyph() {
+        if (!hasFastForward() || !at(631,1214,0xffffff) || !at(678,1214,0xf8f8f8)
+                || !at(653,1187,0xffffff) || !at(653,1242,0xf8f8f8)) return false;
+        for (int x:new int[]{641,653,667})
+            if (!at(x,1204,0xb86f3a) || !at(x,1224,0x82461b)) return false;
+        for (int x:new int[]{648,659})
+            if (!at(x,1204,0xffffff) || !at(x,1214,0x9c5b2a)) return false;
+        return true;
+    }
+    Step trailer(int job) throws Exception {
+        if (!fastForwardGlyph()) return null;
+        if (label(126,58,587,126).equals("高級轉蛋舉辦中!")
+                && label(289,1096,440,1138).equals("固有技能")
+                && label(595,835,674,874).equals("附贈")) return loginPreview(job);
+        if (label(361,94,689,173).equals("轉蛋舉辦中!")
+                && label(12,973,85,1018).equals("SSR")
+                && label(367,972,439,1018).equals("SSR")) return loginCards(job);
+        return null;
+    }
     boolean loginCalendar() throws Exception {
         return hasFastForward() && label(89,757,302,801).contains("今天的登入獎勵");
     }
@@ -209,15 +237,44 @@ final class DailyPanels {
         }
         return white>=555 && ink>=28;
     }
+    private boolean pale(int x,int y) {
+        int c=pixels.getPixel(x,y);
+        return (c>>16&255)>=194 && (c>>8&255)>=194 && (c&255)>=194;
+    }
     boolean loginReceipt() throws Exception {
         if (!hasFastForward()) return false;
-        for(int x:new int[]{83,625}) {
-            int c=pixels.getPixel(x,697);
-            if ((c>>16&255)<194 || (c>>8&255)<194 || (c&255)<194) return false;
+        if (pale(83,697) && pale(625,697) &&
+                label(181,694,546,733).matches("已[獲获]得以上[內内]容") &&
+                label(184,669,547,709).length()>=2) return true;
+        // Extra reward rows can move the receipt down. Reuse the line contrast
+        // from DailyTextReader, confined to the pale login panel. The detected
+        // text only confirms the page. It never changes where we tap.
+        if (!fastForwardGlyph()) return false;
+        int start=-1,end=0,previous=-1,reads=0;
+        for (int y=580;y<=960;y++) {
+            int ink=0,light=0;
+            if (pale(83,y) && pale(625,y)) for (int x=182;x<546;x+=2) {
+                int c=pixels.getPixel(x,y),g=c>>8&255;
+                if (g>200) light++;
+                if (g<142 && (c&255)<158 && (c>>16&255)<178) ink++;
+            }
+            if (ink>=2 && light>90) {
+                if (start<0) start=y;
+                end=y;
+            } else if (start>=0 && y-end>=3) {
+                if (end-start>=13 && end-start<=33) {
+                    int middle=(start+end)/2;
+                    if (previous>=0 && middle-previous>=26 && middle-previous<=45) {
+                        if (++reads>7) return false;
+                        if (label(181,middle-19,546,middle+20).matches("已[獲获]得以上[內内]容") &&
+                                label(184,previous-19,547,previous+20).length()>=2) return true;
+                    }
+                    previous=middle;
+                }
+                start=-1;
+            }
         }
-        String s=label(181,694,546,733);
-        if(!s.matches("已[獲获]得以上[內内]容")) return false;
-        return label(184,669,547,709).length()>=2;
+        return false;
     }
     Step unread(int job) throws Exception {
         if (!at(96,405,0x84d00a) || !at(553,411,0x7fcd0a) || !at(100,824,0xf8f7fa) ||
@@ -240,6 +297,17 @@ final class DailyPanels {
                 label(145,465,565,510).matches("訓練通行證的統計期間就快重置了[!！]?") &&
                 label(138,810,266,859).equals("關閉") &&
                 label(400,809,630,859).equals("前往訓練通行證");
+    }
+    // A post-login invitation, not a checkout or an existing order. Only
+    // the left Cancel is eligible. Require both OCR passes on that button.
+    boolean premiumInvitation() throws Exception {
+        return twoButtonPrompt() && at(87,851,0xe8e5ed) && at(612,860,0x89ce04)
+                && at(203,871,0x625d7d) && at(517,871,0x346a00)
+                && label(191,384,536,439).equals("可購買高級通行證")
+                && label(286,633,443,673).equals("高級通行證")
+                && label(203,728,519,768).equals("現在可以購買高級通行證了!")
+                && label(444,810,583,860).equals("購買")
+                && label(135,811,265,858).equals("取消") && read(135,811,265,858).equals("取消");
     }
     // Both figures identify the prompt across two reads. Neither authorizes a purchase.
     int saleNotice() throws Exception {

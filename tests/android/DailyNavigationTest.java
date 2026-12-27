@@ -27,6 +27,26 @@ public final class DailyNavigationTest {
         if (tab==2) at(28,1255,0xfd508a);
     }
     public static void main(String[] args) throws Exception {
+        FrameHealth.Pixels screen=(x,y)->colors[y*720+x];
+        at(474,1255,0xe3dee6); at(580,1250,0xefedf1); at(506,1255,0xe6e6e9);
+        check(DailyNavigation.raceLabel(screen,DailyNavigationTest::read));
+        for(String wrong:new String[]{"轉蛋","競","任務","故事",""}) {
+            check(!DailyNavigation.raceLabel(screen,(x,y,r,b)->wrong));
+        }
+        for(int x:new int[]{474,580}) {
+            int y=x==474?1255:1250, old=colors[y*720+x];
+            at(x,y,0x2355d0);
+            check(!DailyNavigation.raceLabel(screen,DailyNavigationTest::read));
+            at(x,y,old);
+        }
+        int[][] shop={{240,1095,0xe6e6e6},{230,1099,0xffffff},{230,1084,0x7b4022},
+                {238,1098,0x7a3e1e},{256,1098,0x7a3e1e},{227,1109,0x4988db},{264,1109,0x458ae3}};
+        for(int[] pt:shop)at(pt[0],pt[1],pt[2]);
+        check(DailyNavigation.festivalCart(screen));
+        for(int[] pt:shop){
+            at(pt[0],pt[1],0);check(!DailyNavigation.festivalCart(screen));at(pt[0],pt[1],pt[2]);
+        }
+        java.util.Arrays.fill(colors,0);
         check(source().isEmpty());
         nav(1);
         check(source().equals("转蛋"));

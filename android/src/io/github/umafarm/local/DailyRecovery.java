@@ -38,10 +38,14 @@ final class DailyRecovery {
     static Step passReminder(int job) {
         return new Step(CLOSE_NOTICE,job,202,834,2,"训练通行证提醒");
     }
-    // Regular and offline variants are the same announcement. The pass
-    // reminder is an independent prompt that may appear right afterwards.
-    static int noticeBit(Step s) {return s.value==2 ? 2 : 1;}
+    static Step declinePass(int job) {
+        return new Step(CLOSE_NOTICE,job,202,834,3,"高级通行证购买邀请");
+    }
+    // Regular and offline variants are the same announcement. The two
+    // pass prompts are independent and can follow that announcement.
+    static int noticeBit(Step s) {return s.value==3 ? 4 : s.value==2 ? 2 : 1;}
     static boolean valid(Step s) {
+        if (s.value==3) return DailyNavigation.routable(s.job) && declinePass(s.job).same(s);
         if (s.value==2) return DailyNavigation.routable(s.job) && passReminder(s.job).same(s);
         if (s.value==1) return DailyNavigation.routable(s.job) && failedNotice(s.job).same(s);
         return s.type==CLOSE_NOTICE && DailyNavigation.routable(s.job) && s.x==360 &&

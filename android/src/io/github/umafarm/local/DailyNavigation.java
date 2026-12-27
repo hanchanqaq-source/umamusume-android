@@ -37,6 +37,19 @@ final class DailyNavigation {
         return at(p,271,1255,0xf0eff3) && at(p,358,1205,0x6598cb) && at(p,302,1205,0xa0d342) &&
                 at(p,407,1224,0x9ec844) && at(p,422,1233,0xafe249);
     }
+    // Festival labels can shift the glyph under the old single-pixel test.
+    // Check the two inactive edges independently of the moving sign above it.
+    static boolean raceLabel(FrameHealth.Pixels p,Text t) throws Exception {
+        return at(p,474,1255,0xe3dee5) && at(p,580,1250,0xefeef1)
+                && t.read(496,1238,554,1264).matches("[競竞][賽赛]");
+    }
+    static boolean festivalCart(FrameHealth.Pixels p) {
+        if (!at(p,240,1095,0xe6e6e6) || !at(p,230,1099,0xffffff)) return false;
+        // NEW and the event badge overlap the cart handle. The basket base
+        // and both wheels remain visible. This never proves a sale is open.
+        return at(p,230,1084,0x7b4022) && at(p,238,1098,0x7a3e1e) && at(p,256,1098,0x7a3e1e)
+                && at(p,227,1109,0x4988db) && at(p,264,1109,0x458ae3);
+    }
 
     static String source(int width,int height,FrameHealth.Pixels p,Text t) throws Exception {
         // The main tab is grey when inactive. Check the school building, trees and

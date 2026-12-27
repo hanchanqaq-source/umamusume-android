@@ -6,7 +6,46 @@ import static io.github.umafarm.local.DailyLogin.*;
 
 public final class DailyLoginTest {
     static void check(boolean b) {if(!b) throw new AssertionError("login handoff");}
-    public static void main(String[] args) {
+    private static void trailer() throws Exception {
+        FrameHealth.Pixels icon=(x,y)->{
+            if (y>=1200 && y<1230 && x>=638 && x<671) {
+                if ((x==648 || x==659) && y==1204) return 0xffffff;
+                return y<1209 ? 0xb86f3a : y>1219 ? 0x82461b : 0x9c5b2a;
+            }
+            return 0xffffff;
+        };
+        DailyNavigation.Text banner=(x,y,r,b)->y==58?"高級轉蛋舉辦中！":
+                y==1096?"固有技能":y==835?"附贈":"";
+        check(DailyPanels.loginPreview(ARENA).same(new DailyPanels(icon,banner,banner).trailer(ARENA)));
+        DailyNavigation.Text cards=(x,y,r,b)->x==361?"轉蛋舉辦中！":x==12||x==367?"SSR":"";
+        check(DailyPanels.loginCards(ARENA).same(new DailyPanels(icon,cards,cards).trailer(ARENA)));
+        for (int missing:new int[]{361,12,367}) {
+            DailyNavigation.Text partial=(x,y,r,b)->x==missing?"":cards.read(x,y,r,b);
+            check(new DailyPanels(icon,partial,partial).trailer(ARENA)==null);
+        }
+        for (int missing:new int[]{58,835,1096}) {
+            DailyNavigation.Text partial=(x,y,r,b)->y==missing?"轉蛋":banner.read(x,y,r,b);
+            check(new DailyPanels(icon,partial,partial).trailer(ARENA)==null);
+        }
+        for (int missing:new int[]{641,653,667}) {
+            FrameHealth.Pixels partial=(x,y)->x==missing?0xffffff:icon.getPixel(x,y);
+            check(new DailyPanels(partial,banner,banner).trailer(ARENA)==null);
+            check(new DailyPanels(partial,cards,cards).trailer(ARENA)==null);
+        }
+        check(new DailyPanels((x,y)->0xffffff,banner,banner).trailer(ARENA)==null);
+        for (int center:new int[]{688,726,759,791,836}) {
+            FrameHealth.Pixels rewards=(x,y)->x>=280 && x<=438 &&
+                    (Math.abs(y-center)<=10 || Math.abs(y-center+34)<=10)?0x89401c:icon.getPixel(x,y);
+            DailyNavigation.Text receipt=(x,y,r,b)->y==center-19?"已獲得以上內容":y==center-53?"寶石":"";
+            check(new DailyPanels(rewards,receipt,receipt).loginReceipt());
+            DailyNavigation.Text partial=(x,y,r,b)->y==center-19?"已獲得以上內容":"";
+            check(!new DailyPanels(rewards,partial,partial).loginReceipt());
+            check(!new DailyPanels(rewards,banner,banner).loginReceipt());
+            check(!new DailyPanels((x,y)->y>1000?0xffffff:rewards.getPixel(x,y),receipt,receipt).loginReceipt());
+        }
+    }
+    public static void main(String[] args) throws Exception {
+        trailer();
         // The user closed the game after the first lobby tap. A missing window
         // or a different app must never authorize an automatic launch.
         ReturnGate gate=new ReturnGate();
@@ -208,7 +247,15 @@ public final class DailyLoginTest {
         check(!flow.eligible(calendar,new DailyChecklist(255,4,0,0,0,0),15) && flow.beforeFirstJob());
         long later=System.nanoTime()+5000000000L;
         check(flow.loginReady(1,later) && flow.loginReady(0,later));
-        check(!flow.loginReady(2,later) && !flow.loginReady(-1,later));
+        check(!flow.loginReady(4,later) && !flow.loginReady(-1,later));
+        Step promo=DailyPanels.loginPreview(ARENA);
+        check(flow.loginReady(2,later) && flow.eligible(promo,new DailyChecklist(255,4,0,0,0,0),15));
+        check(!flow.eligible(new Step(LOGIN_GIFT,ARENA,360,1080,2,promo.key),new DailyChecklist(255,4,0,0,0,0),15));
+        flow.submitted(promo);
+        check(flow.beforeFirstJob() && !flow.loginReady(2,later) && flow.exhaustedLoginPage(2));
+        check(flow.loginReady(3,later));
+        flow.submitted(DailyPanels.loginCards(ARENA));
+        check(flow.beforeFirstJob() && !flow.loginReady(3,later) && flow.exhaustedLoginPage(3));
         for(int i=1;i<4;i++) flow.submitted(calendar);
         check(!flow.loginReady(1,later) && flow.loginReady(0,later));
         check(flow.exhaustedLoginPage(1) && !flow.exhaustedLoginPage(0));

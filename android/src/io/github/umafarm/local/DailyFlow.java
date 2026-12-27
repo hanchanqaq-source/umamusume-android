@@ -59,13 +59,16 @@ final class DailyFlow {
     private boolean retryFresh(long now) {return transferAt>=0 && now>transferAt && now-transferAt<120000;}
     boolean atOrderEntry() {return !submittedAny && !taskStarted && shopInactive() && !shopComplete();}
     boolean titleSent;
-    // Multiple calendars and receipts can follow each other. Only the two
-    // non-transactional fast-forward screens may re-arm, after a new read.
-    private final int[] loginTaps=new int[2];
-    private final long[] loginAt=new long[2];
-    boolean exhaustedLoginPage(int page) {return page>=0 && page<2 && loginTaps[page]>=4;}
+    // Multiple calendars and receipts can follow each other. Runner and
+    // support trailers may follow in sequence. Each can be skipped once.
+    private static final int[] LOGIN_LIMIT={4,4,1,1};
+    private final int[] loginTaps=new int[LOGIN_LIMIT.length];
+    private final long[] loginAt=new long[LOGIN_LIMIT.length];
+    boolean exhaustedLoginPage(int page) {
+        return page>=0 && page<LOGIN_LIMIT.length && loginTaps[page]>=LOGIN_LIMIT[page];
+    }
     boolean loginReady(int page,long nanos) {
-        return page>=0 && page<2 && loginTaps[page]<4 &&
+        return page>=0 && page<LOGIN_LIMIT.length && !exhaustedLoginPage(page) &&
                 (loginTaps[page]==0 || nanos-loginAt[page]>=4000000000L);
     }
     boolean canStart(int job) {
@@ -265,7 +268,8 @@ final class DailyFlow {
         if (s.type==OFFER_OPEN || s.type==OFFER_CANCEL) return s.same(offer(s.job,s.value));
         if (s.type==LOGIN_GIFT) return beforeFirstJob() && !racing && canReturn(s.job)
                 && pendingClaim==0 && loginReady(s.value,System.nanoTime()) &&
-                (DailyPanels.loginGift(s.job).same(s) || DailyPanels.loginCalendar(s.job).same(s));
+                (DailyPanels.loginGift(s.job).same(s) || DailyPanels.loginCalendar(s.job).same(s) ||
+                        DailyPanels.loginPreview(s.job).same(s) || DailyPanels.loginCards(s.job).same(s));
         if (s.type==UNREAD_CANCEL) return !unreadClosed && pendingClaim==0 && attempted==0 &&
                 !choosingItem && !legendEntered && legendCourse.isEmpty() && gridVenue.isEmpty() &&
                 !racing && !arena.inProgress() && shopInactive() &&

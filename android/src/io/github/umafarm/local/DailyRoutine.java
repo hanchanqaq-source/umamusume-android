@@ -394,8 +394,9 @@ final class DailyRoutine {
         int[] at=DailyHome.locate(image,reader,job,mail);
         if (job==SHOP) return at==null ? null : DailyPanels.storeStep(at[0]==0 ? NO_SALE : SHOP_LIST);
         // Also valid on restart after today's request has already been reserved.
-        if (at==null && !enabled(CLUB) && !awaitingHome() && DailyHome.raceTab(image,job)!=null &&
-                panels(image,reader).clubRaceTab()) at=DailyHome.raceTab(image,job);
+        if (at==null && !enabled(CLUB) && !awaitingHome() &&
+                (job==ARENA || job==LEGEND || job==RACE) &&
+                panels(image,reader).clubRaceTab()) at=DailyHome.raceTab(image,reader,job);
         int retry=(flow.routes & 1<<job)==0 ? 0 : 1;
         return at==null ? null : new Step(HOME,job,at[0],at[1],retry,NAMES[job]);
     }
@@ -429,6 +430,7 @@ final class DailyRoutine {
 
     static Step openingNotice(Bitmap image,DailyPanels panels,int job) throws Exception {
         if (panels.passReminder()) return DailyRecovery.passReminder(job);
+        if (panels.premiumInvitation()) return DailyRecovery.declinePass(job);
         if (light(image,265,1180) && light(image,454,1180)) {
             if (panels.datedNotice()) return new Step(CLOSE_NOTICE,job,360,1180,0,"公告");
             if (panels.failedNotice()) return DailyRecovery.failedNotice(job);
@@ -531,13 +533,17 @@ final class DailyRoutine {
                 return result;
             }
         }
-        boolean loginReceipt=job>=0 && flow.beforeFirstJob() && panels.loginReceipt();
-        if (loginReceipt || job>=0 && flow.beforeFirstJob() && panels.loginCalendar()) {
+        Step gift=null;
+        if (job>=0 && flow.beforeFirstJob()) {
+            if (panels.loginReceipt()) gift=DailyPanels.loginGift(job);
+            else if (panels.loginCalendar()) gift=DailyPanels.loginCalendar(job);
+            else gift=panels.trailer(job);
+        }
+        if (gift!=null) {
             result.checked=true;
-            Step gift=loginReceipt ? DailyPanels.loginGift(job) : DailyPanels.loginCalendar(job);
             if (flow.eligible(gift,DailyDialog.read(p),allowed())) result.step=gift;
             else result.reason=flow.exhaustedLoginPage(gift.value)
-                    ? "登录奖励快进后仍未离开，若一直无响应请重开游戏再启动日常"
+                    ? gift.key+"后仍未离开，等待游戏响应"
                     : "已点登录快进，等待游戏响应";
             return result;
         }
