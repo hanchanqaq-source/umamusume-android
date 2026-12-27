@@ -22,7 +22,7 @@ final class UraPanel {
     private final MainActivity h;
     private final SharedPreferences p;
     private final LinearLayout pilot,other,custom,controls;
-    private final TextView why,summary,rule,end,legend,stage,recap,live,scope,pause;
+    private final TextView why,summary,rule,end,legend,stage,recap,live,scope,pause,receipt;
     private final UraChart chart;
     private final Button go,history,minus,plus,copy,change;
     private final TextView heading,role,growth;
@@ -101,6 +101,14 @@ final class UraPanel {
         pause.setBackground(h.shape(0xfffff3da,12));
         pause.setPadding(h.dp(12),h.dp(9),h.dp(12),h.dp(9));
         pause.setVisibility(View.GONE);
+        receipt=h.label(guide,"",13,GREEN,true,9);
+        receipt.setBackground(h.shape(PALE,12));
+        receipt.setPadding(h.dp(12),h.dp(9),h.dp(12),h.dp(9));
+        receipt.setLineSpacing(h.dp(3),1f);
+        receipt.setOnClickListener(v->{
+            if(!latest.isEmpty())showRound(latest,new UraRecap(latest,settings.profile));
+        });
+        receipt.setVisibility(View.GONE);
         LinearLayout panel=h.card(pilot,WHITE);
         h.label(panel,"怎么练",18,INK,true,0);
         mode=new Strip(panel,new String[]{"自动调优","自己调 DIY"},9,this::changeMode);
@@ -256,6 +264,8 @@ final class UraPanel {
         boolean lock=started || !choosing;
         if(settings==null || settings.profile!=profile || settings.scenario!=scenario || shown!=done || lastLock!=lock)
             refresh(profile,done,lock);
+        receipt.setVisibility(choosing && !running && !started && note.isEmpty() && receipt.length()>0?
+                View.VISIBLE:View.GONE);
     }
     private void refresh(UraProfile profile,int done,boolean lock) {
             lastLock=lock;shown=done;
@@ -279,6 +289,11 @@ final class UraPanel {
             }
             chart.history(latest);
             UraRecap last=new UraRecap(latest,profile);
+            int slot=(done-1)%5;
+            boolean newest=done>0 && profile!=null && scenario!=null &&
+                    UraSettings.edition(p,slot)==profile && UraSettings.round(p,slot)==scenario &&
+                    latest.equals(p.getString("round"+slot,""));
+            update(receipt,newest?last.receipt():"");
             update(recap,latest.isEmpty()?"最近五局中还没有这匹马在该剧本的结算。":last.title+
                     "\n蓝因子　"+last.blue+"\n目标白　"+last.targets+"\n\n"+UraRecap.goals(automatic));
             draw();
@@ -353,10 +368,12 @@ final class UraPanel {
             traces.add(entry);
         }
         new AlertDialog.Builder(h).setTitle("单局培育 · 最近五局")
-            .setItems(labels.toArray(new String[0]),(d,i)->{
-                String entry=traces.get(i);
-                UraRecap r=recaps.get(i);
-                show(r.title,(r.strategy.isEmpty()?"":r.strategy+"\n\n")+r.choices+
+            .setItems(labels.toArray(new String[0]),(d,i)->showRound(traces.get(i),recaps.get(i)))
+            .setPositiveButton("关闭",null).show();
+    }
+    private void showRound(String entry,UraRecap r) {
+        show(r.title,(r.timing.isEmpty()?"":r.timing+"\n\n")+
+                        (r.strategy.isEmpty()?"":r.strategy+"\n\n")+r.choices+
                         "\n\n蓝因子　"+r.blue+
                         (r.red.isEmpty()?"":"\n红因子　"+r.red+
                                 (r.red.endsWith("3 星")?"\n可按适性另行复核，不计入耐力三星和目标白。":""))+
@@ -367,7 +384,6 @@ final class UraPanel {
                         (r.lineup.isEmpty()?"":"\n\n本局双亲和支援卡\n"+r.lineup)+
                         (r.scans.isEmpty()?"":"\n\n技能计划与回查\n"+r.scans),
                         ()->show("本局记录",UraReview.forDisplay(entry),null));
-            }).setPositiveButton("关闭",null).show();
     }
     private void show(String title,String body,Runnable more) {
         ScrollView scroll=new ScrollView(h);

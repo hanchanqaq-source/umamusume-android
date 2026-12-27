@@ -32,6 +32,33 @@ final class UraWaitTest {
         }
         check(w.elapsed(210000,330000)==60000);
         check(w.receiptTime(330000)==195000);
+        // Setup time is outside the paid run. Reporting must not reset or
+        // otherwise affect the clock used to protect pending submissions.
+        w.reset();
+        long clock=w.receiptTime(330000);
+        w.beginRun();
+        check(clock==w.receiptTime(330000));
+        w.observe(0,331000);
+        w.observe(DailyWait.NET,332000);
+        w.observe(DailyWait.LOAD,337000);
+        w.observe(0,339000);
+        w.receiptTime(344000);
+        w.reset();
+        w.observe(DailyWait.NET,346000);
+        long end=w.receiptTime(351000);
+        w.reset();
+        String timing=w.report(2401,false);
+        check(timing.contains("40分01秒") && timing.contains("最长等待 13秒") &&
+                timing.contains("约 7秒") && timing.contains("合计约 12秒"));
+        check(!timing.contains("接续后") && w.report(0,true).contains("接续后") &&
+                !w.report(0,true).contains("40分01秒"));
+        check(w.receiptTime(351000)==end);
+        w.observe(DailyWait.NET,352000);
+        w.receiptTime(442000);
+        w.reset();
+        check(w.report(100,true).contains("最长等待 1分30秒") && w.report(100,true).contains("合计约 1分12秒"));
+        w.beginRun();
+        check(!w.report(0,false).contains("最长等待"));
         System.out.println("Career wait credit is bounded across flicker and preserves receipt deadlines");
     }
 }

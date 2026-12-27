@@ -132,6 +132,7 @@ final class UraSession {
                 .remove("pauseScope").remove("pauseReason").commit())
             return false;
         android.util.Log.i("UmaUra","练法 · "+settings.description());
+        transitions.beginRun();
         entered=true;
         submitted=android.os.SystemClock.elapsedRealtime();
         return true;
@@ -185,7 +186,9 @@ final class UraSession {
         int stage=prefs.getInt("runMechaStage",0),exam=prefs.getInt("runMechaExam",-1);
         int action=prefs.getInt("runMechaAction",-1);
         String scope=prefs.getString("pauseScope",null),reason=prefs.getString("pauseReason",null);
-        String date=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.ROOT).format(new java.util.Date());
+        long start=prefs.getLong("sent",0),end=System.currentTimeMillis();
+        String timing=transitions.report(UraSeries.duration(start,end),submitted==0);
+        String date=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.ROOT).format(new java.util.Date(end));
         String edition="roundEdition"+index%5,oldEdition=prefs.getString(edition,null);
         String scenario="roundScenario"+index%5,oldScenario=prefs.getString(scenario,null);
         String key=settings.scenario.samples(settings.profile),oldAuto=prefs.getString(key,null);
@@ -195,11 +198,10 @@ final class UraSession {
         // Preserve the last old-format results even when a different runner rotates the slots.
         if(oldLegacy==null)save.putString(legacy,UraSettings.series(prefs,UraProfile.OGURI,UraScenario.NORMAL));
         if(settings.auto) {
-            save.putString(key,UraSeries.add(UraSettings.series(prefs,settings.profile),result,
-                    prefs.getLong("sent",0),System.currentTimeMillis()));
+            save.putString(key,UraSeries.add(UraSettings.series(prefs,settings.profile),result,start,end));
         }
         if (save.putBoolean("started",false).putString("result",result)
-                .putString(slot,date+"　"+result+"\n"+trace).putBoolean(source,settings.auto)
+                .putString(slot,date+"　"+result+"\n"+timing+"\n"+trace).putBoolean(source,settings.auto)
                 .remove("trace").remove("runDecisions").remove("runDebutFans")
                 .remove("runMechaStage").remove("runMechaExam").remove("runMechaAction")
                 .remove("pauseScope").remove("pauseReason")

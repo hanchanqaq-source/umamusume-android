@@ -2,6 +2,15 @@ package io.github.umafarm.local;
 
 final class UraRecapTest {
     public static void main(String[] args) {
+        String completed="01-01 08:10　培育完成 · 评分 14900 · 11战10胜 · 因子 蓝持久力3★、白前列直線2★";
+        UraRecap finish=new UraRecap(completed+"\n用时 · 全程 31分11秒（含暂停）\n练法 · 自动");
+        if(!finish.receipt().contains("08:10 已完成") || !finish.receipt().contains("11战10胜")
+                || !finish.receipt().contains("耐力 3 星") || !finish.receipt().contains("命中目标白")
+                || !finish.timing.contains("31分11秒")) throw new AssertionError(finish.receipt());
+        if(!new UraRecap(completed).timing.isEmpty() || !new UraRecap(completed.replace("培育完成","已暂停")).receipt().isEmpty()
+                || !new UraRecap("").receipt().isEmpty()
+                || !new UraRecap(completed+"（部分待核对）").receipt().contains("因子待核对"))
+            throw new AssertionError("receipt status");
         String anchor="04:01:02  确认参赛 · 目标赛 資深級4月後半 京都草地3200m\n";
         String reward="04:02:03  比赛奖励 · 继续\n";
         String choice="04:03:01  训练 智 55%\n04:03:02  二选 第1项\n04:04:05  休息 33%\n";

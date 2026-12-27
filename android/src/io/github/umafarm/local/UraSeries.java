@@ -12,11 +12,14 @@ final class UraSeries {
     int n,valid,staminaThree,white,both,stats,above,seconds,timed,staminaTotal;
 
     static String key(UraProfile p) {return UraScenario.NORMAL.samples(p);}
+    static int duration(long start,long end) {
+        // Invalid wall clock or a run interrupted overnight must not dominate time comparisons.
+        long seconds=start>0 && end>start?(end-start)/1000:0;
+        return seconds>86400?0:(int)seconds;
+    }
     static String add(String old,String result,long start,long end) {
         if(result==null || result.isEmpty())return old;
-        long time=start>0 && end>start?(end-start)/1000:0;
-        // Invalid wall clock or a run interrupted overnight must not dominate time comparisons.
-        if(time>86400)time=0;
+        int time=duration(start,end);
         String line=result.split("[\\r\\n]",2)[0].replace('\t',' ');
         if(line.length()>1400)line="记录过长，因子待核对";
         StringBuilder value=new StringBuilder().append(time).append('\t').append(line);

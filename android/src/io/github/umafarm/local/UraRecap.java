@@ -15,6 +15,7 @@ final class UraRecap {
     private static final Pattern TRAIN=Pattern.compile("^\\d{2}:\\d{2}:\\d{2}\\s+"+ACTION);
     private static final Pattern DECISION=Pattern.compile("^"+ACTION);
     final String first;
+    final String timing;
     final String title;
     final String blue;
     final String red;
@@ -84,9 +85,20 @@ final class UraRecap {
     UraRecap(String record) {
         this(record,UraProfile.OGURI);
     }
+    /** Only a committed, dated round can be advertised as finished. */
+    String receipt() {
+        if(!first.matches("[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}　培育完成 · 评分 .+"))return "";
+        Matcher races=RACES.matcher(first);
+        String record=races.find()?"  ·  "+races.group():"";
+        String outcome=confirmed?blue.replace("持久力","耐力")+"  ·  "+
+                (goalWhite?"命中目标白因子":"未见目标白因子"):"因子待核对";
+        return first.substring(0,11)+" 已完成"+record+"\n"+outcome+"　查看 ›";
+    }
     UraRecap(String record,UraProfile profile) {
         String[] lines=UraReview.forDisplay(record).split("\n");
         first=lines.length==0?"":lines[0];
+        timing=lines.length>1 && lines[1].startsWith("用时 · ") && lines[1].length()<200?
+                lines[1].substring("用时 · ".length()).replace(" · ","\n"):"";
         String[] parts=first.split(" · 因子 ",2);
         String factors=parts.length==2?parts[1]:"";
         Matcher m=SCORE.matcher(parts[0]);

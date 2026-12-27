@@ -5,6 +5,8 @@ public final class UraSeriesTest {
     private static final String OK="评分 13500 · 速耐力毅智 1200/1100/900/500/980 · 11战11胜 · 因子 蓝持久力3★、白中距離直線1★";
     private static void check(boolean value){if(!value)throw new AssertionError();}
     public static void main(String[] args) {
+        check(UraSeries.duration(1,2401001)==2401 && UraSeries.duration(0,75)==0);
+        check(UraSeries.duration(9000,1)==0 && UraSeries.duration(1,90000000)==0);
         String rows=UraSeries.add("",OK+"\n01:02:03  训练 速 79%",1,1800001);
         check(!rows.contains("训练"));
         rows=UraSeries.add(rows,OK.replace("1100","900").replace("力3★","力2★"),0,500);
