@@ -23,7 +23,7 @@ final class DailyFlow {
             SHOP_LIST=70, SHOP_SCROLL=71, SHOP_OPEN=72, SHOP_CLOSE=73, SHOP_RETURN=74, NO_SALE=75, MAIL_EMPTY=76,
             LEGEND_GRID=77, LEGEND_LINEUP=78, LEGEND_TICKET=79, LEGEND_TAP=80, LEGEND_STANDING=81, LEGEND_BONUS=82, UNREAD_CANCEL=83,
             OFFER_OPEN=84,OFFER_CANCEL=85,SHOP_SOLD_OUT=86,STORY_CLOSE=87,LEGEND_CANCEL=88,LOGIN_GIFT=89,
-            SHOP_CANCEL=90,SHOP_EXISTING=91,RP_OPEN=92,RP_SELECT=93,RP_RECEIPT=94;
+            SHOP_CANCEL=90,SHOP_EXISTING=91,RP_OPEN=92,RP_SELECT=93,RP_RECEIPT=94,DOWNLOAD_RETRY=95;
     static boolean roster(int type) {return type>=PICK_RUNNER && type<=SORT_DESC;}
     static final class Step {
         final int type,job,x,y,value;
@@ -40,6 +40,23 @@ final class DailyFlow {
     private boolean submittedAny,unreadClosed,taskStarted;
     private int noticesClosed;
     boolean beforeFirstJob() {return !taskStarted && completed==0;}
+    // Never accept the download itself. Only an already moving transfer observed
+    // in this session can arm this exact, non-transactional timeout button.
+    private int transferHigh=-1,transferRetried=-1,transferTries;
+    private long transferAt=-1;
+    void transfer(DailyLoading.Reading progress,long captured) {
+        if(progress==null || !progress.download || !beforeFirstJob() || captured<=transferAt ||
+                progress.hundredth<=transferHigh)return;
+        transferHigh=progress.hundredth;
+        transferAt=captured;
+    }
+    Step downloadRetry(int job) {
+        if(!beforeFirstJob() || transferHigh<=0 || transferHigh>=10000 || transferHigh<=transferRetried ||
+                transferTries>=3 || !canReturn(job) || race.active() || !shopInactive() ||
+                claimed!=0 || pendingClaim!=0 || picked!=0)return null;
+        return new Step(DOWNLOAD_RETRY,job,517,833,transferHigh,"追加资料连线超时");
+    }
+    private boolean retryFresh(long now) {return transferAt>=0 && now>transferAt && now-transferAt<120000;}
     boolean atOrderEntry() {return !submittedAny && !taskStarted && shopInactive() && !shopComplete();}
     boolean titleSent;
     // Multiple calendars and receipts can follow each other. Only the two
@@ -237,6 +254,7 @@ final class DailyFlow {
             return shopStep!=SHOP_RETURN && s.same(cancelOrder());
         }
         if (s.type==SHOP_CANCEL) return false;
+        if (s.type==DOWNLOAD_RETRY) return s.same(downloadRetry(s.job));
         if ((decisionDelivered || saleReserved) && !shopComplete() && !leavingSale()) return false;
         if (s.type==SHOP_EXISTING) return atOrderEntry() && s.same(oldOrder());
         if (leavingSale() && (completed & 1<<SHOP)==0 &&
@@ -319,6 +337,7 @@ final class DailyFlow {
 
     boolean pair(Step s,DailyChecklist d,int mask,long captured,long now) {
         if (!eligible(s,d,mask) || now<captured || now-captured>1800 ||
+                s.type==DOWNLOAD_RETRY && (!retryFresh(captured) || !retryFresh(now)) ||
                 // Two new readings of the unobscured lobby after the grace period.
                 s.type==UNVERIFIED && captured-receiptSince<12000 ||
                 s.type==FAST_FORWARD && s.value==1 && (!inWindow(captured) || !inWindow(now)) ||
@@ -340,6 +359,13 @@ final class DailyFlow {
     }
 
     void submitted(Step s) {
+        if (s.type==DOWNLOAD_RETRY) {
+            transferRetried=transferHigh;
+            transferTries++;
+            prior=null;
+            return;
+        }
+        transferRetried=transferHigh;
         submittedAny=true;
         if (s.type==LOGIN_GIFT) {
             loginAt[s.value]=System.nanoTime();

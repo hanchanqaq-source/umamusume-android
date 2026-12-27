@@ -255,7 +255,7 @@ final class DailyRoutine {
     }
     boolean awaitingHome() {return flow.awaitingHome()>=0;}
     void delivered(Step s,long now) {
-        if (s.type!=LOGIN_GIFT && s.type!=START_TITLE && s.type!=CLOSE_NOTICE && s.type!=UNREAD_CANCEL && s.type!=OFFER_CANCEL) started|=1<<s.job;
+        if (s.type!=DOWNLOAD_RETRY && s.type!=LOGIN_GIFT && s.type!=START_TITLE && s.type!=CLOSE_NOTICE && s.type!=UNREAD_CANCEL && s.type!=OFFER_CANCEL) started|=1<<s.job;
         flow.entryDelivered(s,now);
     }
     boolean arenaActive() {return enabled(ARENA) && flow.arena.inProgress();}
@@ -324,6 +324,7 @@ final class DailyRoutine {
             Step s=seen.step;
             switch(s.type) {
                 case CLOSE_NOTICE:return s.key+" · 已找到关闭按钮";
+                case DOWNLOAD_RETRY:return "追加资料下载超时 · 可重试已开始的传输";
                 case EVENT_LIMITED:return "任务 · 可查看限定活动";
                 case EVENT_OPEN:case EVENT_EXIT:return "限定活动 · 已识别 "+seen.page.rows.size()+" 组";
                 case EVENT_SCROLL:case EVENT_BACK:return "活动任务 · 已识别 "+seen.page.rows.size()+" 条";
@@ -492,6 +493,15 @@ final class DailyRoutine {
             return result;
         }
         if (job>=0 && flow.beforeFirstJob()) {
+            if(panels.downloadTimeout()) {
+                result.checked=true;
+                result.step=flow.downloadRetry(job);
+                if(result.step==null) {
+                    result.reason="追加资料下载超时，未见可接续的新进度或已达到重试上限，请检查网络";
+                    result.clientUpgrade=true;
+                }
+                return result;
+            }
             result.reason=panels.clientUpgrade() ? "游戏要求更新版本，请更新游戏后继续日常" : panels.downloadReason();
             if (!result.reason.isEmpty()) {
                 result.checked=result.clientUpgrade=true;
@@ -953,6 +963,9 @@ final class DailyRoutine {
     }
 
     boolean reserve(Step step,Screen screen) {
+        if (step.type==DOWNLOAD_RETRY &&
+                (screen==null || !screen.checked || screen.step!=step || step.job!=routeJob() ||
+                 !flow.eligible(step,DailyDialog.read(p),allowed())))return false;
         if (step.type==REWARD_CLOSE && (screen==null || screen.step!=step ||
                 DailyLedger.open(p,day)!=step.value)) return false;
         if ((step.type==SHOP_CANCEL || step.type==SHOP_RETURN && flow.cancellingOrder()) &&

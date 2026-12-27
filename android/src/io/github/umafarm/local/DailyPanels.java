@@ -152,10 +152,20 @@ final class DailyPanels {
     }
     // This two-button resource prompt can involve several GB on a hotspot.
     // Return only a diagnostic. No download or dismissal gesture exists here.
+    private boolean resourceDialog() {
+        return at(100,404,0x85d009) && at(600,404,0x85d009)
+                && at(25,581,0xfafafa) && at(690,574,0xfafafa)
+                && at(200,871,0x625d7d) && at(521,871,0x346a00) && at(399,832,0x86d00a);
+    }
+    boolean downloadTimeout() throws Exception {
+        return resourceDialog() && label(280,397,440,431).equals("下載錯誤")
+                && label(284,604,430,642).matches("連線逾時[。.]?")
+                && label(183,637,530,677).matches("請確認連線環境後再試一次[。.]?")
+                && label(112,810,284,857).equals("返回標題")
+                && label(459,808,574,858).equals("重試");
+    }
     String downloadReason() throws Exception {
-        if (!at(100,404,0x85d009) || !at(600,404,0x85d009)
-                || !at(25,581,0xfafafa) || !at(690,574,0xfafafa)
-                || !at(200,871,0x625d7d) || !at(521,871,0x346a00) || !at(399,832,0x86d00a)
+        if (!resourceDialog()
                 || !read(280,397,440,431).matches("下[載载][資资]料")
                 || !read(243,604,471,644).matches("[將将]下[載载]追加[資资]料[。.]?")
                 || !read(145,808,256,858).equals("取消")

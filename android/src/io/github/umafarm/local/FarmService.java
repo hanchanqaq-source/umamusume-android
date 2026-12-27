@@ -1241,6 +1241,7 @@ public final class FarmService extends AccessibilityService {
                         if (!op.accept(captured,SystemClock.elapsedRealtime(),stamp,width,height)) {
                             again(480);return;
                         }
+                        if(!op.observe)current.flow.transfer(progress,captured);
                     }
                     boolean first=!op.transition.active();
                     op.transition.seen(transition,captured,progress);
@@ -1509,6 +1510,7 @@ public final class FarmService extends AccessibilityService {
                     action.type==DailyFlow.SHOP_CANCEL ? "特卖仅取消 · 核对按钮" :
                     action.type==DailyFlow.SHOP_EXISTING ? "确认页已存在 · 不兑换" :
                     action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 核对关闭" :
+                    action.type==DailyFlow.DOWNLOAD_RETRY ? "追加资料下载超时 · 核对重试" :
                     action.type==DailyFlow.EVENT_OPEN ? "核对活动入口" :
                     action.type==DailyFlow.EVENT_SCROLL ? "读取任务进度" :
                     action.type==DailyFlow.EVENT_LIMITED ? "打开限定任务" :
@@ -1587,9 +1589,12 @@ public final class FarmService extends AccessibilityService {
             @Override public void onCompleted(GestureDescription gesture) {
                 if (!valid(token) || daily!=op) return;
                 count++;
-                began=SystemClock.elapsedRealtime();
-                op.transition.reset();
-                flow.delivered(action,began);
+                long deliveredAt=SystemClock.elapsedRealtime();
+                if(action.type!=DailyFlow.DOWNLOAD_RETRY) {
+                    began=deliveredAt;
+                    op.transition.reset();
+                }
+                flow.delivered(action,deliveredAt);
                 if (action.job==DailyChecklist.ARENA && (flow.arenaActive() || action.type==DailyFlow.RP_RECEIPT))
                     arenaTaps.delivered(action.type==DailyFlow.ARENA_JOIN);
                 if (!syncSupplyDock()) return;
@@ -1616,6 +1621,7 @@ public final class FarmService extends AccessibilityService {
                     again(1150);return;
                 }
                 flow.last=action.type==DailyFlow.HIGH_SCORE ? "已确认新高分，继续核对结算" :
+                        action.type==DailyFlow.DOWNLOAD_RETRY ? "下载连接超时，已点重试，等待进度恢复" :
                         action.type==DailyFlow.UNREAD_CANCEL ? "已取消邮件提醒，继续日常" :
                         action.type==DailyFlow.CLOSE_NOTICE ? action.key+" · 已点关闭，重新识别页面" :
                         action.type==DailyFlow.SHOP_CANCEL ? "特卖未兑换 · 等待返回商品列表" :

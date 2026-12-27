@@ -139,9 +139,61 @@ public final class DailyLoadingTest {
         w.seen(DailyWait.LOAD,10799000,data(688,"100.00%","資料下載中"));
         check(w.downloading(0,10799999) && !w.downloading(0,10800000));
     }
+    private static void timeout() throws Exception {
+        DailyNavigation.Text retry=(x,y,r,b)->{
+            switch(y) {
+                case 397:return "下載錯誤";
+                case 604:return "連線逾時。";
+                case 637:return "請確認連線環境後再試一次。";
+                case 810:return "返回標題";
+                case 808:return "重試";
+                default:return "";
+            }
+        };
+        check(new DailyPanels(prompt,words,retry).downloadTimeout());
+        check(!new DailyPanels(prompt,retry,words).downloadTimeout());
+        check(!new DailyPanels((x,y)->x==399?0:prompt.getPixel(x,y),words,retry).downloadTimeout());
+        for(int erase:new int[]{397,604,637,810,808})
+            check(!new DailyPanels(prompt,retry,(x,y,r,b)->y==erase?"確認":retry.read(x,y,r,b)).downloadTimeout());
+        int job=DailyChecklist.ARENA;
+        DailyChecklist d=new DailyChecklist(1<<job,1,0,0,0,0,false,false,0,0);
+        DailyFlow f=new DailyFlow(true,0);
+        check(f.downloadRetry(job)==null);
+        f.transfer(data(33,"0.00%","資料下載中"),10);
+        check(f.downloadRetry(job)==null);
+        for(int i=0;i<3;i++) {
+            long t=i*5000+100;
+            DailyLoading.Reading meter=data(32+(40+i)*656/100,(40+i)+".00%","資料下載中");
+            f.transfer(meter,t);
+            DailyFlow.Step s=f.downloadRetry(job);
+            check(s!=null && s.x==517 && s.y==833 && f.eligible(s,d,0));
+            check(!f.eligible(new DailyFlow.Step(s.type,s.job,200,s.y,s.value,s.key),d,0));
+            check(!f.pair(s,d,0,t+40,t+50));
+            f.interrupted();
+            check(!f.pair(f.downloadRetry(job),d,0,t+100,t+150));
+            check(f.pair(f.downloadRetry(job),d,0,t+200,t+230));
+            f.submitted(s);
+            check(f.beforeFirstJob() && f.canStart(job) && f.downloadRetry(job)==null);
+            f.transfer(meter,t+1000);
+            check(f.downloadRetry(job)==null);
+        }
+        f.transfer(data(360,"50.00%","資料下載中"),19000);
+        check(f.downloadRetry(job)==null);
+        f=new DailyFlow(true,0);
+        f.transfer(data(360,"50.00%","資料下載中"),1000);
+        check(!f.pair(f.downloadRetry(job),d,0,120800,120850));
+        check(!f.pair(f.downloadRetry(job),d,0,120990,121000));
+        f.transfer(data(688,"100.00%","資料下載中"),122000);
+        check(f.downloadRetry(job)==null);
+        f=new DailyFlow(true,0);
+        f.completed(job);
+        f.transfer(data(360,"50.00%","資料下載中"),1000);
+        check(f.downloadRetry(job)==null);
+    }
     public static void main(String[] args) throws Exception {
         prompt();
         meters();
         longDownload();
+        timeout();
     }
 }
