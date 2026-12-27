@@ -7,7 +7,11 @@ import java.util.Set;
 /** Normal URA settlement. The only branch through the factor UI is keep → confirm. */
 final class UraFinish {
     private final String targets;
-    UraFinish(String targets) {this.targets=targets==null?"":targets;}
+    private final UraProfile runner;
+    UraFinish(String targets,UraProfile runner) {
+        this.targets=targets==null?"":targets;
+        this.runner=runner;
+    }
     private static final int END=0, EVOLVE=1, CHOSEN=2, CONFIRM=3, MOVIE=4,
             RANK=5, KEEP=6, DETAILS=7, REWARDS=8, HOME=9;
     private long homeSince;
@@ -81,7 +85,8 @@ final class UraFinish {
         long run=prefs.getLong("sent",0);
         return run>0 && prefs.edit().putLong("endRun",run).putInt("endStage",stage)
                 .putString("endScore",score).putString("endStats",stats).putString("endRaces",races)
-                .putString("endEvolution",evolution).putString("endFactors",String.join("、",factors))
+                .putString("endEvolution",evolution).putBoolean("endMovieDone",movieDone)
+                .putString("endFactors",String.join("、",factors))
                 .putInt("endBlue",blueStars).putBoolean("endPartial",incomplete).commit();
     }
 
@@ -94,6 +99,7 @@ final class UraFinish {
             stats=prefs.getString("endStats","待核对");
             races=prefs.getString("endRaces","待核对");
             evolution=prefs.getString("endEvolution","");
+            movieDone=prefs.getBoolean("endMovieDone",false);
             blueStars=prefs.getInt("endBlue",0);
             incomplete=prefs.getBoolean("endPartial",true);
             for (String item:prefs.getString("endFactors","").split("、"))
@@ -127,8 +133,10 @@ final class UraFinish {
 
     UraStep read(UraFrame f) throws Exception {
         int old=stage;
+        boolean wasDone=movieDone;
         UraStep step=advance(f);
-        if (step!=null && (stage!=old || stage==RANK && step.kind==UraStep.SWIPE) && !checkpoint(f))
+        if (step!=null && (stage!=old || wasDone!=movieDone ||
+                stage==RANK && step.kind==UraStep.SWIPE) && !checkpoint(f))
             return UraStep.stop("未能保存本局结算进度，未提交下一步");
         return step;
     }
@@ -148,14 +156,19 @@ final class UraFinish {
                     return evolve(f);
                 if (stage==CONFIRM && enabled(f,610,1183) &&
                         has(f,194,37,524,88,"确认技能进化") &&
-                        has(f,213,1049,521,1088,"照此进化")) {
+                        has(f,213,1049,521,1088,"照此进化") &&
+                        UraEvolution.confirm(runner,evolution,f.text(135,148,341,208),
+                                f.text(134,390,465,438))) {
                     stage=MOVIE;
                     return UraStep.tap(519,1180,"确认进化 · "+evolution,4600);
                 }
             }
+            // Long evolution titles cover the old colour sample on the diagonal ribbon.
+            // Require the prompt itself and verify the backdrop outside the text.
             if (stage==MOVIE && !movieDone && pink(f.pixel(72,60)) && pink(f.pixel(666,62)) &&
-                    pink(f.pixel(120,961)) && (has(f,281,1171,442,1231,"TAP") ||
-                    pink(f.pixel(72,717)) && pink(f.pixel(666,716)) && pink(f.pixel(84,1057)))) {
+                    pink(f.pixel(72,717)) && pink(f.pixel(666,716)) &&
+                    ("TAP".equals(key(f.text(281,1171,442,1231))) ||
+                     "TAP".equals(key(f.alt(300,1171,425,1228))))) {
                 movieDone=true;
                 return UraStep.tap(359,1203,"进化演出继续",3300);
             }
@@ -230,25 +243,25 @@ final class UraFinish {
 
     private UraStep evolve(UraFrame f) throws Exception {
         // Only evolve a verified matching skill. Do not accept an arbitrary list position.
-        boolean oguri=has(f,135,148,341,208,"贪吃鬼");
-        int y;
-        if (oguri && has(f,130,565,390,612,"渴的怪物")) {
-            y=644;
-            evolution="飢渴的怪物";
-        } else if (oguri && has(f,130,393,390,444,"笠松的贪吃鬼")) {
-            y=465;
-            evolution="笠松的貪吃鬼";
-        } else {
+        UraEvolution choice=UraEvolution.pick(runner,f.text(135,148,341,208),
+                f.text(212,390,480,435),f.text(212,565,480,612));
+        if (choice==null || stage==CHOSEN && !choice.title.equals(evolution)) {
             if (++evolutionChecks<6) return null;
             return UraStep.stop("进化候选尚未核实，已停在选择页");
         }
-        if (stage==CHOSEN) {
+        int y=choice.y;
+        if (stage==CHOSEN || enabled(f,65,y)) {
             if (enabled(f,65,y) && enabled(f,610,1183) && has(f,464,1153,568,1205,"决定")) {
+                evolution=choice.title;
                 stage=CONFIRM;
                 return UraStep.tap(516,1182,"进化候选核实 · "+evolution,850);
             }
             return null;
         }
+        int radio=f.pixel(65,y);
+        if(red(radio)<203 || red(radio)>229 || Math.abs(red(radio)-blue(radio))>10 ||
+                Math.abs(red(radio)-green(radio))>10)return null;
+        evolution=choice.title;
         stage=CHOSEN;
         return UraStep.tap(65,y,"选择进化 · "+evolution,715);
     }

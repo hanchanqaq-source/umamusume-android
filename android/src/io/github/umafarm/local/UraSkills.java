@@ -57,7 +57,7 @@ final class UraSkills {
     }
     UraSkills(String targets,UraProfile runner) {
         this.runner=runner;
-        finish=new UraFinish(targets);
+        finish=new UraFinish(targets,runner);
         if (targets!=null) for (String name:SkillPlan.parse(targets).values()) wanted.add(id(name));
         for (String name:wanted) {
             int g=SkillGroups.group(name);
