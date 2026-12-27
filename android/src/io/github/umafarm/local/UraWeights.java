@@ -23,9 +23,20 @@ final class UraWeights {
     private boolean enough, extra, checkPower, compareStamina;
     private int gearMask;
     private boolean scoutingGear;
-    private int researchLeft=-1;
+    private int researchLeft=-1, daysToExam=-1;
+    private int scoutedResearch=-1;
     private final int[] projected={-1,-1,-1,-1,-1};
-    void exam(int remaining) {if(count==0 && remaining>0)researchLeft=remaining;}
+    void exam(int remaining) {if(count==0 && remaining>0){researchLeft=remaining;daysToExam=0;}}
+    void beforeExam(int days,int remaining) {
+        // A countdown of N leaves today and N further turns, including races.
+        // Scout only the latter half of a UGE cycle when 30 levels per turn
+        // would fall short. This is a pacing heuristic, not an exam threshold.
+        if(count==0 && days>=1 && days<=6 && remaining>30*(days+1) && remaining<=5000) {
+            researchLeft=remaining;
+            daysToExam=days;
+        }
+    }
+    boolean trackingExam(){return daysToExam>=0;}
     void research(int i,int left) {
         if(researchLeft>0 && !seen(i) && left>=0 && left<=researchLeft)projected[i]=left;
     }
@@ -106,7 +117,7 @@ final class UraWeights {
         scores[i]=s;
         ++count;
         // An extra stamina preview measures missed opportunities without modifying this trial.
-        if (extra) return;
+        if (extra || i==scoutedResearch) return;
         // A new preview must never lower the original stamina gain, cost
         // skill points or raise the risk just to train a second attribute.
         if (compareStamina && i==2 && (risk>risks[1] || gain[1]<gains[1][1] ||
@@ -120,7 +131,7 @@ final class UraWeights {
                 (targets[1]-stats[1])*100>8*policy.goal(1) && stats[2]<targets[2];
     }
     int next() {
-        if(researchLeft>0) {
+        if(daysToExam==0) {
             for(int i:new int[]{4,1,0,2,3})if(!seen(i))return i;
             return -1;
         }
@@ -147,6 +158,16 @@ final class UraWeights {
                 scoutingGear=true;return i;
             }
         }
+        // One additional geared preview at most, without changing reserve,
+        // risk limits, low-energy wisdom or measurement-only comparisons.
+        if(daysToExam>0 && scoutedResearch<0 && !scoutingGear && !checkPower && !compareStamina &&
+                !extra && best>=0 && energy>=55 && projected[best]>0 &&
+                (researchLeft-projected[best])*(daysToExam+1)<researchLeft) {
+            for(int i:new int[]{1,0,4,2,3})if(!seen(i) && geared(i) && stats[i]<policy.goal(i)) {
+                scoutedResearch=i;
+                return i;
+            }
+        }
         if (watchStamina && !seen(1)) { extra=true;return 1; }
         if (best<0) for (int i=0;i<5;i++) if (!seen(i)) return i;
         return -1;
@@ -158,7 +179,7 @@ final class UraWeights {
                 wisdomRisk==0 && wisdom>0 && chosen>=wisdom && chosen-wisdom<=3.0;
     }
     int best() {
-        if(researchLeft>0 && best>=0) {
+        if(daysToExam==0 && best>=0) {
             int pick=best;
             // The panel's remaining level already includes the preview.
             // Only prefer a documented improvement over another legible one.
@@ -177,6 +198,19 @@ final class UraWeights {
                 stats[0]-targets[0]>=Math.max(1,gains[0][0]-gains[2][0]) &&
                 gains[2][2]>=gains[0][2] && gains[0][5]-gains[2][5]<=5 &&
                 scores[2]*5>=scores[0]*4) return 2;
+        if(daysToExam>0 && best>=0 && energy>=55 && projected[best]>0 &&
+                (researchLeft-projected[best])*(daysToExam+1)<researchLeft) {
+            int pick=best;
+            for(int i=0;i<5;i++) {
+                if(i==best || extra && i==1 || compareStamina && i==2 ||
+                        projected[i]<0 || projected[best]-projected[i]<5 ||
+                        scores[i]<=0 || risks[i]>risks[best] || scores[i]<scores[best]*.9 ||
+                        gains[i][1]<gains[best][1] || gains[i][5]+3<gains[best][5])continue;
+                if(projected[i]<projected[pick] || projected[i]==projected[pick] && scores[i]>scores[pick])
+                    pick=i;
+            }
+            return pick;
+        }
         return best;
     }
     String state() {
@@ -185,7 +219,7 @@ final class UraWeights {
     String summary() {
         StringBuilder s=new StringBuilder(state());
         int pick=best();
-        if(researchLeft>0 && pick>=0)s.append(" UGE差额").append(researchLeft).append("→")
+        if(researchLeft>0 && pick>=0)s.append(daysToExam==0?" UGE差额":" UGE前"+daysToExam+"回合差额").append(researchLeft).append("→")
                 .append(projected[pick]<0?"待核对":Integer.toString(projected[pick]));
         if(gearMask!=0) {
             s.append(" 齿轮");

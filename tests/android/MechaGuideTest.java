@@ -3,12 +3,27 @@ final class MechaGuideTest {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args){
         int g=0xff9cde18,b=0xff794016;
+        int old=0xff038582,future=0xff05d6ca;
+        for(int i=0;i<32;i++) {
+            int[] colors=new int[5];
+            for(int j=0;j<5;j++)colors[j]=(i&(1<<j))==0?future:old;
+            check(MechaGuide.scheduled(colors)==((i&(i+1))==0?Integer.bitCount(i):0));
+        }
+        check(MechaGuide.scheduleRow(1,"第2次UpgradeExam","經典級6月後半結束時"));
+        check(!MechaGuide.scheduleRow(1,"第2次UpgradeExam","資深級6月後半結束時"));
+        check(!MechaGuide.scheduleRow(5,"第6次UpgradeExam",""));
+        for(int i=-1;i<=6;i++)
+            check(MechaGuide.unlocked(i,"晶片開放!","晶片已開放!","關閉")==(i==2 || i==4));
+        check(!MechaGuide.unlocked(2,"晶片開放!","晶片已開放!","確定"));
+        check(!MechaGuide.unlocked(4,"晶片開放!","晶片已開放!購買","關閉"));
         String before="03:01:30  机械 · 关闭 UGE 考核说明\n";
         String stamp=before+"03:01:35  "+MechaGuide.ENTER+"確切的成果\n";
         check(MechaGuide.logged(stamp,MechaGuide.ENTER));
         check(MechaGuide.logged("3:14:12 "+MechaGuide.ENTER+"確切的成果",MechaGuide.ENTER));
         check(!MechaGuide.logged(stamp.trim()+" 待核对",MechaGuide.ENTER));
         check(!MechaGuide.logged(stamp+"03:01:47  "+MechaGuide.RESULT+"例",MechaGuide.RESULT));
+        check(MechaGuide.logged(stamp+"03:01:59  "+MechaGuide.SCHEDULE+"1/5",MechaGuide.SCHEDULE));
+        check(!MechaGuide.logged(stamp+"03:01:59  "+MechaGuide.SCHEDULE+"6/5",MechaGuide.SCHEDULE));
         check("S".equals(MechaGuide.grade("UpgradeExam","S評價!!","繼續")));
         check("A".equals(MechaGuide.grade("UpgradeExam","A評價!","繼續")));
         check(MechaGuide.grade("UpgradeExam","S評價!!","關閉").isEmpty());

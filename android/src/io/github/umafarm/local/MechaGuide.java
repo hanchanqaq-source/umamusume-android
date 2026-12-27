@@ -6,6 +6,31 @@ final class MechaGuide {
     private int sent;
     static final String ENTER="机械 · UGE 上场 ";
     static final String RESULT="机械 · UGE 评价 ";
+    static final String SCHEDULE="机械 · UGE 日程 ";
+    static final String UNLOCK="机械 · 关闭晶片开放提示 ";
+    static boolean unlocked(int done,String title,String message,String close) {
+        return (done==2 || done==4) && "晶片開放!".equals(title) &&
+                "晶片已開放!".equals(message) && "關閉".equals(close);
+    }
+    private static final String[] DATES={"新手級12月後半結束時","經典級6月後半結束時","經典級12月後半結束時",
+            "資深級6月後半結束時","資深級12月後半結束時"};
+    static int scheduled(int[] bands) {
+        if(bands==null || bands.length!=5)return 0;
+        int done=0;
+        for(int j=0;j<5;j++) {
+            int c=bands[j],g=c>>8&255,b=c&255;
+            if((c>>>24)!=255 || (c>>16&255)>32)return 0;
+            if(Math.abs(g-133)<=15 && Math.abs(b-130)<=15) {
+                if(done!=j)return 0;
+                done++;
+            } else if(Math.abs(g-214)>15 || Math.abs(b-202)>15)return 0;
+        }
+        return done;
+    }
+    static boolean scheduleRow(int i,String row,String date) {
+        return i>=0 && i<DATES.length && ("第"+(i+1)+"次UpgradeExam").equalsIgnoreCase(row) &&
+                DATES[i].equals(date);
+    }
     static String grade(String title,String rating,String next) {
         if(!"UpgradeExam".equals(title) || !"繼續".equals(next) || rating==null ||
                 !rating.matches("[SABC]評價!{0,2}"))return "";
@@ -24,6 +49,8 @@ final class MechaGuide {
         if(action<0 || !tail.substring(0,action).matches("[0-9]{1,2}:[0-9]{2}:[0-9]{2}\\s+"))return false;
         String value=tail.substring(action+prefix.length());
         if(prefix.equals(RESULT))return value.matches("[SABC]");
+        if(prefix.equals(SCHEDULE))return value.matches("[1-5]/5");
+        if(prefix.equals(UNLOCK))return value.equals("2") || value.equals("4");
         return prefix.equals(ENTER) && entering("UGE","研究進度",value,"上場","UGE");
     }
     static boolean entryColors(int red,int pink) {

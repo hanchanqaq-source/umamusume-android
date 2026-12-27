@@ -10,6 +10,22 @@ final class MechaGearTest {
         return u;
     }
     public static void main(String[] args) {
+        check(TrainingHud.examIn("UGE舉辦剩餘","6","6","回合")==6);
+        check(TrainingHud.examIn("UGE舉辦剩餘","6","8","回合")==-1);
+        check(TrainingHud.examIn("UGE舉辦剩餘","0","0","回合")==-1);
+        check(TrainingHud.examIn("還有","3","3","回合")==-1);
+        check(TrainingHud.examIn("UGE舉辦剩餘","13","13","回合")==-1);
+        for(int i=0;i<9;i++){
+            UraWeights lead=new UraWeights(i==5?45:85,new int[]{190,195,135,101,105});
+            lead.beforeExam(i==1?7:4,i==2?150:191);
+            check(lead.trackingExam()==(i!=1 && i!=2));
+            lead.research(0,i==7?135:166);
+            lead.observe(0,0,new int[]{12,i==6?3:0,4,0,0,6});
+            lead.research(1,i==3?164:149);
+            lead.observe(1,i==4?1:0,new int[]{0,i==6?2:i==8?16:17,0,4,0,6});
+            if(lead.best()!=(i==0?1:0))throw new AssertionError("case "+i+" "+lead.summary());
+            if(i==0)check(lead.summary().contains("UGE前4回合差额191→149"));
+        }
         for(int m=0;m<32;m++) {
             final int flags=m;
             for(int y:new int[]{978,1014,1046}) {

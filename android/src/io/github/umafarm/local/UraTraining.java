@@ -23,7 +23,7 @@ final class UraTraining {
     private boolean pendingDrive;
     private boolean exam;
     private int research(UraFrame f)throws Exception {
-        if(!exam)return -1;
+        if(!exam && (round==null || !round.trackingExam()))return -1;
         String a=f.text(13,576,146,605),b=f.text(38,576,146,606);
         int n=TrainingHud.research(a,b);
         if(n>=0)return n;
@@ -223,6 +223,12 @@ final class UraTraining {
             return UraStep.waitFor("等待驱动加速效果",340);
         hud=now;round=new UraWeights(energy,values,policy,decisions);
         round.exam(remaining);
+        if(mechanical && !exam && now[0]>0 && energy>=55 && !returning) {
+            int days=TrainingHud.examIn(f.text(35,139,145,161),f.text(21,154,83,184),
+                    f.text(24,155,87,186),f.text(84,154,145,185));
+            if(days>=1 && days<=6)round.beforeExam(days,TrainingHud.research(
+                    f.text(13,576,146,605),f.text(38,576,146,606)));
+        }
         if (returning || energy<policy.rest) {
             if (!rest(f)) return delay(f,"核对休息入口");
             pendingMenu=null;
@@ -262,7 +268,7 @@ final class UraTraining {
             return commit(f,X[i],1047,"训练 "+LABEL[i]+" "+round.summary());
         }
         if(mechanical && now[0]>0 && !round.started())round.mechanicalGears(MechaGear.mask(f::pixel));
-        if(exam && risk>=0 && risk<=policy.risk)round.research(i,research(f));
+        if(round.trackingExam() && risk>=0 && risk<=policy.risk)round.research(i,research(f));
         round.observe(i,risk,gain);
         int next=round.next();
         if (next>=0) return switchTo(f,next);

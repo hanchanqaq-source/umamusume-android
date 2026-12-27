@@ -7,9 +7,11 @@ final class MechaCareer {
     private final MechaGuide tuningGuide=new MechaGuide();
     private final MechaPanel panel;
     private int drive;
-    private boolean enteredExam,graded,legacyExam;
+    private boolean enteredExam,graded,legacyExam,scheduleSent,unlockSent;
     void restoreExam(String trace,int checkpoint,int decisions) {
-        graded=checkpoint==2 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.RESULT);
+        unlockSent=checkpoint==4 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.UNLOCK);
+        scheduleSent=unlockSent || checkpoint==3 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.SCHEDULE);
+        graded=scheduleSent || checkpoint==2 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.RESULT);
         enteredExam=graded || checkpoint==1 || checkpoint<0 && MechaGuide.logged(trace,MechaGuide.ENTER);
         // A run saved before the typed exam receipt existed. Recover only
         // the free Continue button on the independent result, never Entry.
@@ -18,7 +20,7 @@ final class MechaCareer {
         if(checkpoint<0 && decisions>=8)android.util.Log.i("UmaUra","机械旧进度 · 调校 "+panel.checkpoint()+
                 " · 上场 "+enteredExam+" · 已继续 "+graded+" · 记录含上场 "+trace.contains(MechaGuide.ENTER));
     }
-    int examCheckpoint(){return graded?2:enteredExam?1:0;}
+    int examCheckpoint(){return unlockSent?4:scheduleSent?3:graded?2:enteredExam?1:0;}
     void restoreDrive(int value) {drive=value;}
     private long observed=-1;
     private String candidate="";
@@ -29,7 +31,9 @@ final class MechaCareer {
         if(gesture.startsWith(MechaGuide.ENTER))enteredExam=true;
         if(gesture.startsWith(MechaGuide.RESULT))enteredExam=graded=true;
         legacyExam=false;
-        if(gesture.startsWith(MechaPanel.SENT))enteredExam=graded=false;
+        if(gesture.startsWith(MechaGuide.SCHEDULE))scheduleSent=true;
+        if(gesture.startsWith(MechaGuide.UNLOCK))unlockSent=true;
+        if(gesture.startsWith(MechaPanel.SENT))enteredExam=graded=scheduleSent=unlockSent=false;
         if(gesture.startsWith(MechaGear.OPEN))drive=MechaGear.OPENED;
         else if(gesture.startsWith(MechaGear.SENT))drive=MechaGear.CONFIRMED;
         else if(gesture.startsWith("训练 ") || gesture.startsWith("休息 ") ||
@@ -77,6 +81,41 @@ final class MechaCareer {
         return "";
     }
     UraStep read(UraFrame f)throws Exception {
+        if(scheduleSent && f.green(48,399) && f.green(650,425) &&
+                "晶片開放!".equals(f.text(144,343,573,459))) {
+            if(unlockSent)return UraStep.waitFor("等待已开放的晶片显示",400);
+            int done=panel.checkpoint();
+            if(!MechaGuide.unlocked(done,"晶片開放!",f.text(196,654,510,729),f.text(272,790,444,875)) ||
+                    !white(f,242,833) || !white(f,481,831) || !white(f,63,488) || !white(f,660,684)) {
+                interrupted();
+                return UraStep.waitFor("核对晶片开放提示与关闭按钮",430);
+            }
+            if(!stable(f,"unlock"+done))return UraStep.waitFor("复核晶片开放",170);
+            unlockSent=true;
+            return UraStep.tap(360,834,MechaGuide.UNLOCK+done,1080);
+        }
+        if(graded && f.green(232,1106) && f.green(475,1119)) {
+            int done=MechaGuide.scheduled(new int[]{f.pixel(111,320),f.pixel(111,457),
+                    f.pixel(111,594),f.pixel(111,731),f.pixel(111,867)});
+            if(done>0) {
+                if(scheduleSent)return UraStep.waitFor("等待 UGE 日程关闭",410);
+                if(done!=panel.checkpoint() || !"繼續".equals(f.text(304,1087,430,1141))) {
+                    interrupted();
+                    return UraStep.waitFor("核对已考核次数与日程继续按钮",430);
+                }
+                for(int i=0;i<5;i++) {
+                    int dy=137*i;
+                    if(!MechaGuide.scheduleRow(i,f.text(156,294+dy,565,346+dy),
+                            f.text(157,354+dy,437,399+dy))) {
+                        interrupted();
+                        return UraStep.waitFor("核对第 "+(i+1)+" 次 UGE 日程与日期",390);
+                    }
+                }
+                if(!stable(f,"schedule"+done))return UraStep.waitFor("复核 UGE 日程",170);
+                scheduleSent=true;
+                return UraStep.tap(360,1112,MechaGuide.SCHEDULE+done+"/5",1250);
+            }
+        }
         if((enteredExam || legacyExam) && f.green(232,1106) && f.green(475,1119) && examTitle(f)) {
             if(graded)return UraStep.waitFor("等待考核奖励，不重复继续",440);
             if(!enteredExam && (!f.green(247,1127) || !f.green(477,1096) ||
@@ -177,5 +216,9 @@ final class MechaCareer {
         }
         observed=-1;candidate="";
         return panel.read(f);
+    }
+    private static boolean white(UraFrame f,int x,int y) {
+        int c=f.pixel(x,y);
+        return (c>>16&255)>=225 && (c>>8&255)>=225 && (c&255)>=225;
     }
 }

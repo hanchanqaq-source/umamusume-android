@@ -50,6 +50,11 @@ final class TrainingHud {
     static boolean exam(String upper,String lower) {
         return "回合結束後".equals(upper) && "舉辦UGE".equals(lower);
     }
+    static int examIn(String title,String a,String b,String unit) {
+        if(!uge(title) || !"回合".equals(unit) || a==null || !a.equals(b) ||
+                !a.matches("[1-9]|1[0-2]"))return -1;
+        return Integer.parseInt(a);
+    }
     static int research(String first,String second) {
         if(first==null || !first.equals(second) || !first.matches("還剩Lv(0|[1-9][0-9]{0,3})"))return -1;
         int left=Integer.parseInt(first.substring(4));
