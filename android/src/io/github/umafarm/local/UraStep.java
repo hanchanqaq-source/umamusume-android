@@ -2,19 +2,26 @@ package io.github.umafarm.local;
 
 final class UraStep {
     static final int TAP=1,SWIPE=2,WAIT=3,STOP=4,DONE=5;
-    final int kind,x,y,x2,y2,duration,delay;
+    final int kind,x,y,x2,y2,duration,delay,hold;
     final String msg;
     final boolean submit;
     private UraStep(int kind,int x,int y,int x2,int y2,int duration,String msg,int delay) {
         this(kind,x,y,x2,y2,duration,msg,delay,false);
     }
     private UraStep(int kind,int x,int y,int x2,int y2,int duration,String msg,int delay,boolean submit) {
+        this(kind,x,y,x2,y2,duration,msg,delay,submit,0);
+    }
+    private UraStep(int kind,int x,int y,int x2,int y2,int duration,String msg,int delay,boolean submit,int hold) {
+        this.hold=hold;
         this.submit=submit;
         this.kind=kind;this.x=x;this.y=y;this.x2=x2;this.y2=y2;
         this.duration=duration;this.msg=msg;this.delay=delay;
     }
     static UraStep tap(int x,int y,String msg,int delay) {
-        return new UraStep(TAP,x,y,x,y,55,msg,delay);
+        return new UraStep(TAP,x,y,x,y,95,msg,delay);
+    }
+    static UraStep displayToggle(int x,String msg) {
+        return new UraStep(TAP,x,988,x,988,155,msg,1030);
     }
     UraStep opening() {
         if(kind!=TAP)return this;
@@ -22,6 +29,12 @@ final class UraStep {
     }
     static UraStep swipe(int x,int y,int x2,int y2,int duration,String msg,int delay) {
         return new UraStep(SWIPE,x,y,x2,y2,duration,msg,delay);
+    }
+    // The usable row centres span y=512..944. Keep at least one full row in
+    // common even on an exact 292 px drag. Release on the same finger.
+    static UraStep skillScroll(boolean down,String message) {
+        int from=down?904:612,to=down?612:904;
+        return new UraStep(SWIPE,322,from,322,to,620,message,385,false,265);
     }
     static UraStep waitFor(String msg,int delay) {return new UraStep(WAIT,0,0,0,0,0,msg,delay);}
     static UraStep stop(String msg) {return new UraStep(STOP,0,0,0,0,0,msg,0);}

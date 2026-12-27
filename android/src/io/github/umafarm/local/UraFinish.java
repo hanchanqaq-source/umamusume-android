@@ -23,7 +23,29 @@ final class UraFinish {
     private final Set<String> factors=new LinkedHashSet<>();
     private final UraExtraReward extras=new UraExtraReward();
     private int factorBottom=-1;
-    private boolean incomplete;
+    private boolean incomplete,bestDone;
+    private final UraExtraReward personal=new UraExtraReward();
+    private final UraExtraReward defaultTitle=new UraExtraReward();
+
+    String waitingFor() {
+        switch(stage) {
+            case EVOLVE: case CHOSEN: return "进化选项或培育评分";
+            case CONFIRM: return "进化名称与确认页";
+            case MOVIE: return movieDone?"演出后的培育评分":"进化演出与 TAP";
+            case RANK: return "因子获得页和保留按钮";
+            case KEEP: return "本轮因子确认框";
+            case DETAILS: return "因子确认后的培育详情";
+            case REWARDS:
+                if(itemsDone)return "道具后的活动进度或退出页";
+                if(cardsDone)return "支援卡后的奖励或退出页";
+                if(intimacyDone)return "亲密度后的奖励";
+                if(summaryDone)return "战绩后的奖励";
+                if(titleDone)return "称号决定后的战绩";
+                return "战绩、称号或纪录更新";
+            case HOME: return "结算后返回主页";
+            default: return "培育结束确认框";
+        }
+    }
 
     static int red(int color) {return color>>>16&255;}
     static int green(int color) {return color>>>8&255;}
@@ -86,6 +108,7 @@ final class UraFinish {
         return run>0 && prefs.edit().putLong("endRun",run).putInt("endStage",stage)
                 .putString("endScore",score).putString("endStats",stats).putString("endRaces",races)
                 .putString("endEvolution",evolution).putBoolean("endMovieDone",movieDone)
+                .putBoolean("endBestDone",bestDone)
                 .putString("endFactors",String.join("、",factors))
                 .putInt("endBlue",blueStars).putBoolean("endPartial",incomplete).commit();
     }
@@ -100,6 +123,7 @@ final class UraFinish {
             races=prefs.getString("endRaces","待核对");
             evolution=prefs.getString("endEvolution","");
             movieDone=prefs.getBoolean("endMovieDone",false);
+            bestDone=prefs.getBoolean("endBestDone",false);
             blueStars=prefs.getInt("endBlue",0);
             incomplete=prefs.getBoolean("endPartial",true);
             for (String item:prefs.getString("endFactors","").split("、"))
@@ -134,8 +158,9 @@ final class UraFinish {
     UraStep read(UraFrame f) throws Exception {
         int old=stage;
         boolean wasDone=movieDone;
+        boolean wasBest=bestDone;
         UraStep step=advance(f);
-        if (step!=null && (stage!=old || wasDone!=movieDone ||
+        if (step!=null && (stage!=old || wasDone!=movieDone || wasBest!=bestDone ||
                 stage==RANK && step.kind==UraStep.SWIPE) && !checkpoint(f))
             return UraStep.stop("未能保存本局结算进度，未提交下一步");
         return step;
@@ -340,14 +365,26 @@ final class UraFinish {
     }
     private UraStep rewards(UraFrame f) throws Exception {
         if (atExit(f)) return returnHome(f);
+        if(!bestDone) {
+            boolean career=UraExtraReward.career(f::pixel,f::text,score);
+            if(personal.confirm(career?"歷代評價分數":"",f.now)) {
+                bestDone=true;
+                return UraStep.tap(360,1111,"历代评分更新 · 本局 "+score+" · 继续",1500);
+            }
+            if(career)return UraStep.waitFor("核对本局评分与历代排名",360);
+        }
         if (!recordDone && enabled(f,265,1115) && has(f,306,1090,419,1130,"继续") &&
                 has(f,132,344,596,441,"剧本纪录更新")) {
             recordDone=true;
             return UraStep.tap(360,1111,"更新剧本纪录",1360);
         }
         if (!enabled(f,273,1184)) return null;
+        // The title sheet can render before the preceding celebration has
+        // stopped consuming touches. Wait for a second independent read.
         if (!titleDone && heading(f,56) && has(f,205,36,521,88,"获得别称") &&
                 has(f,283,1149,435,1211,"决定")) {
+            if(!defaultTitle.confirm("保留别称",f.now))
+                return UraStep.waitFor("等称号动画结束，核对决定按钮",955);
             titleDone=true;
             return UraStep.tap(360,1181,"保留预设称号",1320);
         }

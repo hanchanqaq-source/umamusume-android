@@ -5,6 +5,30 @@ package io.github.umafarm.local;
 final class UraSkillWindow {
     private UraSkillWindow() {}
 
+    /** This gate only opens the pre-race list. Seeing the list seals it,
+     * even when the skills or the available points are not yet legible. */
+    static final class Opening {
+        private String candidate="",sent="";
+        private long observed=-1,opened=-1;
+        private boolean sealed;
+        void clear() {candidate="";observed=-1;}
+        void seal() {clear();sealed=true;}
+        boolean ready(String dateAndGoal,long now) {
+            if(sealed || dateAndGoal==null || dateAndGoal.isEmpty()) {clear();return false;}
+            if(opened>=0 && (!sent.equals(dateAndGoal) || now-opened<2200)) {clear();return false;}
+            if(!candidate.equals(dateAndGoal) || now<=observed || now-observed>2400) {
+                candidate=dateAndGoal;
+                observed=now;
+                return false;
+            }
+            if(now-observed<480)return false;
+            clear();
+            if(opened>=0)seal();
+            else {opened=now;sent=dateAndGoal;}
+            return true;
+        }
+    }
+
     private static String key(String value) {
         if(value==null)return "";
         return SkillGroups.key(value).replace(" ","").replace('經','经').replace('級','级')

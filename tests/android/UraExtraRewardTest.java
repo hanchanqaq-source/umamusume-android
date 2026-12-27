@@ -6,6 +6,19 @@ final class UraExtraRewardTest {
             x>=260 && (y>=y0 && y<y0+24 || y>=y1 && y<y1+24)?0x75c90c:0xfefefe;
     }
     public static void main(String[] args)throws Exception {
+        for(int row=0;row<3;row++){
+            int top=480+156*row;
+            UraExtraReward.Pixels one=(x,y)->y>=1080 && y<=1137 && x>=219 && x<=501?0x75c90c:0xfefefe;
+            UraExtraReward.Caption read=(x,y,r,b)->x==306?"繼續":x==151?"歷代評價分數":x==361?"更新!":
+                    x==334 && y==top+9?"評價分數":x==467 && y==top?"19,275":"";
+            check(UraExtraReward.career(one,read,"19275"));
+            check(!UraExtraReward.career(one,read,"19276"));
+            check(!UraExtraReward.career(one,read,"?"));
+            check(!UraExtraReward.career((x,y)->0x75c90c,read,"19275"));
+            for(int bad:new int[]{306,151,361,334,467})
+                check(!UraExtraReward.career(one,(x,y,r,b)->x==bad?"確認":read.read(x,y,r,b),"19275"));
+            check(!UraExtraReward.career(one,(x,y,r,b)->x==467?"1,9275":read.read(x,y,r,b),"19275"));
+        }
         String campaign="頻道訂閱者數";
         UraExtraReward.Caption captions=(x,y,r,b)->y<805?campaign:"目前進度";
         for(int y=230;y<=770;y+=30) {

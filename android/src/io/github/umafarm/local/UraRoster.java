@@ -3,8 +3,8 @@ package io.github.umafarm.local;
 /** Read-only until we have a recognisable list, a stable scroll bar and two matching frames. */
 final class UraRoster {
     private RosterScan scanner;
-    private int lastTop=-1,scrolls;
-    private boolean reversed,selected;
+    private final UraRosterPath path=new UraRosterPath();
+    private boolean selected;
     private String pending="";
     private long seen;
 
@@ -30,7 +30,7 @@ final class UraRoster {
             } else if(Math.abs(r-211)<10 && Math.abs(g-209)<10 && Math.abs(b-217)<10)track++;
         }
         if(n<12 || n>290 || n+track<345)return -1;
-        return top+n>=1006?1009:top;
+        return UraRosterPath.position(top,n);
     }
     UraStep find(UraFrame f,UraProfile profile) throws Exception {
         if(selected)return UraStep.waitFor("已选头像，等待核实"+profile.label(),450);
@@ -52,12 +52,10 @@ final class UraRoster {
             selected=true;
             return UraStep.tap(at%720,at/720,"选择头像 · "+profile.label(),950);
         }
-        if(top<0 || scrolls>18 || top==lastTop || reversed && top<=658)
+        int direction=path.next(top);
+        if(direction==0)
             return UraStep.stop("当前列表里未核实"+profile.label()+"，请检查筛选，未扣 TP");
-        if(top==1009)reversed=true;
-        lastTop=top;
-        scrolls++;
-        return UraStep.swipe(416,reversed?734:923,416,reversed?923:734,470,
-                "在角色列表查找"+profile.name+" · "+scrolls,1000);
+        return UraStep.swipe(416,direction<0?734:923,416,direction<0?923:734,470,
+                "在角色列表查找"+profile.name+" · "+path.count(),1000);
     }
 }

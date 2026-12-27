@@ -22,11 +22,29 @@ final class UraExtraReward {
     // An exact centre button, separated from either side. A second
     // green action or off-centre pair is never accepted.
     private static boolean middle(Pixels p) {
-        for(int y=1160;y<=1196;y+=12) {
+        return middle(p,1160);
+    }
+    private static boolean middle(Pixels p,int first) {
+        for(int y=first;y<=first+36;y+=12) {
             if(!green(p.get(248,y)) || !green(p.get(451,y))
                     || green(p.get(168,y)) || green(p.get(545,y)))return false;
         }
         return true;
+    }
+    // A new personal best may follow the details sheet. The score seen in
+    // this run, not simply a button with the word "continue", identifies it.
+    static boolean career(Pixels p,Caption c,String score) throws Exception {
+        if(score==null || !score.matches("[1-9][0-9]{2,5}") || !middle(p,1092))return false;
+        if(!"繼續".equals(c.read(306,1090,419,1130)) ||
+                !"歷代評價分數".equals(c.read(151,180,564,269)) ||
+                !"更新!".equals(c.read(361,277,577,383)))return false;
+        for(int dy:new int[]{0,156,312}) {
+            String value=c.read(467,480+dy,652,558+dy);
+            if(value!=null && value.matches("(?:[1-9][0-9]{0,2},[0-9]{3}|[1-9][0-9]{2,5})") &&
+                    score.equals(value.replace(",","")) &&
+                    "評價分數".equals(c.read(334,489+dy,469,546+dy)))return true;
+        }
+        return false;
     }
     private static boolean safe(String s) {
         return s!=null && s.matches("[\\u3400-\\u9fff]{2,14}") &&

@@ -881,15 +881,16 @@ public final class FarmService extends AccessibilityService {
         if(step.x<115 && step.y>=225 && step.y<=278) {finish("停止控件与目标重叠，单局暂停");return;}
         Path path=new Path();path.moveTo(step.x,step.y);
         if(step.kind==UraStep.SWIPE) path.lineTo(step.x2,step.y2);
-        GestureDescription g=gestureOnScreen()
-                .addStroke(new GestureDescription.StrokeDescription(path,0,step.duration)).build();
+        GestureDescription.StrokeDescription stroke=new GestureDescription.StrokeDescription(
+                path,0,step.duration,step.hold>0);
+        GestureDescription g=gestureOnScreen().addStroke(stroke).build();
         if (!pilot.reserve(step)) {finish("开局已提交或本机记录失败，未再次开局");return;}
         if (!valid(token) || pilot!=ura || !foreground("窗口已变化，单局暂停")) return;
         if (SystemClock.elapsedRealtime()-sampled>3100 || stop==null || !stop.isShown()) {
             finish("画面已过期或停止按钮不可见，保留进度");return;
         }
         uraLast="";
-        if (!dispatchGesture(g,new GestureResultCallback(){
+        GestureResultCallback done=new GestureResultCallback(){
             @Override public void onCompleted(GestureDescription gesture) {
                 if (!valid(token) || pilot!=ura) return;
                 count++;
@@ -901,7 +902,30 @@ public final class FarmService extends AccessibilityService {
             @Override public void onCancelled(GestureDescription gesture) {
                 if(valid(token)) finish("单局手势被取消，已保留进度");
             }
-        },main)) finish("系统拒绝单局手势，已保留进度");
+        };
+        GestureResultCallback release=done;
+        if(step.hold>0) {
+            // A new tap here could select a row. Use only the continuation of
+            // the original pointer, on the original display, without moving.
+            Path end=new Path();
+            end.moveTo(step.x2,step.y2);
+            GestureDescription lift=gestureOnScreen()
+                    .addStroke(stroke.continueStroke(end,0,step.hold,false)).build();
+            release=new GestureResultCallback(){
+                @Override public void onCompleted(GestureDescription gesture) {
+                    if(!valid(token) || pilot!=ura) return;
+                    if(screenId()!=g.getDisplayId()) {finish("滑动时游戏窗口已变化，保留进度");return;}
+                    if(!foreground("滑动时游戏已离开前台，保留进度"))return;
+                    try {
+                        if(!dispatchGesture(lift,done,main))finish("系统拒绝结束滑动，已保留进度");
+                    } catch(RuntimeException error) {
+                        finish("技能列表滑动被中断，已保留进度");
+                    }
+                }
+                @Override public void onCancelled(GestureDescription gesture) {done.onCancelled(gesture);}
+            };
+        }
+        if (!dispatchGesture(g,release,main)) finish("系统拒绝单局手势，已保留进度");
     }
     private void scan(final int token) {
         long age = SystemClock.elapsedRealtime() - began;

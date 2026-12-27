@@ -30,7 +30,8 @@ final class UraSkills {
     private boolean closeRetried;
     private int receiptFrames;
     private int unchanged;
-    private boolean retried;
+    private boolean retried,deferred;
+    private int initialPoints=-1;
     private int budget,scrolls,position=-1,timeout;
     private final int[] sample=new int[2880];
     private int stableTop;
@@ -40,6 +41,8 @@ final class UraSkills {
     private int style=1;
     private final UraProfile runner;
     private String warmup="";
+    private String entryKey="";
+    private final UraSkillWindow.Opening warmupMenu=new UraSkillWindow.Opening();
 
     private static final class Item {
         final String name,id;
@@ -87,7 +90,8 @@ final class UraSkills {
         position=-1;
         budget=-1;
         scrolls=timeout=unchanged=0;
-        retried=false;
+        retried=deferred=false;
+        initialPoints=-1;
         settling=false;
         pending=null;
         seen.clear();
@@ -111,7 +115,11 @@ final class UraSkills {
         warmup=UraSkillWindow.match(runner,date,f.text(171,77,451,119));
         if(warmup.isEmpty())warmup=UraSkillWindow.match(runner,date,f.alt(171,77,451,119));
         if(warmup.isEmpty())warmup=UraSkillWindow.match(runner,date,f.text(226,68,595,104));
-        return !warmup.isEmpty() && has(f,566,989,644,1039,"技能");
+        if(warmup.isEmpty() || !has(f,566,989,644,1039,"技能") ||
+                !has(f,4,0,130,37,"培育") ||
+                !f.text(322,998,402,1034).matches("[訓训][練练]"))return false;
+        entryKey=date+"/"+warmup;
+        return true;
     }
 
     private static boolean skillPage(UraFrame f) throws Exception {
@@ -229,7 +237,7 @@ final class UraSkills {
         }
         if (phase==Phase.END) {
             UraStep step=finish.read(f);
-            if (step==null) return waitForPage("结算回执");
+            if (step==null) return waitForPage(finish.waitingFor());
             timeout=0;
             return step;
         }
@@ -244,7 +252,11 @@ final class UraSkills {
         }
         if (phase==Phase.IDLE) {
             if (finalMenu(f)) return finalSent?endRun():enter(true);
-            if (!midOpened && beforeRace(f)) return enter(false);
+            if (!midOpened && beforeRace(f)) {
+                if(!warmupMenu.ready(entryKey,f.now))return UraStep.waitFor("核对赛前技能入口",590);
+                return enter(false);
+            }
+            warmupMenu.clear();
             return null;
         }
         if (phase==Phase.REVIEW) {
@@ -265,12 +277,21 @@ final class UraSkills {
             }
             return waitForPage("技能扣点回执");
         }
-        if (!skillPage(f)) {unchanged=0;return waitForPage("技能列表");}
+        if (!skillPage(f)) {
+            unchanged=0;
+            if(phase==Phase.OPEN && !finalPass && beforeRace(f)) {
+                if(warmupMenu.ready(entryKey,f.now))
+                    return UraStep.tap(592,1006,warmup+" · 仍在原主页，重试一次打开技能",1120);
+            } else warmupMenu.clear();
+            return waitForPage("技能列表");
+        }
+        warmupMenu.seal();
         if (phase==Phase.RETURN) return leave(f);
         if (!enabled(f,99,979)) {
             boolean off=has(f,37,971,177,1008,"省略") && has(f,37,971,177,1008,"OFF");
-            if (phase==Phase.OPEN && off) {
+            if (phase==Phase.OPEN && off && !enabled(f,287,1079)) {
                 if (++unchanged<2) return waitForPage("技能说明开关稳定");
+                initialPoints=points(f);
                 SharedPreferences prefs=history(f);
                 if (!prefs.edit().putLong("compactChanged",prefs.getLong("sent",0)).commit())
                     return UraStep.stop("没能记录说明开关，未切换简表");
@@ -278,14 +299,29 @@ final class UraSkills {
                 phase=Phase.COMPACT;
                 toggleAt=f.now;
                 timeout=unchanged=0;
-                return UraStep.tap(95,988,"切换省略说明",800);
+                return UraStep.displayToggle(95,"切换省略说明");
             }
             // Only retry the presentation toggle. Never replay a choice or a point purchase.
             if (!off || f.now-toggleAt<1550 || enabled(f,287,1079)) unchanged=0;
-            else if (phase==Phase.COMPACT && !retried && ++unchanged>=2) {
-                retried=true;
-                unchanged=0;
-                return UraStep.tap(95,988,"说明仍为 OFF · 重试一次",900);
+            else if (phase==Phase.COMPACT && ++unchanged>=2) {
+                if(!retried) {
+                    retried=true;
+                    unchanged=0;
+                    toggleAt=f.now;
+                    return UraStep.displayToggle(130,"说明仍为 OFF · 重试一次");
+                }
+                // Only a clean mid-career list can be deferred. No selections,
+                // no lost points, and never skip the last chance to spend them.
+                if(!finalPass && f.now-toggleAt>=3200 && initialPoints>0 &&
+                        pending==null && marked.isEmpty() && chosen.isEmpty() &&
+                        points(f)==initialPoints && has(f,292,1057,427,1106,"决定") &&
+                        !enabled(f,287,1079) && settled(f,0)) {
+                    deferred=true;
+                    phase=Phase.RETURN;
+                    timeout=0;
+                    notes="赛前简表未切换，未学技能，保留 "+initialPoints+" Pt 到终局";
+                    return leave(f);
+                }
             }
             return waitForPage("技能简表");
         }
@@ -370,14 +406,14 @@ final class UraSkills {
                 phase=Phase.RETURN;
                 restoring=true;
                 timeout=0;
-                return UraStep.tap(95,988,"还原技能说明显示",660);
+                return UraStep.displayToggle(95,"还原技能说明显示");
             }
             if (enabled(f,99,979) || !has(f,37,971,177,1008,"OFF"))
                 return waitForPage("技能说明还原");
         }
         phase=Phase.EXITING;
         timeout=0;
-        return UraStep.tap(76,y,"退出技能列表 · "+(sawReceipt||uncertain?"接续上次操作":
+        return UraStep.tap(76,y,"退出技能列表 · "+(deferred?notes:sawReceipt||uncertain?"接续上次操作":
                 marked.isEmpty()?"没有可核实的候选":"习得 "+marked.size()+" 项"),925);
     }
 
@@ -386,8 +422,7 @@ final class UraSkills {
         timeout=0;
         position=top;
         settling=false;
-        int y=down?854:661;
-        return UraStep.swipe(322,y,322,1515-y,790,down?"扫描技能 · 已收录 "+seen.size():"回查技能 · 尚余 "+chosen.size(),600);
+        return UraStep.skillScroll(down,down?"扫描技能 · 已收录 "+seen.size():"回查技能 · 尚余 "+chosen.size());
     }
 
     private UraStep receipt(UraFrame f,int pt) throws Exception {
