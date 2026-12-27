@@ -48,13 +48,17 @@ final class UraRecap {
     private static String key(String s) {
         return SkillGroups.key(s).replaceAll("[〇○◎]$","");
     }
-    private static String names(Set<String> results) {
+    private static String names(Set<String> results,UraProfile profile) {
         Set<String> hits=new LinkedHashSet<>();
-        for(String name:SkillPlan.parse(SkillPlan.recommended(1,2)).values())
+        if(profile==null)return "";
+        for(String name:SkillPlan.parse(profile.skills).values())
             if(results.contains(key(name))) hits.add(name);
         return String.join("、",hits);
     }
     UraRecap(String record) {
+        this(record,UraProfile.OGURI);
+    }
+    UraRecap(String record,UraProfile profile) {
         String[] lines=UraReview.forDisplay(record).split("\n");
         first=lines.length==0?"":lines[0];
         String[] parts=first.split(" · 因子 ",2);
@@ -109,7 +113,7 @@ final class UraRecap {
                 }
             }
         }
-        String hit=names(white),skill=names(actual);
+        String hit=names(white,profile),skill=names(actual,profile);
         confirmed=!partial;
         staminaThree=confirmed && stars.equals("3") && attribute.matches("持久力|耐力");
         goalWhite=confirmed && !hit.isEmpty();

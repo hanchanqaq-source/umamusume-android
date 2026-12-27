@@ -62,6 +62,14 @@ public final class UraLineupTest {
         // Two two-star factors cannot replace the requested three-star parent.
         UraLineup.Plan exact=UraLineup.automatic(book(split1,split2,triple,a));
         check(exact!=null && exact.second.entry.race.rating==10814,"triple over two partials");
+        String scarlet=row(815,"大和赤骥","3耐","9耐","中距離直線○");
+        String mid=row(816,"角色壬","3耐","9耐","中距離彎道○");
+        String far=row(817,"角色癸","3耐","9耐","長距離直線○");
+        check(UraLineup.automatic(book(scarlet,c),UraProfile.SCARLET)==null,"same character, other spelling");
+        check(UraLineup.automatic(book(mid,c),UraProfile.OGURI)==null,"mile plan excludes medium only");
+        check(UraLineup.automatic(book(mid,c),UraProfile.SCARLET)!=null,"medium plan");
+        check(UraLineup.automatic(book(far,c),UraProfile.TOP_GUN)!=null,"long plan");
+        check(UraLineup.suggest(book(main,c),UraProfile.SPECIAL).contains("小栗帽"),"previous runner available");
         System.out.println("UraLineupTest OK");
     }
 }

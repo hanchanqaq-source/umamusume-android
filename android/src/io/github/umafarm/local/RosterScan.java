@@ -159,12 +159,30 @@ final class RosterScan {
     }
 
     boolean read(int[] frame, Batch batch) {
+        return read(frame,batch,null);
+    }
+
+    /** On the training screen the list starts below the selected runner's stats. */
+    static final class Grid {
+        final Batch batch=new Batch();
+        final Map<String,Integer> centers=new LinkedHashMap<>();
+        int location(String id) {return batch.seen.containsKey(id)?centers.get(id):-1;}
+    }
+
+    Grid training(int[] frame) {
+        Grid grid=new Grid();
+        read(frame,grid.batch,grid);
+        return grid;
+    }
+
+    private boolean read(int[] frame,Batch batch,Grid grid) {
         if (frame == null || frame.length != WIDTH*HEIGHT || portraits.size() < 2) return false;
         Set<String> found = new HashSet<>();
         // Detect each column separately. The last row can have fewer than five portraits.
-        for (int x = 87; x <= 623; x += 134) {
+        for (int col=0;col<5;col++) {
+            int x=87+col*(grid==null?134:135);
             int start = -1, end = -1, lines = 0;
-            for (int y = 215; y <= 968; y++) {
+            for (int y = grid==null?215:734; y <= 968; y++) {
                 boolean band = true;
                 for (int dx = -36; dx <= 36; dx += 18) {
                     if (star(frame[y*WIDTH+x+dx]) < 0) { band = false; break; }
@@ -179,7 +197,10 @@ final class RosterScan {
                         int rating = stars(frame,x,center);
                         String id = rating > 0 ? match(frame,x,center) : null;
                         if (id == null) batch.skipped++;
-                        else batch.add(id, rating, !found.add(id));
+                        else {
+                            batch.add(id, rating, !found.add(id));
+                            if(grid!=null)grid.centers.put(id,(center-64)*WIDTH+x);
+                        }
                     }
                     start = -1;
                     lines = 0;

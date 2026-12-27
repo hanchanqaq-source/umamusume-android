@@ -4,44 +4,70 @@ import android.content.SharedPreferences;
 
 import java.util.ArrayList;
 
-/** The Oguri URA pilot has its own preferences. Freeze the policy when reserving TP. */
+/** Ordinary URA has separate preferences. Freeze the edition and policy when reserving TP. */
 final class UraSettings {
+    final UraProfile profile;
     final UraPolicy policy;
     final boolean auto;
     final String why;
 
-    private UraSettings(boolean auto,UraPolicy policy,String why) {
+    private UraSettings(UraProfile profile,boolean auto,UraPolicy policy,String why) {
+        this.profile=profile;
         this.auto=auto;
         this.policy=policy;
         this.why=why;
     }
 
-    static String[] recent(SharedPreferences prefs) {
-        ArrayList<String> result=new ArrayList<>();
+    static UraProfile selected(SharedPreferences prefs) {
+        String key=prefs.getBoolean("started",false)?"runEdition":"edition";
+        return UraProfile.legacy(prefs.getString(key,null));
+    }
+
+    static UraProfile edition(SharedPreferences p,int slot) {
+        return UraProfile.legacy(p.getString("roundEdition"+slot,null));
+    }
+
+    static String series(SharedPreferences prefs,UraProfile profile) {
+        String key=UraSeries.key(profile);
+        if(prefs.contains(key))return prefs.getString(key,"");
+        String result="";
         int n=prefs.getInt("finished",0);
-        for (int i=n-1;i>=Math.max(0,n-5) && result.size()<2;i--) {
+        for (int i=Math.max(0,n-5);i<n;i++) {
+            if(edition(prefs,i%5)!=profile)continue;
             String row=prefs.getString("round"+i%5,"");
             // Old releases stored the mode only in the human-readable trace.
             if (row.isEmpty() || !prefs.getBoolean("roundAuto"+i%5,!row.contains("\n练法 · 自己设置"))) continue;
-            result.add(row.split("\n",2)[0]);
+            result=UraSeries.add(result,row,0,0);
+        }
+        return result;
+    }
+
+    static String[] recent(SharedPreferences prefs,UraProfile profile) {
+        ArrayList<String> result=new ArrayList<>();
+        for(String line:series(prefs,profile).split("\n")) {
+            if(line.isEmpty())continue;
+            result.add(line.substring(line.indexOf('\t')+1));
+            if(result.size()==2)break;
         }
         return result.toArray(new String[0]);
     }
 
     static UraSettings read(SharedPreferences prefs) {
+        UraProfile profile=selected(prefs);
+        if(profile==null)return new UraSettings(null,true,UraPolicy.DEFAULT,"未能确认角色，请重新选择。");
         if (prefs.getBoolean("started",false)) {
             boolean auto=prefs.getBoolean("runAuto",true);
-            return new UraSettings(auto,
+            return new UraSettings(profile,auto,
                     UraPolicy.of(prefs.getInt("runFocus",0),prefs.getInt("runRest",40),
                             prefs.getInt("runRisk",5)).withGoals(goals(prefs,"run"),prefs.getInt("runPace",0))
                             .withPairGains(auto && prefs.getBoolean("runPairGains",false)),
                     "接续时保留开局设置，结算后才调整。");
         }
         if (prefs.getBoolean("autoTune",true)) {
-            String[] last=recent(prefs);
-            return new UraSettings(true,UraPolicy.automatic(last),UraPolicy.reason(last));
+            String[] last=recent(prefs,profile);
+            return new UraSettings(profile,true,profile.automatic(last),UraPolicy.reason(last));
         }
-        return new UraSettings(false,manual(prefs),"已保存你的选择。切回自动时，手动偏好也会保留。");
+        return new UraSettings(profile,false,manual(prefs),"所有角色共用你的 DIY 目标，自动调优按角色分别记录。");
     }
 
     static UraPolicy manual(SharedPreferences p) {
@@ -72,7 +98,7 @@ final class UraSettings {
 
     SharedPreferences.Editor freeze(SharedPreferences.Editor e) {
         for(int i=0;i<5;i++) e.putInt("runGoal"+i,policy.goal(i));
-        return e.putInt("runPace",policy.pace).putBoolean("runAuto",auto).putInt("runFocus",policy.focus)
+        return e.putString("runEdition",profile.id).putInt("runPace",policy.pace).putBoolean("runAuto",auto).putInt("runFocus",policy.focus)
                 .putInt("runRest",policy.rest).putInt("runRisk",policy.risk)
                 .putBoolean("runPairGains",auto && policy.pairGains);
     }

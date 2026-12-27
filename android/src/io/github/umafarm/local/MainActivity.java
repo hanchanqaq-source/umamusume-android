@@ -318,7 +318,7 @@ public final class MainActivity extends Activity {
         android.content.SharedPreferences history=getSharedPreferences(UraSession.HISTORY,0);
         if (!history.getBoolean("started",false)) {requestProjection(DailyFrames.URA);return;}
         new android.app.AlertDialog.Builder(this).setTitle("上次普通 URA 尚未核实结算")
-                .setMessage("在同一局的训练或比赛画面点「继续本局」，不会再次开局。仅在游戏确认没有未完成存档，且准备使用 15 自然 TP 时，才可解除保护并开新局。")
+                .setMessage("在同一局的训练或比赛画面点「继续本局」，不会再次开局。仅在游戏确认没有未完成存档，且准备使用 15 或 30 TP 时，才可解除保护并开新局。")
                 .setPositiveButton("继续本局",(d,w)->requestProjection(DailyFrames.URA))
                 .setNegativeButton("取消",null)
                 .setNeutralButton("已核实无存档",(d,w)->{
@@ -832,7 +832,7 @@ public final class MainActivity extends Activity {
         planSummary = label(box, "", 14, MUTED, false, 0);
         planSummary.setOnClickListener(v -> planToggle.performClick());
         LinearLayout panel = parameters;
-        label(panel,"只用于接手当前培育。小栗帽普通 URA 有独立的自动调优与 DIY 设置。",14,MUTED,false,6);
+        label(panel,"只用于接手当前培育。普通 URA 有独立的自动调优与 DIY 设置。",14,MUTED,false,6);
         LinearLayout presets=row(panel,8);
         presets.addView(button("稳妥试跑",WHITE,GREEN,v->preset(1,50,0)),weighted(0));
         presets.addView(button("恢复默认",GREEN,PALE,v->preset(10,40,5)),weighted(8));
@@ -1137,8 +1137,9 @@ public final class MainActivity extends Activity {
             update(hint, jobs ? "日常结束后回到助手，点「接手已开局的培育」。" :
                     "从已开局的训练页继续。请在游戏中自行处理比赛和技能。");
         } else if (UraSession.MODE.equals(mode)) {
-            update(state,"小栗帽 · 普通 URA");
-            boolean automatic=UraSettings.read(getSharedPreferences(UraSession.HISTORY,0)).auto;
+            UraSettings setting=UraSettings.read(getSharedPreferences(UraSession.HISTORY,0));
+            update(state,(setting.profile==null?"角色待核对":setting.profile.name)+" · 普通 URA");
+            boolean automatic=setting.auto;
             update(hint,"本局按"+(automatic?"自动推荐":"DIY 设置")+"训练。点悬浮窗暂停。");
         } else if (DailyFrames.observe(mode)) {
             update(state,"日常 · 只识别");

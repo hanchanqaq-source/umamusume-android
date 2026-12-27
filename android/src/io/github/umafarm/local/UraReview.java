@@ -37,8 +37,11 @@ final class UraReview {
     }
 
     static String evaluate(Set<String> factors,boolean incomplete) {
+        return evaluate(factors,incomplete,UraProfile.OGURI.skills);
+    }
+    static String evaluate(Set<String> factors,boolean incomplete,String targets) {
         Set<String> wanted=new HashSet<>(),matched=new HashSet<>();
-        for (String s : SkillPlan.parse(SkillPlan.recommended(1,2)).values()) wanted.add(key(s));
+        for (String s : SkillPlan.parse(targets).values()) wanted.add(key(s));
         int blues=0;String blue="";
         boolean rareRed=false,rareGreen=false;
         for(String s:factors) {
@@ -57,7 +60,8 @@ final class UraReview {
                     }
             }
         }
-        String hits=" · 前列一哩目标白 "+matched.size()+" 项";
+        String distance=targets.contains("中距離")?"中距离":targets.contains("長距離")?"长距离":"一哩";
+        String hits=" · 前列"+distance+"目标白 "+matched.size()+" 项";
         if(incomplete || blues!=1) return "识别未齐，保留复核"+hits;
         if(blue.endsWith("3★")) return (matched.isEmpty()?"三星蓝备用":"三星蓝与目标技能白，优先复核")+hits;
         if(rareRed && rareGreen) return "红绿双三星，复核用途"+hits;

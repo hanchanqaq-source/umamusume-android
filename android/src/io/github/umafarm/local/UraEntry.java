@@ -5,13 +5,21 @@ final class UraEntry {
     static final String TITLE="新設立!URA決勝系列賽";
 
     static boolean matches(String title,String mode,boolean selected,String runner,String outfit) {
+        return matches(UraProfile.OGURI,title,mode,selected,runner,outfit);
+    }
+    static boolean matches(UraProfile profile,String title,String mode,boolean selected,String runner,String outfit) {
         return TITLE.equals(title) && selected && "一般培育".equals(mode) &&
-                "小栗帽".equals(runner) && "[星光躍動]".equals(outfit);
+                profile!=null && profile.matches(runner,outfit);
     }
 
     static boolean naturalOnly(String before,String after,String prompt) {
-        return before.matches("[0-9]{1,3}") && after.matches("[0-9]{1,3}") &&
-                Integer.parseInt(before)-Integer.parseInt(after)==15 &&
-                prompt.startsWith("將消耗15TP開始培育");
+        return fee(before,after,prompt)==15;
+    }
+    static int fee(String before,String after,String prompt) {
+        if(before==null || after==null || prompt==null || !before.matches("[1-9][0-9]{0,2}") ||
+                !after.matches("0|[1-9][0-9]{0,2}"))return 0;
+        int delta=Integer.parseInt(before)-Integer.parseInt(after);
+        if(delta!=15 && delta!=30)return 0;
+        return prompt.matches("將消耗"+delta+"TP開始培育[·。.]?確定要繼續嗎\\?")?delta:0;
     }
 }

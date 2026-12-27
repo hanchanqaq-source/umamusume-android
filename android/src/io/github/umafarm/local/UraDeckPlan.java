@@ -14,19 +14,25 @@ final class UraDeckPlan {
     private static final int FULL=63, RENTAL=64, MASK_SHIFT=7;
 
     static int coverage(String text) {
+        return coverage(text,TARGETS);
+    }
+    static int coverage(String text,String[] targets) {
         int result=0;
         for (String name:SkillPlan.parse(text).keySet()) {
             String normalized=name.replaceAll("[〇○◎]$","");
-            for (int i=0;i<TARGETS.length;i++) {
-                if(normalized.equals(SkillGroups.key(TARGETS[i]).replaceAll("[〇○◎]$",""))) result|=1<<i;
+            for (int i=0;i<targets.length;i++) {
+                if(normalized.equals(SkillGroups.key(targets[i]).replaceAll("[〇○◎]$",""))) result|=1<<i;
             }
         }
         return result;
     }
 
     static String hints(int mask) {
+        return hints(mask,TARGETS);
+    }
+    static String hints(int mask,String[] targets) {
         List<String> result=new ArrayList<>();
-        for(int i=0;i<TARGETS.length;i++)if((mask&(1<<i))!=0)result.add(TARGETS[i]);
+        for(int i=0;i<targets.length;i++)if((mask&(1<<i))!=0)result.add(targets[i]);
         return result.isEmpty()?"暂无已核实来源":String.join("、",result);
     }
 
@@ -38,6 +44,9 @@ final class UraDeckPlan {
         private final int[] art;
 
         Entry(String row) {
+            this(row,TARGETS);
+        }
+        Entry(String row,String[] targets) {
             String[] data=row.split("\t",-1);
             if(data.length!=5 || !data[0].matches("[1-9][0-9]{4}") ||
                     !data[1].matches("【.{1,80}】[^【】\\p{Cc}]{1,40}") ||
@@ -47,7 +56,7 @@ final class UraDeckPlan {
             title=data[1];
             name=title.substring(title.lastIndexOf('】')+1);
             type=Integer.parseInt(data[2]);
-            mask=coverage(data[3]);
+            mask=coverage(data[3],targets);
             art=new int[144];
             for (int i=0;i<art.length;i++)art[i]=Integer.parseInt(data[4].substring(i*6,i*6+6),16);
         }
@@ -114,13 +123,16 @@ final class UraDeckPlan {
     // Extend SupportPool's six-slot matching with one mandatory friend slot and the set
     // of unique hints. Only visibly identified editions can enter a cross-deck proposal.
     static Mix recommend(List<Card> available) {
+        return recommend(available,UraProfile.OGURI);
+    }
+    static Mix recommend(List<Card> available,UraProfile profile) {
         int[] slots=new int[7];
         for(int i=0;i<TYPES.length;i++)slots[TYPES[i]]|=1<<i;
         Map<String,List<Card>> groups=new LinkedHashMap<>();
         for(Card c:available) {
             if(c==null || c.level<10 || c.level>50 || slots[c.entry.type]==0)continue;
-            String name=SkillGroups.key(c.entry.name);
-            if(name.equals("小栗帽"))continue;
+            String name=UraProfile.roleKey(c.entry.name);
+            if(profile.sameRole(name))continue;
             groups.computeIfAbsent(name,k->new ArrayList<>()).add(c);
         }
         // Keep only reachable masks. Descending slot counts prevent using two

@@ -13,8 +13,8 @@ final class UraSession {
     private UraSetup setup;
     private final UraTraining training;
     private final UraSettings settings;
-    private final UraSkills skills=new UraSkills(SkillPlan.recommended(1,2));
-    private final UraRaces races=new UraRaces();
+    private final UraSkills skills;
+    private final UraRaces races;
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
     private Map<String,byte[]> colors;
     private volatile boolean entered;
@@ -37,11 +37,13 @@ final class UraSession {
         prefs=app.getSharedPreferences(HISTORY,0);
         entered=prefs.getBoolean("started",false);
         settings=UraSettings.read(prefs);
+        skills=new UraSkills(settings.profile==null?"":settings.profile.skills);
+        races=new UraRaces(settings.profile);
         int decisions=0;
         if(entered) {
             // A restored paid-in run never returns to selection, but can
             // still encounter the intro before training or a race.
-            setup=new UraSetup();
+            if(settings.profile!=null)setup=new UraSetup(null,settings.profile);
             decisions=prefs.getInt("runDecisions",-1);
             if(decisions<0) decisions=UraRecap.decisions(prefs.getString("trace",""));
         }
@@ -52,9 +54,11 @@ final class UraSession {
             if (UraSetup.TITLE.equals(step.msg)) titleSent=true;
             else leftTitle=true;
         }
-        if(!UraSetup.SUBMIT.equals(step.msg)) return true;
-        if (entered || setup==null || prefs.getBoolean("started",false)) return false;
-        String header=setup.confirmation()+"练法 · "+settings.description()+"\n";
+        if(!step.submit) return true;
+        if (entered || setup==null || prefs.getBoolean("started",false) || settings.profile==null
+                || settings.profile!=UraSettings.selected(prefs) || setup.confirmation().isEmpty()) return false;
+        String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
+                setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
                 .putString("trace",header).putInt("runDecisions",0).commit())
             return false;
@@ -94,12 +98,23 @@ final class UraSession {
         boolean hasSource=prefs.contains(source),oldSource=prefs.getBoolean(source,true);
         String trace=prefs.getString("trace","");
         String date=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.ROOT).format(new java.util.Date());
-        if (prefs.edit().putBoolean("started",false).putString("result",result)
+        String edition="roundEdition"+index%5,oldEdition=prefs.getString(edition,null);
+        String key=UraSeries.key(settings.profile),oldAuto=prefs.getString(key,null);
+        String legacy=UraSeries.key(UraProfile.OGURI),oldLegacy=prefs.getString(legacy,null);
+        SharedPreferences.Editor save=prefs.edit().putString(edition,settings.profile.id);
+        // Preserve the last old-format results even when a different runner rotates the slots.
+        if(oldLegacy==null)save.putString(legacy,UraSettings.series(prefs,UraProfile.OGURI));
+        if(settings.auto) {
+            save.putString(key,UraSeries.add(UraSettings.series(prefs,settings.profile),result,
+                    prefs.getLong("sent",0),System.currentTimeMillis()));
+        }
+        if (save.putBoolean("started",false).putString("result",result)
                 .putString(slot,date+"　"+result+"\n"+trace).putBoolean(source,settings.auto)
                 .remove("trace").remove("runDecisions").putInt("finished",index+1).commit()) return true;
         // SharedPreferences can expose edits in memory even when commit reports a disk failure.
         // Keep the previous slot and the paid run's guard intact for a later settlement retry.
         SharedPreferences.Editor restore=prefs.edit().putBoolean("started",true).putInt("finished",index)
+                .putString(edition,oldEdition).putString(key,oldAuto).putString(legacy,oldLegacy)
                 .putString("result",oldResult).putString(slot,oldRound)
                 .putString("trace",trace).putInt("runDecisions",training.decisions());
         if (hasSource) restore.putBoolean(source,oldSource); else restore.remove(source);
@@ -126,6 +141,8 @@ final class UraSession {
         }
     }
     UraStep next(Bitmap frame,Ocr ocr,long now) throws Exception {
+        if(settings.profile==null || settings.profile!=UraSettings.selected(prefs))
+            return UraStep.stop("角色设置异常或发生变化，未继续操作");
         if (frame.getWidth()!=720 || frame.getHeight()!=1280) return UraStep.stop("请使用 720 × 1280 竖屏");
         if (colors==null) colors=UraFrame.load(app);
         UraFrame f=new UraFrame(app,frame,ocr,now,colors);
@@ -139,7 +156,7 @@ final class UraSession {
                 catch(java.io.IOException | IllegalArgumentException | SecurityException invalid) {
                     hall=new HallBook();
                 }
-                setup=new UraSetup(hall);
+                setup=new UraSetup(hall,settings.profile);
             }
             step=setup.read(f);
             if (titleSent && UraSetup.TITLE.equals(step.msg)) step=UraStep.waitFor("等待登录完成",500);

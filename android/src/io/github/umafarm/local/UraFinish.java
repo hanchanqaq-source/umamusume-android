@@ -6,6 +6,8 @@ import java.util.Set;
 
 /** Normal URA settlement. The only branch through the factor UI is keep → confirm. */
 final class UraFinish {
+    private final String targets;
+    UraFinish(String targets) {this.targets=targets==null?"":targets;}
     private static final int END=0, EVOLVE=1, CHOSEN=2, CONFIRM=3, MOVIE=4,
             RANK=5, KEEP=6, DETAILS=7, REWARDS=8, HOME=9;
     private long homeSince;
@@ -64,7 +66,7 @@ final class UraFinish {
     String result() {
         return "评分 "+score+" · 速耐力毅智 "+stats+" · "+races+" · 因子 "+
                 (factors.isEmpty()?"待核对":String.join("、",factors))+(incomplete?"（部分待核对）":"")+
-                " · "+UraReview.evaluate(factors,incomplete);
+                " · "+UraReview.evaluate(factors,incomplete,targets);
     }
 
     static SharedPreferences history(UraFrame f) {

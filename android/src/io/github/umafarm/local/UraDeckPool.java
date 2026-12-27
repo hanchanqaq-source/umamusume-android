@@ -20,8 +20,14 @@ final class UraDeckPool {
     private final List<SupportPool.Card> manual=new ArrayList<>();
     private final Observed[] pages=new Observed[11];
 
-    static UraDeckPool from(Context context) {
-        UraDeckPool pool=new UraDeckPool();
+    private final UraProfile profile;
+    private final String[] targets;
+    private UraDeckPool(UraProfile profile) {
+        this.profile=profile;
+        targets=profile.skills.split("、");
+    }
+    static UraDeckPool from(Context context,UraProfile profile) {
+        UraDeckPool pool=new UraDeckPool(profile);
         if(context==null)return pool;
         try {
             File dir=context.getExternalFilesDir(null);
@@ -51,7 +57,7 @@ final class UraDeckPool {
             if(!"URA-CARDS-1".equals(in.readLine()))return;
             String line;
             while((line=in.readLine())!=null) {
-                UraDeckPlan.Entry entry=new UraDeckPlan.Entry(line);
+                UraDeckPlan.Entry entry=new UraDeckPlan.Entry(line,targets);
                 if(!ids.add(entry.id) || ids.size()>1500)throw new IOException("Invalid card references");
                 catalogue.add(entry);
             }
@@ -76,8 +82,8 @@ final class UraDeckPool {
                     cards.add((i==5?"借":"")+SupportPool.TYPES[deck.type(i)]+" Lv"+deck.level(i)+"（待核卡名）");
                     continue;
                 }
-                String name=SkillGroups.key(entry.name);
-                if(!names.add(name) || name.equals("小栗帽"))unique=false;
+                String name=UraProfile.roleKey(entry.name);
+                if(!names.add(name) || profile.sameRole(name))unique=false;
                 UraDeckPlan.Card card=new UraDeckPlan.Card(entry,deck.level(i),i==5);
                 identified.add(card);
                 sources|=entry.mask;
@@ -120,7 +126,7 @@ final class UraDeckPool {
     // Manual entries have no edition numbers. Show a separate type/limit draft only.
     private String manualDraft() {
         if(manual.isEmpty())return "";
-        SupportPool.Card[] draft=SupportPool.recommend(manual,"小栗帽",UraDeckPlan.TYPES,"");
+        SupportPool.Card[] draft=SupportPool.recommend(manual,profile.name,UraDeckPlan.TYPES,"");
         List<String> labels=new ArrayList<>();
         for(SupportPool.Card card:draft)
             if(card!=null)labels.add((card.borrowed?"借":"")+card.name+" "+card.limit+"突");
@@ -135,16 +141,16 @@ final class UraDeckPool {
         for(Observed page:pages)if(page!=null && page.valid) {
             checked++;available.addAll(page.identified);
         }
-        UraDeckPlan.Mix mix=UraDeckPlan.recommend(available);
+        UraDeckPlan.Mix mix=UraDeckPlan.recommend(available,profile);
         String comparison;
         if(mix==null)comparison="已核卡名不足以另配两速两耐一力一智";
         else if(team.stamina<2 || mix.quality()>current.quality())
-            comparison="跨组试配，未改原牌组 · "+mix.labels()+"\n试配技能来源 · "+UraDeckPlan.hints(mix.mask);
+            comparison="跨组试配，未改原牌组 · "+mix.labels()+"\n试配技能来源 · "+UraDeckPlan.hints(mix.mask,targets);
         else comparison="按已核卡面试配，沿用整套";
         return team.summary()+" · 已核完整牌组 "+checked+" 套\n卡名 "+current.identified.size()+"/6 · "+
-                current.labels+"\n按卡号和攻略估计 · 前列 "+Integer.bitCount(current.mask&15)+"/4 · 一哩 "+
+                current.labels+"\n按卡号和攻略估计 · 前列 "+Integer.bitCount(current.mask&15)+"/4 · "+profile.distance+" "+
                 Integer.bitCount(current.mask&48)+"/2 · 通用 "+Integer.bitCount(current.mask&448)+
-                "/3\n可能提供 · "+UraDeckPlan.hints(current.mask)+
+                "/3\n可能提供 · "+UraDeckPlan.hints(current.mask,targets)+
                 "\n"+comparison+manualDraft();
     }
 }

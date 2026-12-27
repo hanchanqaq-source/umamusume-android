@@ -24,7 +24,9 @@ final class UraPanel {
     private final LinearLayout pilot,other,custom,controls;
     private final TextView why,summary,rule,end,legend,stage,recap,live,scope;
     private final UraChart chart;
-    private final Button go,history,minus,plus,copy;
+    private final Button go,history,minus,plus,copy,change;
+    private final TextView heading,role,growth;
+    private final ImageView portrait;
     private final Strip path,mode,stats,pace,focus,rest,risk;
     private boolean usePilot=true;
     private int index=1,shown=-1;
@@ -72,21 +74,25 @@ final class UraPanel {
     UraPanel(MainActivity h,LinearLayout page,Runnable start) {
         this.h=h;
         p=h.getSharedPreferences(UraSession.HISTORY,0);
-        path=new Strip(page,new String[]{"小栗帽 · 普通 URA","已保存的计划"},10,i->select(i==0));
+        path=new Strip(page,new String[]{"普通 URA · 单局","已保存的计划"},10,i->select(i==0));
         pilot=stack(page);other=stack(page);
         LinearLayout hero=h.card(pilot,WHITE);
-        h.theme.heading(hero,RaceTheme.TRAIN,"种马  ·  普通 URA","小栗帽［星光躍動］");
+        heading=h.theme.heading(hero,RaceTheme.TRAIN,"种马  ·  普通 URA","");
         LinearLayout guide=h.theme.body(hero);
         LinearLayout top=h.row(guide,0);
-        ImageView portrait=new ImageView(h);
-        h.runners.dailyPortrait("小栗帽［星光躍動］",portrait);
+        portrait=new ImageView(h);
+        portrait.setOnClickListener(v->chooseRunner());
+        top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(portrait,h.dp(45),h.dp(49));
         LinearLayout info=new LinearLayout(h);
         info.setOrientation(LinearLayout.VERTICAL);
         top.addView(info,h.weighted(9));
-        h.label(info,"草地一哩 · 前列   主耐力，副智力",14,INK,true,0);
-        live=h.label(info,"",13,MUTED,false,3);
-        go=h.action("启动普通 URA · 15 TP",RaceTheme.TRAIN,true,v->start.run());
+        role=h.label(info,"",14,INK,true,0);
+        growth=h.label(info,"",12,MUTED,false,3);
+        change=h.button("换马",GREEN,PALE,v->chooseRunner());
+        top.addView(change,h.dp(68),h.dp(40));
+        live=h.label(guide,"",13,MUTED,false,7);
+        go=h.action("启动普通 URA",RaceTheme.TRAIN,true,v->start.run());
         go.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_play,0,0,0);
         go.setPadding(h.dp(14),0,h.dp(32),0);
         guide.addView(go,h.full(9));
@@ -125,13 +131,14 @@ final class UraPanel {
         custom.addView(copy,h.full(9));
         LinearLayout detail=h.card(pilot,WHITE);
         h.label(detail,"双亲、支援和技能",17,INK,true,0);
-        h.label(detail,"马库推荐耐力三星和前列、一哩白因子组合。实际开局沿用相性◎的双亲。支援卡从现有整套里选，优先 2 速、2 耐、1 力、1 智。",14,MUTED,false,6);
+        h.label(detail,"按当前角色的距离和前列技能推荐双亲，优先耐力三星。开局核对相性◎，从现有完整牌组中优先选 2 速、2 耐、1 力、1 智。",14,MUTED,false,6);
         detail.addView(h.button("查看推荐双亲与 9 项目标技能",GREEN,PALE,v->lineup()),h.full(9));
         LinearLayout result=h.card(pilot,WHITE);
-        h.label(result,"上局结果",17,INK,true,0);
+        h.label(result,"这匹马的近期结果",17,INK,true,0);
         recap=h.label(result,"",14,MUTED,false,6);
         history=h.button("最近五局 · 看学会了什么",GREEN,PALE,v->history());
         result.addView(history,h.full(8));
+        result.addView(h.button("按角色比较自动局",GREEN,PALE,v->compare()),h.full(8));
         scope=h.label(pilot,"",13,MUTED,false,10);
         select(true);
     }
@@ -144,6 +151,42 @@ final class UraPanel {
         path.show(ura?0:1,true);
     }
     private boolean locked() {return !h.canEditScenario() || p.getBoolean("started",false);}
+    private void chooseRunner() {
+        if(locked())return;
+        ScrollView scroll=new ScrollView(h);
+        LinearLayout list=new LinearLayout(h);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(h.dp(16),h.dp(10),h.dp(16),h.dp(12));
+        scroll.addView(list,-1,WRAP_CONTENT);
+        h.label(list,"以游戏里可选的衣装为准。换马后会切换目标技能和自动曲线，DIY 数值保留。新角色的专属目标仍在测试。",13,MUTED,false,0);
+        AlertDialog dialog=new AlertDialog.Builder(h).setTitle("普通 URA · 选择种马")
+                .setView(scroll).setNegativeButton("取消",null).create();
+        for(UraProfile profile:UraProfile.values()) {
+            boolean current=profile==UraSettings.selected(p);
+            LinearLayout row=h.row(list,9);
+            row.setPadding(h.dp(9),h.dp(9),h.dp(9),h.dp(9));
+            row.setBackground(h.shape(current?0xffd8eee8:0xfff4f6f6,13));
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView face=new ImageView(h);
+            h.runners.dailyPortrait(profile.label(),face);
+            row.addView(face,h.dp(45),h.dp(49));
+            LinearLayout info=new LinearLayout(h);
+            info.setOrientation(LinearLayout.VERTICAL);
+            row.addView(info,h.weighted(9));
+            h.label(info,profile.label(),15,current?GREEN:INK,true,0);
+            h.label(info,"前列"+profile.distance+" · "+profile.bonus,12,MUTED,false,4);
+            if(current)h.label(row,"已选",12,GREEN,true,0);
+            row.setOnClickListener(v->{
+                if(!locked()) {
+                    p.edit().putString("edition",profile.id).apply();
+                    shown=-1;
+                    refresh(profile,p.getInt("finished",0),false);
+                }
+                dialog.dismiss();
+            });
+        }
+        dialog.show();
+    }
     private void changeMode(int value) {
         if(locked()) return;
         if(value==1 && !p.contains("myGoal0")) UraSettings.save(p,recommended);
@@ -170,30 +213,40 @@ final class UraPanel {
     private boolean lastLock;
     void render(boolean choosing,boolean connected,boolean running,int actions,String status,String saved) {
         boolean started=p.getBoolean("started",false);
-        go.setEnabled(choosing && connected);
+        UraProfile profile=UraSettings.selected(p);
+        go.setEnabled(choosing && connected && profile!=null);
         go.setAlpha(go.isEnabled()?1f:.7f);
-        update(go,running?"正在育成 · 已执行 "+actions+" 步":started?"继续本局 · 不重复开局":"启动普通 URA · 15 TP");
-        update(live,running?status:started?"保留原设置，请先恢复游戏里的本局。":"仅一局 · 自然 TP · 不补体、不重抽");
+        update(go,running?"正在育成 · 已执行 "+actions+" 步":started?"继续本局 · 不重复开局":"启动普通 URA");
+        update(live,running?status:started?"保留原设置，请先恢复游戏里的本局。":"单局 15 或 30 TP · 不自动补体或重抽");
         update(scope,"独立使用普通 URA，不执行日常。另一个入口保留「"+saved+"」计划。");
         int done=p.getInt("finished",0);
         boolean lock=started || !choosing;
-        if(settings==null || shown!=done || lastLock!=lock) {
+        if(settings==null || settings.profile!=profile || shown!=done || lastLock!=lock)
+            refresh(profile,done,lock);
+    }
+    private void refresh(UraProfile profile,int done,boolean lock) {
             lastLock=lock;shown=done;
-            latest=done==0?"":p.getString("round"+((done-1)%5),"");
-            chart.history(latest);
-            recommended=UraPolicy.automatic(UraSettings.recent(p));
+            change.setEnabled(!lock);portrait.setEnabled(!lock);
+            update(heading,profile==null?"请重新选择角色":profile.label());
+            update(role,profile==null?"角色待核对":"前列"+profile.distance+" · 主耐力");
+            update(growth,profile==null?"":profile.bonus);
+            h.runners.dailyPortrait(profile==null?"":profile.label(),portrait);
+            recommended=profile==null?UraPolicy.DEFAULT:profile.automatic(UraSettings.recent(p,profile));
             history.setVisibility(done>0?View.VISIBLE:View.GONE);
-            UraRecap last=new UraRecap(latest);
+            latest="";
             List<UraRecap> automatic=new ArrayList<>();
             for(int i=done-1;i>=Math.max(0,done-5);i--) {
+                if(profile==null || UraSettings.edition(p,i%5)!=profile)continue;
                 String row=p.getString("round"+i%5,"");
+                if(latest.isEmpty())latest=row;
                 if(!row.isEmpty() && p.getBoolean("roundAuto"+i%5,!row.contains("\n练法 · 自己设置")))
-                    automatic.add(i==done-1?last:new UraRecap(row));
+                    automatic.add(new UraRecap(row,profile));
             }
-            update(recap,done==0?"结算后显示本体耐力三星与目标技能白因子。":last.title+
+            chart.history(latest);
+            UraRecap last=new UraRecap(latest,profile);
+            update(recap,latest.isEmpty()?"最近五局中还没有这匹马的结算。":last.title+
                     "\n蓝因子　"+last.blue+"\n目标白　"+last.targets+"\n\n"+UraRecap.goals(automatic));
             draw();
-        }
     }
     private void draw() {
         settings=UraSettings.read(p);
@@ -226,28 +279,47 @@ final class UraPanel {
                 "\n\nTP 是开局消耗，训练体力只影响局中的休息和失败率。提高属性目标不会增加开局 TP。",null);
     }
     private void lineup() {
-        show("前列一哩 · 双亲与技能",UraLineup.suggest(h.hall)+
+        UraProfile profile=UraSettings.selected(p);
+        if(profile==null)return;
+        show("前列"+profile.distance+" · 双亲与技能",UraLineup.suggest(h.hall,profile)+
                 "\n\n这是本机马库的配对建议。开局沿用游戏里相性◎的双亲，不会自动换入这两匹。同名时请按评分、本体蓝因子和技能白因子核对。实际编组见本局记录。"+
                 "\n\n支援卡比较已存的完整牌组，兼顾耐力、目标技能提示和等级。未核实的卡不计技能加分。跨组搭配只作建议，不覆盖你的编组。"+
-                "\n\n前列优先\n"+SkillPlan.CORE[1]+"\n\n一哩优先\n"+SkillPlan.distance(2)+
+                "\n\n前列优先\n"+SkillPlan.CORE[1]+"\n\n"+profile.distance+"优先\n"+SkillPlan.distance(profile.mask)+
                 "\n\n通用\n彎道靈巧○、直線靈巧、豎起尾巴"+
                 "\n\n赛前优先保证续航，技能点有余才补其他技能。只有结算时读到的技能白因子才计入育种结果。",null);
     }
+    private void compare() {
+        StringBuilder text=new StringBuilder();
+        for(UraProfile profile:UraProfile.values()) {
+            UraSeries series=new UraSeries(profile,UraSettings.series(p,profile));
+            if(series.n==0)continue;
+            text.append(profile.label()).append(" · 前列").append(profile.distance)
+                .append('\n').append(series.detail()).append("\n\n");
+        }
+        if(text.length()==0)text.append("还没有普通 URA 自动局的结算。\n\n");
+        text.append("每个衣装保留最近 ").append(UraSeries.LIMIT)
+            .append(" 局自动记录。用时从确认开局到返回主页，包含暂停和接管，超过一天的记录不算用时。\n\n")
+            .append("目标白只算结算时读到的技能白因子。各角色的目标技能可能不同，少量样本不能说明出货率。");
+        show("普通 URA · 分角色对比",text.toString(),null);
+    }
     private void history() {
         List<String> labels=new ArrayList<>(),traces=new ArrayList<>();
+        List<UraRecap> recaps=new ArrayList<>();
         int done=p.getInt("finished",0);
         for(int i=done-1;i>=Math.max(0,done-5);i--) {
             String entry=p.getString("round"+i%5,"");
             if(entry.isEmpty())continue;
-            UraRecap r=new UraRecap(entry);
-            labels.add(entry.substring(0,Math.min(entry.length(),11))+"    "+r.title+"\n蓝因子 · "+r.blue+
+            UraProfile profile=UraSettings.edition(p,i%5);
+            UraRecap r=new UraRecap(entry,profile);
+            recaps.add(r);
+            labels.add((profile==null?"角色待核对":profile.label())+" · "+entry.substring(0,Math.min(entry.length(),11))+"\n"+r.title+"\n蓝因子 · "+r.blue+
                     "\n目标白 · "+r.targets+(r.staminaThree && r.goalWhite?"　双目标达成":""));
             traces.add(entry);
         }
-        new AlertDialog.Builder(h).setTitle("小栗帽 · 普通 URA")
+        new AlertDialog.Builder(h).setTitle("普通 URA · 最近五局")
             .setItems(labels.toArray(new String[0]),(d,i)->{
                 String entry=traces.get(i);
-                UraRecap r=new UraRecap(entry);
+                UraRecap r=recaps.get(i);
                 show(r.title,(r.strategy.isEmpty()?"":r.strategy+"\n\n")+r.choices+
                         "\n\n蓝因子　"+r.blue+"\n\n学会的目标技能\n"+r.learned+
                         "\n\n结算时的目标白因子\n"+r.targets+

@@ -2,11 +2,14 @@ package io.github.umafarm.local;
 
 /** One ordinary URA run. Validate the account's pair and deck before arming the TP confirmation. */
 final class UraSetup {
-    static final String SUBMIT="小栗帽 · 普通 URA · 使用 15 自然 TP";
+    private final UraProfile profile;
+    private final UraRoster roster=new UraRoster();
     private final UraParents selector;
     private UraDeckPool pool;
-    UraSetup() {this(null);}
-    UraSetup(HallBook hall) {selector=new UraParents(hall);}
+    UraSetup(HallBook hall,UraProfile profile) {
+        this.profile=profile;
+        selector=new UraParents(hall,profile);
+    }
     private boolean autoPair,sawExcellent,shortened,skippedIntro;
     private String confirmation="";
     String confirmation() {return confirmation;}
@@ -25,6 +28,7 @@ final class UraSetup {
         pairPreview=null;
         reviewPage=-1;
         selector.interrupted();
+        roster.interrupted();
     }
     private UraStep tap(UraFrame f,int x,int y,String label,int delay) {
         if(last.equals(label) && (label.contains("登录") || label.contains("标题") || f.now-sent<15000)) return UraStep.waitFor("等待 · "+label,350);
@@ -52,7 +56,7 @@ final class UraSetup {
             return UraStep.waitFor("核对返回双亲页的按钮",420);
         }
         UraTeam.Deck team=preset ? null : UraTeam.deck(f);
-        if(pool==null)pool=UraDeckPool.from(f.context);
+        if(pool==null)pool=UraDeckPool.from(f.context,profile);
         boolean complete=team!=null && f.green(292,1082) && f.text(289,1046,441,1103).equals("開始培育");
         // A page dot can change before the artwork, levels or action button.
         // Never score a single frame or interpret a missing OCR line as empty.
@@ -141,10 +145,15 @@ final class UraSetup {
     }
     private UraStep confirm(UraFrame f) throws Exception {
         String title=f.text(122,119,421,174),mode=f.text(119,184,246,240);
-        if (!UraEntry.matches(title,mode,f.green(83,211),f.text(166,363,309,410),f.text(169,326,304,370))) {
+        String runner=f.text(166,363,309,410),costume=f.text(169,326,304,370);
+        if (!profile.matches(runner,costume)) {
+            runner=f.text(168,367,344,408);
+            costume=f.text(167,331,385,371);
+        }
+        if (!UraEntry.matches(profile,title,mode,f.green(83,211),runner,costume)) {
             candidate="";
             return UraStep.waitFor(!UraEntry.TITLE.equals(title) ? "未核实普通 URA 剧本，未开局" :
-                    "核对一般培育和小栗帽［星光躍動］，未开局",390);
+                    "核对一般培育和"+profile.label()+"，未开局",390);
         }
         if (parents==null || deck==null) return UraStep.stop("还未核对编组，请返回双亲页再启动，未扣 TP");
         if (!parents.matches(f) || !deck.matches(f)) {
@@ -158,16 +167,17 @@ final class UraSetup {
             return UraStep.waitFor("核对本局作战",360);
         }
         String a=f.text(312,1084,405,1125),b=f.text(419,1085,494,1127);
-        if (UraEntry.naturalOnly(a,b,f.text(147,1036,554,1080)) &&
+        int cost=UraEntry.fee(a,b,f.text(147,1036,554,1080));
+        if (cost>0 &&
                 f.green(405,1180) && f.text(416,1154,616,1205).startsWith("開始培育")) {
             String lineage=selector.summary();
             if(lineage.isEmpty())lineage=autoPair?"游戏自选双亲":"沿用当前双亲";
             confirmation="最后确认 · "+title+" · "+mode+" · "+style+"\n"+
                     lineage+" · 相性◎ · 牌组 "+best+" · "+pool.summary(deck)+"\n";
-            return tap(f,510,1181,SUBMIT,1700);
+            return tap(f,510,1181,profile.name+" · 普通 URA · 使用 "+cost+" TP（"+a+" → "+b+"）",1700).opening();
         }
         candidate="";
-        return UraStep.waitFor("仅允许 15 自然 TP，请核对费用、余额和道具",420);
+        return UraStep.waitFor("仅允许 15 或 30 TP，未核实费用和余额，不使用宝石",420);
     }
     private boolean returnedHome;
     private UraStep fromDaily(UraFrame f,DailyPanels panels) throws Exception {
@@ -216,12 +226,13 @@ final class UraSetup {
         if(choice!=null)return choice;
         if (f.text(6,148,151,197).equals("編組支援")) return cards(f);
         if (f.text(3,148,188,198).contains("選擇繼承")) return pair(f);
-        if (f.text(14,149,184,197).contains("選擇培育")) {
-            if (f.text(40,408,154,442).equals("小栗帽") && f.text(42,386,155,415).contains("星光躍動")
-                    && f.green(255,1072) && f.text(304,1049,410,1106).equals("繼續"))
-                return tap(f,360,1079,"小栗帽［星光躍動］",1110);
-            if (f.diff("oguri",53,688,130,748)<.18) return tap(f,87,720,"选择小栗帽头像",780);
-            return UraStep.waitFor("未找到小栗帽［星光躍動］，未开局",500);
+        if (f.text(14,149,184,197).equals("選擇培育賽馬娘")) {
+            boolean selected=profile.matches(f.text(40,408,154,442),f.text(42,386,155,415))
+                    || profile.matches(f.text(36,411,194,444),f.text(38,385,211,416));
+            if(selected && f.green(255,1072) && f.text(304,1049,410,1106).equals("繼續"))
+                return tap(f,360,1079,profile.label(),1110);
+            candidate="";
+            return selected?UraStep.waitFor("等待角色确认按钮",380):roster.find(f,profile);
         }
         if (f.text(12,150,158,194).equals("選擇劇本")) {
             if ((f.diff("uraIcon",189,600,494,786)<.28 || f.alt(318,997,407,1028).matches("1/[0-9]+")) &&

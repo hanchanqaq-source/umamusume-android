@@ -60,6 +60,26 @@ public final class RosterScanTest {
         place(screen,b,87,560,3);
         for (int y=0; y<35; y++) for (int x=0; x<42; x++) screen[(464+y)*720+45+x]=0;
         check(!s.read(screen,new Batch()));
+        screen=new int[WIDTH*HEIGHT];
+        place(screen,a,222,785,5);
+        check(s.training(screen).location("A")==-1);
+        s=new RosterScan();
+        s.add("A",a,128,140);
+        s.add("B",b,128,140);
+        screen=new int[WIDTH*HEIGHT];
+        place(screen,a,87,240,3);
+        check(s.training(screen).location("A")==-1);
+        for(int col=0;col<5;col++) {
+            int x=87+col*135;
+            screen=new int[WIDTH*HEIGHT];
+            place(screen,a,x,785,5);
+            place(screen,b,x,941,4);
+            Grid grid=s.training(screen);
+            check(grid.location("A")==721*WIDTH+x && grid.location("B")==877*WIDTH+x);
+            place(screen,a,x,941,5);
+            grid=s.training(screen);
+            check(grid.location("A")==-1 && grid.batch.conflicts.contains("A"));
+        }
         System.out.println("RosterScan OK " + checks);
     }
 }

@@ -18,7 +18,7 @@ import static io.github.umafarm.local.UraFinish.*;
 final class UraSkills {
     private enum Phase { IDLE, OPEN, COMPACT, SCAN, SELECT, REVIEW, SUBMITTED, RETURN, EXITING, END, ADOPT, REOPEN }
     private Phase phase=Phase.IDLE;
-    private final UraFinish finish=new UraFinish();
+    private final UraFinish finish;
     private final Set<String> wanted=new LinkedHashSet<>(), learned=new LinkedHashSet<>();
     private final Map<String,Item> seen=new LinkedHashMap<>(), chosen=new LinkedHashMap<>();
     private final Map<String,String> overBudget=new LinkedHashMap<>(), unpriced=new LinkedHashMap<>();
@@ -51,6 +51,7 @@ final class UraSkills {
     }
 
     UraSkills(String targets) {
+        finish=new UraFinish(targets);
         if (targets!=null) for (String name:SkillPlan.parse(targets).values()) wanted.add(id(name));
         for (String name:wanted) {
             int g=SkillGroups.group(name);

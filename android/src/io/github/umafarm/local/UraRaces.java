@@ -3,12 +3,14 @@ package io.github.umafarm.local;
 import java.util.regex.Pattern;
 
 /**
- * Normal URA, Oguri's target schedule. Observe the current page on every frame.
+ * Normal URA. Only Oguri may use her three additional race windows.
  * Enter only a selected red target row or one of the three checked turf G1s.
  * A race costs a turn. Never dispatch its confirmation twice, even if the
  * previous list reappears before the network response.
  */
 final class UraRaces {
+    private final boolean oguri;
+    UraRaces(UraProfile profile) {oguri=profile==UraProfile.OGURI;}
     private static final Pattern COURSE=Pattern.compile("(?:阪神|東京|中山|京都|中京|新潟|札幌|函館|小倉|福島)草地[1-3][0-9]{3}m");
     private static final String HANS="新手級12月前半", OSAKA="資深級3月後半", VICTORIA="資深級5月前半";
     private static final String HANSHIN_MILE="阪神草地1600m", HANSHIN_2000="阪神草地2000m", TOKYO_MILE="東京草地1600m";
@@ -100,13 +102,13 @@ final class UraRaces {
         if(header.startsWith("目標") && header.endsWith("不足")) {
             if(!is(f,441,895,600,943,"前往競賽") || !is(f,145,892,260,944,"取消"))return null;
             String remaining=read(f,161,378,558,434);
-            if(header.equals("目標粉絲數不足")) {
+            if(oguri && header.equals("目標粉絲數不足")) {
                 if(remaining.endsWith("還剩3回合"))
                     return act(f,197,919,"粉丝不足，留到阪神赛期",750,true);
                 if(remaining.endsWith("還剩2回合"))
                     return act(f,518,916,"粉丝不足，前往阪神",1050,true);
             }
-            if(header.equals("目標達成次數不足") && remaining.endsWith("還剩4回合"))
+            if(oguri && header.equals("目標達成次數不足") && remaining.endsWith("還剩4回合"))
                 return act(f,516,916,"GⅠ目标不足，前往维多利亚一哩赛",1050,true);
             return UraStep.waitFor("目标提醒，核对剩余回合与参赛条件",420);
         }
@@ -149,13 +151,13 @@ final class UraRaces {
         if(first && is(f,101,706,189,735,"目標") && is(f,13,98,143,171,"上場")) {
             category="目标赛";
             place=track(f,320,724,504,757);
-        } else if(HANS.equals(day) && read(f,230,73,478,102).contains("3000名粉絲")) {
+        } else if(oguri && HANS.equals(day) && read(f,230,73,478,102).contains("3000名粉絲")) {
             // The recommended first race grants only 1,000 fans. Choose
             // the second row and wait for its selection corners to move.
             place=track(f,317,876,510,910);
             if(!HANSHIN_MILE.equals(place))return UraStep.waitFor("未找到阪神草地一哩赛",300);
             if(!second)return act(f,301,930,"改选阪神新手级赛",900,true);
-        } else if(first && (OSAKA.equals(day) || VICTORIA.equals(day)) && missingWins(f)) {
+        } else if(oguri && first && (OSAKA.equals(day) || VICTORIA.equals(day)) && missingWins(f)) {
             place=track(f,315,719,504,758);
             if(!(OSAKA.equals(day)?HANSHIN_2000:TOKYO_MILE).equals(place))
                 return UraStep.waitFor("核对自选赛日期及草地距离",350);
@@ -180,7 +182,7 @@ final class UraRaces {
         if(ink(f,Ink.PINK,419,1110,578,1130,38) && is(f,13,98,143,171,"上場")
                 && is(f,8,4,76,33,"培育") && is(f,446,976,581,1032,"上場"))
             return act(f,511,1107,"目标日 · 打开比赛",850,true);
-        if(!ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
+        if(!oguri || !ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
         String date=read(f,6,30,205,70);
         if(!HANS.equals(date) && !OSAKA.equals(date) && !VICTORIA.equals(date))return null;
         if(!is(f,8,4,76,33,"培育"))return null;

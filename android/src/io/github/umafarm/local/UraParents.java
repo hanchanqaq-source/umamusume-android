@@ -8,8 +8,8 @@ final class UraParents {
     private long seen;
     void interrupted() {preview=null;prior="";seen=0;}
 
-    UraParents(HallBook hall) {
-        plan=UraLineup.automatic(hall);
+    UraParents(HallBook hall,UraProfile profile) {
+        plan=UraLineup.automatic(hall,profile);
     }
 
     String summary() {return summary;}
