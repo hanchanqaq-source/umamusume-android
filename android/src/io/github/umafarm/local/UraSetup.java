@@ -16,6 +16,7 @@ final class UraSetup {
         selector=new UraParents(hall,profile);
     }
     private boolean autoPair,sawExcellent,shortened,skippedIntro;
+    private boolean resetPairDialog,disabledRental,acceptedPairDialog;
     private String confirmation="";
     String confirmation() {return confirmation;}
     private UraTeam.Pair parents,pairPreview;
@@ -63,7 +64,9 @@ final class UraSetup {
         boolean empty=!preset && UraTeam.emptyFriend(f);
         UraTeam.Deck team=preset || empty ? null : UraTeam.deck(f);
         if(pool==null)pool=UraDeckPool.from(f.context,profile);
-        boolean canStart=!preset && f.green(292,1082) && f.text(289,1046,441,1103).equals("開始培育");
+        boolean canStart=!preset && UraTeam.deckAction(f,true)
+                && (f.text(316,1055,448,1100).equals("開始培育")
+                || f.text(289,1046,441,1103).equals("開始培育"));
         boolean complete=team!=null && canStart;
         if(canStart)sawReadyButton=true;
         // A page dot can change before the artwork, levels or action button.
@@ -146,16 +149,62 @@ final class UraSetup {
             return step;
         }
         candidate="";
-        return UraStep.waitFor("请核对双亲相性和租借状态",450);
+        return UraStep.waitFor(autoPair?"自动选择后尚未核实双亲相性◎，不重复选人":
+                "等待双亲空位或契合度，未确认租借",450);
+    }
+    // The current client puts the two-line prompt beside the plus, not inside it.
+    // A green pixel, one text line or a disabled Continue alone is insufficient.
+    private static boolean emptyParent(UraFrame f,int dx) throws Exception {
+        return f.green(107+dx,792) && f.green(116+dx,802)
+                && f.text(165+dx,774,243+dx,801).equals("請選擇")
+                && f.text(165+dx,798,273+dx,827).equals("繼承賽馬娘");
     }
     private static boolean needsAutoPair(UraFrame f) throws Exception {
         if (!f.green(250,1070) && !f.green(471,1070)) {
-            return f.text(42,730,158,812).matches("未選擇|未設定|未編組")
+            return emptyParent(f,0) || emptyParent(f,340)
+                    || f.text(42,730,158,812).matches("未選擇|未設定|未編組")
                     || f.text(383,728,505,821).matches("未選擇|未設定|未編組");
         }
         String mark=f.text(522,150,573,201);
         return (mark.equals("○") || mark.equals("△")) && mark.equals(f.alt(522,150,573,201))
                 && f.text(383,146,576,199).startsWith("契合度");
+    }
+    private UraStep autoDialog(UraFrame f) throws Exception {
+        if(acceptedPairDialog || (resetPairDialog && !autoPair)) {
+            candidate="";
+            return UraStep.waitFor("已处理双亲弹窗，等待返回编组",360);
+        }
+        if(!f.text(214,532,514,578).startsWith("確定要重置目前的選擇") ||
+                !f.text(202,570,521,613).equals("並自動選擇繼承賽馬娘嗎?") ||
+                !f.text(295,688,494,739).equals("包含租借賽馬娘") ||
+                !f.text(245,741,504,785).equals("租借賽馬娘需要消耗金幣") ||
+                !f.text(128,809,278,862).equals("取消") ||
+                !f.text(478,816,555,853).equalsIgnoreCase("OK")) {
+            candidate="";
+            return UraStep.waitFor("等待完整的双亲选择提示和租借说明",380);
+        }
+        // After a restart, the previous selection is unknown. Inspect the
+        // actual slots before authorizing the game to replace anyone.
+        if(!autoPair) {
+            UraStep step=tap(f,200,834,"返回核对双亲空位",850);
+            if(step.kind==UraStep.TAP) resetPairDialog=true;
+            return step;
+        }
+        int[] box=new int[GameTick.WIDTH*GameTick.HEIGHT];
+        f.b.getPixels(box,0,GameTick.WIDTH,247,688,GameTick.WIDTH,GameTick.HEIGHT);
+        GameTick.State tick=GameTick.read(box);
+        if(tick==GameTick.State.ON && !disabledRental) {
+            UraStep step=tap(f,269,709,"关闭双亲租借",680);
+            if(step.kind==UraStep.TAP)disabledRental=true;
+            return step;
+        }
+        if(tick!=GameTick.State.OFF) {
+            candidate="";
+            return UraStep.waitFor("未确认租借已关闭，不选择付费双亲",360);
+        }
+        UraStep step=tap(f,518,834,"仅从自己的马库自动选双亲",1150);
+        if(step.kind==UraStep.TAP)acceptedPairDialog=true;
+        return step;
     }
     private UraStep confirm(UraFrame f) throws Exception {
         String title=f.text(122,119,421,174),mode=f.text(119,184,246,240);
@@ -244,6 +293,8 @@ final class UraSetup {
         return step;
     }
     UraStep read(UraFrame f) throws Exception {
+        if(parents==null && pool==null && f.green(412,832) && f.green(636,832)
+                && f.text(242,386,487,442).equals("確認自動選擇"))return autoDialog(f);
         if (DailyNavigation.START.equals(DailyNavigation.title(720,1280,f.b::getPixel,f::alt)))
             return tap(f,360,1125,TITLE,1500);
         DailyPanels panels=DailyRoutine.panels(f.b,f.ocr);

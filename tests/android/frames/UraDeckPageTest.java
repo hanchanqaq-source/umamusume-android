@@ -69,11 +69,16 @@ final class UraDeckPageTest {
             f.marks[(669+j)*720+572+i]=bar?0x97d918:0xf9f9f9;
         }
         expect(!UraTeam.emptyFriend(f));
-        f.marks[1082*720+291]=f.marks[1082*720+460]=0x517f05;
+        f.marks[1082*720+291]=0x561842;
+        f.marks[1059*720+465]=f.marks[1103*720+423]=f.marks[1082*720+460]=0x517f05;
         expect(UraTeam.emptyFriend(f));
+        expect(!UraTeam.deckAction(f,true));
         f.marks[1082*720+460]=0x7fcc08;
         expect(!UraTeam.emptyFriend(f));
-        f.marks[1082*720+460]=0x517f05;
+        expect(!UraTeam.deckAction(f,true));
+        f.marks[1059*720+465]=f.marks[1103*720+423]=0x7fcc08;
+        expect(UraTeam.deckAction(f,true) && !UraTeam.emptyFriend(f));
+        f.marks[1059*720+465]=f.marks[1103*720+423]=f.marks[1082*720+460]=0x517f05;
         f.marks[669*720+572]=0xffffff;
         expect(!UraTeam.emptyFriend(f));
         f.marks[669*720+572]=0x97d918;

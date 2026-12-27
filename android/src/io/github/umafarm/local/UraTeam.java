@@ -117,15 +117,21 @@ final class UraTeam {
         return true;
     }
 
+    // The running mascot overlaps the left third of this button. Check
+    // three clear patches outside the character, caption and punctuation.
+    private static boolean actionTint(int c,boolean enabled) {
+        if(enabled)return green(c)>=178 && green(c)-red(c)>38 && blue(c)<40;
+        return green(c)>=110 && green(c)<=138 && red(c)>=68 && red(c)<=106 && blue(c)<=21;
+    }
+    static boolean deckAction(UraFrame f,boolean enabled) {
+        return actionTint(f.pixel(465,1059),enabled) && actionTint(f.pixel(460,1082),enabled)
+                && actionTint(f.pixel(423,1103),enabled);
+    }
     // An empty friend slot has a lime plus on white and a disabled action.
     // Use only to shorten browsing. Never use a missing badge as evidence.
     static boolean emptyFriend(UraFrame f) {
         if(!deckPage(f) || presetPage(f))return false;
-        for(int x:new int[]{291,460}) {
-            int c=f.pixel(x,1082);
-            if(green(c)<110 || green(c)>138 || red(c)<68 || red(c)>106 || blue(c)>21)
-                return false;
-        }
+        if(!deckAction(f,false))return false;
         for(int i=-15;i<=15;i+=3) {
             for(int axis=0;axis<2;axis++) {
                 int c=f.pixel(572+(axis==0?i:0),669+(axis==1?i:0));

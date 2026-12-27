@@ -237,17 +237,8 @@ final class ShopReader {
     }
 
     private static boolean tick(Bitmap s, int y, boolean selected) {
-        int[] data = pixels(s, 588,y,634,y+45);
-        int active = 0, neutral = 0, white = 0;
-        for (int pixel : data) {
-            if (pixel >>> 24 != 255) return false;
-            int r = pixel >> 16 & 255, g = pixel >> 8 & 255, b = pixel & 255;
-            if (g > 165 && g-r > 25 && g-b > 40) active++;
-            if (Math.abs(r-g) < 8 && Math.abs(r-b) < 14) neutral++;
-            if (r >= 222 && g >= 222 && b >= 222) white++;
-        }
-        return white > 1450 && white < 1810 && (selected ?
-                active > 340 && active < 480 : active == 0 && neutral >= 2050);
+        return GameTick.read(pixels(s,588,y,588+GameTick.WIDTH,y+GameTick.HEIGHT))
+                == (selected ? GameTick.State.ON : GameTick.State.OFF);
     }
 
     // The coin has a dark circular rim, gold centre and white inlay. Verify all
