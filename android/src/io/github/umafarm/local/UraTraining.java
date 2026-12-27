@@ -82,9 +82,9 @@ final class UraTraining {
         int goal=0;
         // During UGE the ordinary countdown slot contains the exam timer.
         // Use only the upper two crops for the career goal.
-        String timer=mechanical?f.text(35,139,145,161):"";
-        if("回合結束後".equals(timer))exam=TrainingHud.exam(timer,f.text(25,156,146,185));
-        if(exam || TrainingHud.uge(timer)) {
+        TrainingHud.Clock clock=mechanical?f.ugeClock():TrainingHud.Clock.NONE;
+        exam=clock==TrainingHud.Clock.EXAM;
+        if(clock!=TrainingHud.Clock.NONE) {
             goal=TrainingHud.mechanicalTurn(f.text(91,91,147,122),f.text(16,64,91,120),
                     f.text(17,65,88,122));
             if(goal<1)return -1;

@@ -167,7 +167,7 @@ final class UraRaces {
                 read(f,399,102,522,130),read(f,526,100,614,134));
     }
     private boolean upperRace(UraFrame f)throws Exception {
-        return mechanical && TrainingHud.uge(f.text(35,139,145,161)) && is(f,12,60,151,126,"上場");
+        return mechanical && f.ugeClock()!=TrainingHud.Clock.NONE && is(f,12,60,151,126,"上場");
     }
     private UraStep list(UraFrame f) throws Exception {
         if(!is(f,307,1055,418,1105,"參賽"))return null;
@@ -234,7 +234,7 @@ final class UraRaces {
             return act(f,511,1107,"目标日 · 打开比赛",850,true);
         if((!oguri && profile!=UraProfile.SPECIAL && (profile!=UraProfile.SCARLET || debutFans<1000 || debutFans>=1750))
                 || !ink(f,Ink.PINK,470,1148,630,1176,40) || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
-        String date=mechanical && TrainingHud.uge(f.text(35,139,145,161))
+        String date=mechanical && f.ugeClock()!=TrainingHud.Clock.NONE
                 ?read(f,153,34,373,67):read(f,6,30,205,70);
         if(profile==UraProfile.SPECIAL) {
             if(UraFans.qualifyingTrack(date).isEmpty() || !is(f,8,4,76,33,"培育"))return null;

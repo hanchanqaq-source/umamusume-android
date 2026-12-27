@@ -3,11 +3,21 @@ package io.github.umafarm.local;
 public final class TrainingHudTest {
     static void check(boolean pass) {if (!pass) throw new AssertionError();}
     public static void main(String[] args) {
+        check(TrainingHud.clock("UGE舉辦剩餘","")==TrainingHud.Clock.COUNTDOWN);
+        check(TrainingHud.clock("回合結束後","舉辦UGE")==TrainingHud.Clock.EXAM);
+        check(TrainingHud.clock("回合結束後","")==TrainingHud.Clock.NONE);
+        check(TrainingHud.clock("","舉辦UGE")==TrainingHud.Clock.NONE);
+        check(TrainingHud.clock(null,null)==TrainingHud.Clock.NONE);
         check(TrainingHud.bonusBand((x,y)->y==755?0xff10dcce:0xffffffff,648));
         for(int center:new int[]{82,195,308,421,534,648}) {
             TrainingHud.Pixel band=(x,y)->(y==756 || y==791)?
                     (x<center-20?0xfffab600:x<center?0xffd4dc01:0xff49e25a):0xffffffff;
             check(TrainingHud.bonusBand(band,center));
+            TrainingHud.Pixel shine=(x,y)->y==790?band.get(x,791):y==791?0xfffffff7:band.get(x,y);
+            check(TrainingHud.bonusBand(shine,center));
+            check(TrainingHud.bonusBand((x,y)->y==755?band.get(x,756):y==756?0xffffffff:shine.get(x,y),center));
+            check(!TrainingHud.bonusBand((x,y)->y==790?band.get(x,791):0xffffffff,center));
+            check(!TrainingHud.bonusBand((x,y)->y==789?band.get(x,791):y==791?0xffffffff:band.get(x,y),center));
             check(!TrainingHud.bonusBand((x,y)->y==791?0xffffffff:band.get(x,y),center));
             check(!TrainingHud.bonusBand((x,y)->band.get(2*center-x,y),center));
             check(!TrainingHud.bonusBand((x,y)->0xfffab600,center));

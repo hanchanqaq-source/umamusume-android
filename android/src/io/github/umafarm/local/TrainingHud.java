@@ -17,8 +17,13 @@ final class TrainingHud {
         // The main stat of a friendship drill may have a gold-to-green
         // border instead of cyan. Require the gradient on both edges of
         // this one field. The caller still requires two distinct +numbers.
-        return grad(p.get(center-28,756),p.get(center-6,756),p.get(center+21,756)) &&
-                grad(p.get(center-28,791),p.get(center-6,791),p.get(center+21,791));
+        // The glow can saturate a single scanline, especially on skill Pt.
+        // Check the adjacent line of the same border, never the digit area.
+        return (stripe(p,center,756) || stripe(p,center,755)) &&
+                (stripe(p,center,791) || stripe(p,center,790));
+    }
+    private static boolean stripe(Pixel p,int center,int y) {
+        return grad(p.get(center-28,y),p.get(center-6,y),p.get(center+21,y));
     }
     private static boolean grad(int left,int mid,int right) {
         int l=left>>16&255,m=mid>>16&255,r=right>>16&255;
@@ -61,6 +66,11 @@ final class TrainingHud {
     }
     static boolean exam(String upper,String lower) {
         return "回合結束後".equals(upper) && "舉辦UGE".equals(lower);
+    }
+    enum Clock { NONE, COUNTDOWN, EXAM }
+    static Clock clock(String upper,String lower) {
+        if(uge(upper))return Clock.COUNTDOWN;
+        return exam(upper,lower)?Clock.EXAM:Clock.NONE;
     }
     static int examIn(String title,String a,String b,String unit) {
         if(!uge(title) || !"回合".equals(unit) || a==null || !a.equals(b) ||

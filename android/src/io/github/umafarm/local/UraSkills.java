@@ -114,7 +114,7 @@ final class UraSkills {
         // Costly OCR is gated by the training menu's right-hand skill button.
         int c=f.pixel(543,1018);
         if(red(c)>=95 || green(c)<=164 || blue(c)<=181)return false;
-        boolean upper=mechanical && TrainingHud.uge(f.text(35,139,145,161));
+        boolean upper=mechanical && f.ugeClock()!=TrainingHud.Clock.NONE;
         String date=upper?f.text(153,34,373,67):f.text(6,30,205,70);
         if(!UraSkillWindow.date(runner,date))date=upper?f.alt(153,34,373,67):f.alt(6,30,205,70);
         if(!UraSkillWindow.date(runner,date))return false;

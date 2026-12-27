@@ -23,6 +23,16 @@ final class UraFrame {
     String text(int x,int y,int r,int t) throws Exception {return clean(ocr.readCaption(b,x,y,r,t));}
     String alt(int x,int y,int r,int t) throws Exception {return clean(ocr.read(b,x,y,r,t));}
 
+    // Races, training and skill windows share one clock observation per frame.
+    private TrainingHud.Clock clock;
+    TrainingHud.Clock ugeClock() throws Exception {
+        if(clock==null) {
+            String upper=text(35,139,145,161);
+            clock=TrainingHud.clock(upper,"回合結束後".equals(upper)?text(25,156,146,185):"");
+        }
+        return clock;
+    }
+
     // Optional device-local 2px colour samples. Missing samples always fail closed.
     static Map<String,byte[]> load(Context context) {
         Map<String,byte[]> out=new HashMap<>();
