@@ -218,18 +218,6 @@ final class UraSession {
         restore.commit();
         return false;
     }
-    private int transition(UraFrame f) throws Exception {
-        int kind=DailyWait.detect(f::pixel,f::alt);
-        if(kind!=0)return kind;
-        // Keep the tighter career crop when the wider daily label is obscured.
-        int n=0;
-        for(int j=58;j<96;j+=3) for(int i=492;i<705;i+=3) {
-            int c=f.pixel(i,j);
-            if ((c&255)>225 && (c>>8&255)>225 && (c>>16&255)>225) n++;
-        }
-        return n>=48 && f.alt(487,56,713,98).toLowerCase(java.util.Locale.ROOT).contains("connect")
-                ? DailyWait.NET : 0;
-    }
     private UraStep dateNotice(UraFrame f,boolean idle) throws Exception {
         DailyRecovery.DateNotice date=idle?DailyRecovery.dateNotice(f.b.getWidth(),f.b.getHeight(),
                 f::pixel,f::text):DailyRecovery.DateNotice.NONE;
@@ -345,7 +333,7 @@ final class UraSession {
         // A login movie can last longer than the normal wait. Only an increasing
         // percentage backed by the progress bar extends it, never the animation.
         if (progress==null && (!entered || rejoining)) progress=DailyLoading.read(f::pixel,f::alt);
-        int transition=progress==null?transition(f):0;
+        int transition=progress==null?DailyWait.career(f::pixel,f::alt):0;
         boolean connecting=transition!=0;
         UraStep step=dateNotice(f,progress==null && !connecting);
         if (step==null && progress==null && !connecting) step=concert(f);

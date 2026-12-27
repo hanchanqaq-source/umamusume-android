@@ -207,7 +207,24 @@ public final class DailyLoadingTest {
         watch.reset();
         check(watch.since(1800)==1800);
     }
+    private static void careerTransition() throws Exception {
+        int[] reads={0};
+        DailyNavigation.Text narrow=(l,t,r,b)->{reads[0]++;return t==56?"Connecting...":"";};
+        FrameHealth.Pixels bright=(x,y)->0xffffff;
+        check(DailyWait.career(bright,narrow)==0 && reads[0]==0);
+        FrameHealth.Pixels banner=(x,y)->y>=78 && y<=91 ?0x945b3a:0xffffff;
+        check(DailyWait.career(banner,narrow)==DailyWait.NET && reads[0]==1);
+        check(DailyWait.career(banner,(l,t,r,b)->t==46?"Connecting":"")==DailyWait.NET);
+        check(DailyWait.detect(banner,narrow)==0);
+        FrameHealth.Pixels moved=(x,y)->y==61 && x>=495 && x<=516?0x945b3a:0xffffff;
+        check(DailyWait.career(moved,narrow)==DailyWait.NET);
+        check(DailyWait.career(moved,(l,t,r,b)->"")==0);
+        FrameHealth.Pixels bottom=(x,y)->y>1210?0x945b3a:0xffffff;
+        check(DailyWait.career(bottom,(l,t,r,b)->t==1207?"NowLoading...":"")==DailyWait.LOAD);
+        check(DailyWait.career(bottom,narrow)==0);
+    }
     public static void main(String[] args) throws Exception {
+        careerTransition();
         career();
         prompt();
         meters();
