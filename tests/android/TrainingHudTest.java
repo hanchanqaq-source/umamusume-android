@@ -16,6 +16,12 @@ public final class TrainingHudTest {
         check(TrainingHud.turn("11","11")==11 && TrainingHud.turn("3","3")==3);
         check(TrainingHud.turn("1","11")==-1 && TrainingHud.turn("0","0")==-1);
         check(TrainingHud.turn("","2")==-1 && TrainingHud.turn("+1","+1")==-1);
+        check(TrainingHud.uge("UGE舉辦剩餘") && !TrainingHud.uge("23回合") && !TrainingHud.uge(null));
+        check(TrainingHud.mechanicalTurn("回合","11","11")==11);
+        check(TrainingHud.mechanicalTurn("回合","3","3")==3);
+        check(TrainingHud.mechanicalTurn("回合","11","23")==-1);
+        check(TrainingHud.mechanicalTurn("上場","11","11")==-1);
+        check(TrainingHud.mechanicalTurn("23回合","11","11")==-1);
         check(TrainingHud.decision("決定") && TrainingHud.decision("确定"));
         check(!TrainingHud.decision("定") && !TrainingHud.decision("取消"));
         check(TrainingHud.summer("休息&","外出"));

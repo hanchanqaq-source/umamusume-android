@@ -22,6 +22,12 @@ final class TrainingHud {
     static int turn(String wide,String narrow) {
         return wide!=null && wide.equals(narrow) && wide.matches("[1-9][0-9]?") ? Integer.parseInt(wide) : -1;
     }
+    static boolean uge(String label) {
+        return "UGE舉辦剩餘".equals(label) || "UGE举办剩余".equals(label);
+    }
+    static int mechanicalTurn(String goalUnit,String upperWide,String upperNarrow) {
+        return "回合".equals(goalUnit)?turn(upperWide,upperNarrow):-1;
+    }
     static boolean summer(String first,String second) {
         return "休息&".equals(first) && "外出".equals(second);
     }

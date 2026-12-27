@@ -59,7 +59,7 @@ final class UraSession {
             decisions=prefs.getInt("runDecisions",-1);
             if(decisions<0) decisions=UraRecap.decisions(prefs.getString("trace",""));
         }
-        training=new UraTraining(settings.policy,decisions);
+        training=new UraTraining(settings.policy,decisions,mechanical!=null);
     }
     void rememberStop(String reason,int steps) {
         // A completed run already cleared started. Never save its result as an error.

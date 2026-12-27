@@ -8,6 +8,7 @@ import static io.github.umafarm.local.UraWeights.*;
  */
 final class UraTraining {
     private final UraPolicy policy;
+    private final boolean mechanical;
     private volatile int decisions;
     int decisions() {return decisions;}
     int decisionCompleted() {return ++decisions;}
@@ -20,7 +21,11 @@ final class UraTraining {
     UraTraining() {this(UraPolicy.DEFAULT);}
     UraTraining(UraPolicy policy) {this(policy,0);}
     UraTraining(UraPolicy policy,int decisions) {
+        this(policy,decisions,false);
+    }
+    UraTraining(UraPolicy policy,int decisions,boolean mechanical) {
         this.policy=policy;
+        this.mechanical=mechanical;
         // 66 is the end of the planning curve, not a cap on completed gestures.
         this.decisions=Math.max(0,decisions);
     }
@@ -46,11 +51,17 @@ final class UraTraining {
         for (int y=88;y<178;y+=3) for (int x=14;x<142;x+=2) out[n++]=f.pixel(x,y);
         return out;
     }
-    private static boolean header(UraFrame f) throws Exception {
+    private boolean header(UraFrame f) throws Exception {
         if (lo(f.pixel(480,898))<203 || !TrainingHud.ribbon(f.pixel(44,829),f.pixel(317,829),
                 f.pixel(421,829),f.pixel(580,829)))return false;
-        if(f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08)return true;
-        if(!f.alt(166,146,224,176).matches("[體体]力") || !f.alt(45,155,111,181).equals("回合"))return false;
+        if(!mechanical && f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08)return true;
+        if(!f.alt(166,146,224,176).matches("[體体]力"))return false;
+        // During UGE the ordinary countdown slot contains the exam timer.
+        // Use only the upper two crops for the career goal.
+        if(mechanical && TrainingHud.uge(f.text(35,139,145,161))) {
+            if(TrainingHud.mechanicalTurn(f.text(91,91,147,122),f.text(16,64,91,120),
+                    f.text(17,65,88,122))<1)return false;
+        } else if(!f.alt(45,155,111,181).equals("回合"))return false;
         return f.alt(33,822,572,854).equals("速度持久力力量意志力智力")
                 || f.alt(70,825,132,852).equals("速度") && f.alt(515,825,584,852).equals("智力");
     }
@@ -100,7 +111,7 @@ final class UraTraining {
         }
         return max-min<=2?min:-1;
     }
-    private static int[] stats(UraFrame f) throws Exception {
+    private int[] stats(UraFrame f) throws Exception {
         int[] stats=new int[5];
         for (int i=0;i<5;i++) {
             int x=82+113*i;
@@ -112,7 +123,7 @@ final class UraTraining {
                 s=u;
             }
             stats[i]=Integer.parseInt(s);
-            if (stats[i]>1700) return null;
+            if (stats[i]>(mechanical?1800:1700)) return null;
         }
         return stats;
     }
