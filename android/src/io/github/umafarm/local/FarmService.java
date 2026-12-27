@@ -555,7 +555,7 @@ public final class FarmService extends AccessibilityService {
             String mode = execute ? "执行 "+arenaTaps.spent(count)+"/"+limit : "只读";
             if (daily!=null && daily.pages!=null) mode="只翻页 "+count+"/4";
             if (daily != null && daily.legend) mode = daily.bind ? "只读取样" : "只读核对";
-            stop.setText(ura==null ? "停止 · "+mode : "停止 "+count);
+            stop.setText(ura==null ? "停止 · "+mode : UraProgress.skill(count,line));
         }
     }
     private void finish(String why) {
@@ -935,7 +935,7 @@ public final class FarmService extends AccessibilityService {
                 record(step.msg);uraLast=step.msg;
             }
             if (stop!=null && login==null) {
-                String status=UraProgress.label(count,pilot.waitDuration(sampled),step.msg);
+                String status=pilot.waitLabel(count,sampled,step.msg);
                 if (!status.contentEquals(stop.getText())) stop.setText(status);
             }
             again(step.delay);return;

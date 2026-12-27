@@ -3,6 +3,17 @@ package io.github.umafarm.local;
 final class UraWeightsTest {
     public static void main(String[] args) {
         int[] stats={350,310,280,150,200},shown={20,0,4,0,0,8},old={20,0,4,0,0,6};
+        UraWeights ordinary=new UraWeights(90,stats);
+        ordinary.observe(0,0,old);
+        if(ordinary.summary().contains("预览后还差"))throw new AssertionError("ordinary scenario");
+        UraWeights sample=new UraWeights(90,stats);
+        sample.exam(88);
+        sample.research(0,63);sample.observe(0,0,old);
+        sample.research(1,120);sample.observe(1,0,new int[]{0,17,0,4,0,8});
+        sample.research(4,0);sample.observe(4,0,new int[]{3,0,0,0,17,6});
+        int chosen=sample.best();
+        if(!sample.summary().contains("预览后还差[速63、耐?、智0]") || chosen!=sample.best())
+            throw new AssertionError(sample.summary());
         for(int kind=0;kind<8;kind++) {
             UraWeights r=new UraWeights(100,stats);
             r.beforeExam(4,181,false);
@@ -12,6 +23,7 @@ final class UraWeightsTest {
                     !r.difference(0,0,old,110).contains("研究差额 122→110"))
                 throw new AssertionError("preview diagnosis");
             r.observe(4,0,new int[]{2,0,0,0,11,5});
+            if(!r.summary().contains("预览后还差[速122、智?]"))throw new AssertionError(r.summary());
             if(r.recheck(0,0,shown,122,100))throw new AssertionError("one sample");
             if(r.recheck(0,0,shown,122,190))throw new AssertionError("too soon");
             boolean redo=r.recheck(0,kind==1?6:kind==2?-1:kind==3?1:0,kind==4?old:kind==5?new int[6]:shown,

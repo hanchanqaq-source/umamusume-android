@@ -273,6 +273,16 @@ final class UraWeights {
             if (i==1 && extra) s.append("(补看)");
             s.append(scores[i]).append('/').append(risks[i]).append('%').append(Arrays.toString(gains[i]));
         }
+        // Reuse only the previews actually read this turn. The UI reports
+        // the gap after each choice, with zero meaning the goal is met.
+        if(trackingExam() && pick>=0) {
+            StringBuilder gaps=new StringBuilder();
+            for(int i=0;i<5;i++)if(seen(i)) {
+                if(gaps.length()!=0)gaps.append('、');
+                gaps.append(LABEL[i]).append(projected[i]<0?"?":Integer.toString(projected[i]));
+            }
+            s.append(" 预览后还差[").append(gaps).append(']');
+        }
         return s.toString();
     }
 }

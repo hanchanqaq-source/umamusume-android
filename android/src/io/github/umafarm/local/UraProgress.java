@@ -16,6 +16,21 @@ final class UraProgress {
         if(line.length()>118)line=line.substring(0,117)+"…";
         return "上次暂停  ·  已操作 "+Math.max(0,steps)+" 步\n"+line;
     }
+    static String skill(int actions,String action) {
+        String top="停止 "+actions;
+        if(action==null)return top;
+        if(action.matches("扫描技能 · 已收录 [0-9]{1,3}"))
+            return top+"\n候选 "+action.substring(action.lastIndexOf(' ')+1);
+        if(action.matches("回查技能 · 尚余 [0-9]{1,3}"))
+            return top+"\n待查 "+action.substring(action.lastIndexOf(' ')+1);
+        if(action.startsWith("勾选 "))return top+"\n核对点数";
+        return top;
+    }
+    static String label(int actions,long waitingMillis,String reason,String last) {
+        if(waitingMillis<5000 && ("等待技能列表稳定".equals(reason) || "等待技能滑动回执".equals(reason)
+                || "等待技能滚动条".equals(reason)))return skill(actions,last);
+        return label(actions,waitingMillis,reason);
+    }
     static String label(int actions,long waitingMillis,String reason) {
         String top="停止 "+actions;
         if(reason!=null && reason.contains("结尾"))return top+"\n"+(reason.contains("演出")?"演出中":"等竖屏");

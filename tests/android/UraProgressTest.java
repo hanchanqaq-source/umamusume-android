@@ -14,6 +14,16 @@ final class UraProgressTest {
         check(UraProgress.stopped(null,1).isEmpty());
         check(UraProgress.label(128,5200,UraProgress.transition("因子继承",5200)).equals("停止 128\n继承 5秒"));
         check(UraProgress.phase("因子继承演出 · 灵感等级提升").equals("继承"));
+        String scanning="扫描技能 · 已收录 12",looking="回查技能 · 尚余 3";
+        check(UraProgress.skill(243,scanning).equals("停止 243\n候选 12"));
+        check(UraProgress.skill(251,looking).equals("停止 251\n待查 3"));
+        check(UraProgress.skill(252,"勾选 个人内容 · 141 Pt").equals("停止 252\n核对点数"));
+        check(UraProgress.label(251,400,"等待技能列表稳定",looking).equals("停止 251\n待查 3"));
+        check(UraProgress.label(251,6400,"等待技能列表稳定",looking).equals("停止 251\n技能 6秒"));
+        check(UraProgress.label(256,1050,"游戏连接中",scanning).equals("停止 256"));
+        for(String text:new String[]{"扫描技能 · 已收录 4 名字","回查技能 · 尚余 -1",
+                "回查技能 · 尚余 1234","扫描技能 · 已收录 2\n其他","勾选已核对 · 余 81 Pt","",null})
+            check(UraProgress.skill(11,text).equals("停止 11"));
         check(UraProgress.phase("等待机械调整").equals("调校"));
         check(UraProgress.label(2,1200,"游戏启动 33.3%").equals("停止 2\n启动 33%"));
         check(UraProgress.label(2,6100,"游戏启动 100.0%").equals("停止 2\n启动 100%"));

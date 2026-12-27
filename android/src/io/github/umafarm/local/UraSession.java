@@ -58,6 +58,9 @@ final class UraSession {
     long waitDuration(long sampled) {
         return stillSince<=0?0:Math.max(0,sampled-stillSince);
     }
+    String waitLabel(int actions,long sampled,String reason) {
+        return UraProgress.label(actions,waitDuration(sampled),reason,lastAction);
+    }
     private boolean underway;
     private String recordedNotes="";
     UraSession(Context context) {
