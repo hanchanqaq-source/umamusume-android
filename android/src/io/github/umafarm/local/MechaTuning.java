@@ -17,6 +17,10 @@ final class MechaTuning {
     int level(int slot) {return chips[slot];}
     int core(int i) {return chips[3*i]+chips[3*i+1]+chips[3*i+2];}
     boolean equalsReadback(int[] read,int remain) {return remain==0 && Arrays.equals(chips,read);}
+    static boolean matchesWarning(int stage,String text) {
+        if(stage==5)return "在這之後將無法調整".equals(text);
+        return stage>=0 && stage<5 && "在結束下次UGE前將無法變更".equals(text);
+    }
     static boolean unlocked(int stage,int slot) {
         return slot>=0 && slot<9 && stage>=0 && stage<=5 &&
             (slot!=A || stage>=2) && (slot!=F && slot!=K || stage>=4);

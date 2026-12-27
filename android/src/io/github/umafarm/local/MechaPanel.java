@@ -64,7 +64,7 @@ final class MechaPanel {
         if(confirmed)return UraStep.waitFor("等待调整结束，未重复点击",420);
         if(!"研究Lv上升量".equals(f.text(21,109,164,137)) ||
                 !"要結束調整嗎?".equals(f.text(251,1051,463,1087)) ||
-                !"在結束下次UGE前將無法變更".equals(f.text(221,1092,541,1127)) ||
+                !MechaTuning.matchesWarning(stage,f.text(221,1092,541,1127)) ||
                 !"取消".equals(f.text(145,1160,255,1206)) ||
                 !"結束".equals(f.text(463,1161,566,1205)))return unclear("调整确认与结束按钮");
         if(!"confirm".equals(candidate) || since<0 || f.now<since || f.now-since>4000) {

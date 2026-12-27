@@ -52,6 +52,12 @@ class MechaTuningTest {
         }
     }
     public static void main(String[] args){
+        for(int stage=-1;stage<=6;stage++) {
+            test(MechaTuning.matchesWarning(stage,"在這之後將無法調整")==(stage==5));
+            test(MechaTuning.matchesWarning(stage,"在結束下次UGE前將無法變更")==(stage>=0 && stage<5));
+            test(!MechaTuning.matchesWarning(stage,null));
+            test(!MechaTuning.matchesWarning(stage,"無法調整"));
+        }
         Random r=new Random(20261227);
         for(int s=0;s<6;s++) {
             boolean[] a={true,true,s>=2,true,true,s>=4,true,true,s>=4};
