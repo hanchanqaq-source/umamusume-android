@@ -27,7 +27,12 @@ public final class ProjectionProbe extends Service {
     private int[] pixels;
     private long previous = -1;
     private boolean closed;
-    private int delivered;
+    private int delivered,discarded,empty,stale;
+    static String diagnostics() {
+        ProjectionProbe p=active;
+        return p==null ? "inactive" : "delivered="+p.delivered+" discarded="+p.discarded+
+                " empty="+p.empty+" stale="+p.stale;
+    }
     private boolean dailyRun,drained,paused;
     private long requestedAt;
     private static final String CHANNEL = "read_only_probe";
@@ -93,14 +98,15 @@ public final class ProjectionProbe extends Service {
         long now=android.os.SystemClock.elapsedRealtime();
         if (p.dailyRun && (!p.drained || now-p.requestedAt>800)) {
             try (Image old=p.images.acquireLatestImage()) {
-                if (old!=null) p.previous=Math.max(p.previous,old.getTimestamp());
+                if (old!=null) {p.discarded++;p.previous=Math.max(p.previous,old.getTimestamp());}
             }
             p.drained=true;
             p.requestedAt=now;
             return null;
         }
         try (Image image = p.images.acquireLatestImage()) {
-            if (image == null || image.getTimestamp() <= p.previous) return null;
+            if (image==null) {p.empty++;return null;}
+            if (image.getTimestamp()<=p.previous) {p.stale++;return null;}
             int w = image.getWidth(), h = image.getHeight();
             if (w!=p.images.getWidth() || h!=p.images.getHeight() || image.getPlanes().length!=1
                     || image.getFormat()!=PixelFormat.RGBA_8888

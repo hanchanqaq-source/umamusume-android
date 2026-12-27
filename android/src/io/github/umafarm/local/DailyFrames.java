@@ -97,7 +97,8 @@ final class DailyFrames {
     // Count time spent waiting specifically for buffers. OCR, login and gesture
     // durations must not be charged to the next image request.
     static final class StreamWatch {
-        private long firstMiss=-1;
+        private long firstMiss=-1,lastDraw=-1;
+        private boolean received;
         private int intervalRetries,loginPauses;
         private boolean repaired;
         // Per-run limits survive fresh frames and a reset of the request timer.
@@ -107,10 +108,20 @@ final class DailyFrames {
             repaired=true;
             return true;
         }
-        boolean missing(long now) {
+        boolean missing(long now) {return missing(now,false);}
+        boolean missing(long now,boolean opening) {
             if (firstMiss<0) firstMiss=now;
-            return now-firstMiss>=4000;
+            // MuMu may create a new display with a stationary splash before the game
+            // starts presenting. Allow this only before the first verified game image.
+            long limit=opening && !received ? (repaired ? 12000 : 20000) : 4000;
+            return now-firstMiss>=limit;
         }
+        boolean redraw(long now) {
+            if (lastDraw>=0 && now-lastDraw<450) return false;
+            lastDraw=now;
+            return true;
+        }
+        void frameAccepted() {received=true;reset();}
         boolean intervalRetry() {
             if (intervalRetries>=2) return false;
             intervalRetries++;

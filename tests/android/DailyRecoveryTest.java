@@ -48,6 +48,14 @@ public final class DailyRecoveryTest {
         check(!other.pair(s(TRIALS),d,15,280,290));
     }
     public static void main(String[] args) throws Exception {
+        FrameHealth.Pixels update=(x,y)->y==404 ? 0x85d009 : y==871 ? 0x625d7d : 0xfafafa;
+        DailyNavigation.Text store=(l,t,r,b)->t==386 ? "更新應用程式" : t==808 ? "前往商店"
+                : t==603 ? "目前已推出最新版本" : "";
+        check(new DailyPanels(update,store,store).clientUpgrade());
+        check(!new DailyPanels((x,y)->0xfafafa,store,store).clientUpgrade());
+        check(!new DailyPanels(update,(l,t,r,b)->t==808 ? "取消" : store.read(l,t,r,b),store).clientUpgrade());
+        check(!new DailyPanels(update,(l,t,r,b)->t==386 ? "公告" : store.read(l,t,r,b),store).clientUpgrade());
+        check(!new DailyPanels(update,(l,t,r,b)->t>=600 && t<700 ? "" : store.read(l,t,r,b),store).clientUpgrade());
         testRecord();
         for (int plain:new int[]{0xffffff,0x80d000,0x000000}) {
             check(DailyWait.detect((x,y)->plain,(l,t,r,b)->{throw new AssertionError("no label");})==0);

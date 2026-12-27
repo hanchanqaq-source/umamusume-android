@@ -302,7 +302,7 @@ final class DailyRoutine {
 
     static final class Screen {
         Step step;
-        boolean checked,recordFading;
+        boolean checked,recordFading,clientUpgrade;
         String source="",reason="",legendCheck="";
         boolean title() {return DailyNavigation.START.equals(source) || DailyNavigation.BLINK.equals(source);}
         MissionRoute.Page page;
@@ -489,6 +489,11 @@ final class DailyRoutine {
                 if (exitOrder.ownsPrompt(result.prompt)) result.step=DailyFlow.cancelOrder();
                 else result.reason="无法确认是本次特卖的商品和金额，未点取消";
             }
+            return result;
+        }
+        if (job>=0 && flow.beforeFirstJob() && panels.clientUpgrade()) {
+            result.checked=result.clientUpgrade=true;
+            result.reason="游戏要求更新版本，请更新游戏后继续日常";
             return result;
         }
         result.source=DailyNavigation.title(image.getWidth(),image.getHeight(),image::getPixel,

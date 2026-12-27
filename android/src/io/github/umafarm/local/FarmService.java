@@ -27,7 +27,7 @@ public final class FarmService extends AccessibilityService {
     private TextView stop;
     private int boundScreen=-1;
     private int stripeSeed,missingStripe;
-    private boolean verifiedStripe;
+    private boolean verifiedStripe,refreshDot;
     private boolean checkGameScreen() {return routine!=null || ura!=null && trainingStream();}
     private String screenLog() {return ura==null ? "UmaDaily" : "UmaUra";}
     private boolean needSharedScreen;
@@ -554,6 +554,7 @@ public final class FarmService extends AccessibilityService {
             android.util.Log.i("UmaDaily","stop mode="+(routine==null ? "missions" : "daily")+
                     " source="+(streaming ? "shared" : "accessibility")+" taps="+(previousTaps+count)+
                     " bad="+(daily==null ? 0 : daily.badFrames)+" elapsed="+(SystemClock.elapsedRealtime()-runBegan));
+            if (routine!=null) android.util.Log.i("UmaDaily","end reason="+why);
         }
         if (streaming) {
             streaming = false;
@@ -652,6 +653,12 @@ public final class FarmService extends AccessibilityService {
                         int x=getWidth()/2-24+i*4;
                         stripe.setColor(DailyFrames.stripe(i,stripeSeed));
                         canvas.drawRect(x,1,x+4,5,stripe);
+                    }
+                    // Cause a real composition even on a stationary splash. This pixel
+                    // is outside the signature, never used as proof of a valid frame.
+                    if (refreshDot) {
+                        stripe.setColor(Color.WHITE);
+                        canvas.drawRect(getWidth()/2+25,1,getWidth()/2+27,3,stripe);
                     }
                 }
             };
@@ -978,7 +985,18 @@ public final class FarmService extends AccessibilityService {
                         if (!recoverStalledStream()) finish("本局读屏重连后仍未收到新画面，已保留进度");
                         return;
                     }
-                    if (operation!=null && operation.batch && operation.watch.missing(frameTime) && recoverStalledStream()) return;
+                    if (operation!=null && operation.batch) {
+                        boolean cold=dailyRunning() && mayWaitForLogin() && count==0 && previousTaps==0;
+                        if (operation.watch.missing(frameTime,cold)) {
+                            android.util.Log.i("UmaDaily","capture timeout opening="+cold+" "+ProjectionProbe.diagnostics());
+                            if (!recoverStalledStream()) finish("系统共享没有新画面，已保留日常进度");
+                            return;
+                        }
+                        if (stop!=null && sharedDaily() && operation.watch.redraw(frameTime)) {
+                            refreshDot=!refreshDot;
+                            stop.postInvalidateOnAnimation();
+                        }
+                    }
                     again(90);
                     return;
                 }
@@ -1002,7 +1020,7 @@ public final class FarmService extends AccessibilityService {
                     missingStripe=0;
                 }
                 if (pilot!=null) uraWatch.reset();
-                if (operation!=null) operation.watch.reset();
+                if (operation!=null) operation.watch.frameAccepted();
                 final long timestamp = ProjectionProbe.stamp();
                 final long sampled=ProjectionProbe.captureStart(frameTime);
                 worker.execute(() -> {
@@ -1418,6 +1436,16 @@ public final class FarmService extends AccessibilityService {
         op.lateFrames=0;
         op.badFrames=0;
         flow.recovery.accepted();
+        if (screen.clientUpgrade) {
+            flow.interrupted();
+            if (op.upgradeSeen>=0 && captured>op.upgradeSeen && captured-op.upgradeSeen<=3500) {
+                finish(screen.reason);return;
+            }
+            op.upgradeSeen=captured;
+            record("核对游戏更新提示");
+            again(350);return;
+        }
+        op.upgradeSeen=-1;
         DailyFlow.Step action=screen.step;
         // Tap 100 may have been the return button. Allow the two fresh lobby
         // reads to settle that round, never another gesture on a spent budget.

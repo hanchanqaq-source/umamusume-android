@@ -140,6 +140,16 @@ final class DailyPanels {
     static Step cancelUnread(int job) {
         return new Step(UNREAD_CANCEL,job,202,834,0,"取消用户中心邮件提醒");
     }
+    // Store-only upgrade screen on the TW client. Never follow the store link.
+    boolean clientUpgrade() throws Exception {
+        if (!at(100,404,0x85d009) || !at(600,404,0x85d009)
+                || !at(25,581,0xfafafa) || !at(690,574,0xfafafa)
+                || !at(359,871,0x625d7d)) return false;
+        return read(246,386,473,435).matches("更新(應用程式|应用程式|应用程序)")
+                && read(288,808,432,858).equals("前往商店")
+                && (read(245,603,478,644).equals("目前已推出最新版本")
+                    || read(240,642,482,676).matches("[請请]前往下[載载]更新"));
+    }
     boolean datedNotice() throws Exception {
         return label(279,36,436,94).equals("公告") && label(65,106,232,151).matches("更新公告|最新公告")
                 && label(302,1157,424,1204).equals("關閉");

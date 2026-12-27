@@ -90,6 +90,20 @@ public final class DailyFramesTest {
         check(recovery.recheckHome(115,15001) && !recovery.recheckHome(115,21501));
         check(recovery.recheckHome(10115,15500));
         DailyFrames.StreamWatch watch=new DailyFrames.StreamWatch();
+        DailyFrames.StreamWatch cold=new DailyFrames.StreamWatch();
+        check(!cold.missing(0,true) && !cold.missing(13445,true) && !cold.missing(19999,true));
+        check(cold.missing(20000,true) && cold.reconnect(true));
+        cold.reset();
+        check(!cold.missing(22000,true) && !cold.missing(33999,true) && cold.missing(34000,true));
+        check(!cold.reconnect(true));
+        cold.frameAccepted();
+        check(!cold.missing(35000,true) && cold.missing(39000,true));
+        check(cold.redraw(0) && !cold.redraw(449) && cold.redraw(450));
+        DailyFrames.StreamWatch ready=new DailyFrames.StreamWatch();
+        check(!ready.missing(0,true) && !ready.missing(13445,true));
+        ready.frameAccepted();
+        ready.reset();
+        check(!ready.missing(14500,true) && ready.missing(18500,true) && ready.reconnect(true));
         check(watch.reconnect(false)); // login
         check(watch.reconnect(true));  // frozen stream
         watch.reset();
