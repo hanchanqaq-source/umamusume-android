@@ -12,12 +12,18 @@ final class UraFrame {
     final Bitmap b;
     final Ocr ocr;
     final long now;
+    // Only time out outstanding responses on this clock. Never validate a frame with it.
+    final long receiptTime;
     private final Map<String,byte[]> patches;
     private final boolean finalTuningDone;
     UraFrame(Context context,Bitmap b,Ocr ocr,long now,Map<String,byte[]> patches) {
         this(context,b,ocr,now,patches,false);
     }
     UraFrame(Context context,Bitmap b,Ocr ocr,long now,Map<String,byte[]> patches,boolean finalTuningDone) {
+        this(context,b,ocr,now,patches,finalTuningDone,now);
+    }
+    UraFrame(Context context,Bitmap b,Ocr ocr,long now,Map<String,byte[]> patches,boolean finalTuningDone,long receiptTime) {
+        this.receiptTime=receiptTime;
         this.context=context;this.b=b;this.ocr=ocr;this.now=now;this.patches=patches;
         this.finalTuningDone=finalTuningDone;
     }

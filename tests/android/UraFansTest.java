@@ -68,6 +68,32 @@ final class UraFansTest {
         check(!UraFans.sameTotal(1347,"粉絲數","1,346人"));
         check(!UraFans.sameTotal(1347,"粉絲數","1,347"));
         check(!UraFans.sameTotal(1347,"","1,347人"));
-        System.out.println("Verified junior fan thresholds and exact readback");
+        String kyoto="新手級11月後半",nakayama="新手級12月後半";
+        int needed=UraFans.juniorGap("累積3000名粉絲","達成條件還剩1,750人","1,750人");
+        check(needed==1750);
+        check(UraFans.juniorGap("累積10000名粉絲","達成條件還剩1,750人","1,750人")<0);
+        check(UraFans.juniorGap("累積3000名粉絲","達成條件還剩1,750人","1,751人")<0);
+        check(UraFans.juniorGap("累積3000名粉絲","達成條件還剩0人","0人")<0);
+        check(UraFans.juniorGap("累積3000名粉絲","達成條件還剩1,75人","1,75人")<0);
+        check(UraFans.juniorTotal(needed,"粉絲數","1,250人"));
+        check(!UraFans.juniorTotal(needed,"粉絲數","1,251人"));
+        check(!UraFans.juniorTotal(needed,"粉絲數","+1,250人"));
+        check(!UraFans.juniorTotal(needed,"粉絲數","1250(+1249)"));
+        for(UraProfile p:UraProfile.values()) {
+            check(UraFans.juniorTrack(p,kyoto).equals(p==UraProfile.MCQUEEN?"京都草地2000m":""));
+            check(UraFans.juniorTrack(p,nakayama).equals(p==UraProfile.MCQUEEN?"中山草地2000m":""));
+            check(UraFans.juniorTrack(p,"新手級12月前半").isEmpty());
+        }
+        check(UraFans.juniorRace(needed,kyoto,"京都草地2000m","+3,300人"));
+        check(UraFans.juniorRace(needed,nakayama,"中山草地2000m","+7000人"));
+        check(!UraFans.juniorRace(2100,nakayama,"中山草地2000m","+7,000人"));
+        check(!UraFans.juniorRace(2700,kyoto,"京都草地2000m","+3,300人"));
+        check(!UraFans.juniorRace(needed,kyoto,"東京草地1800m","+3,300人"));
+        check(!UraFans.juniorRace(needed,nakayama,"中山草地2000m","+1,000人"));
+        check(!UraFans.juniorRace(needed,nakayama,"中山草地2000m","7,000人"));
+        check(!UraFans.juniorRace(needed,"新手級12月前半","阪神草地1600m","+6,500人"));
+        check(!UraFans.juniorRace(needed,kyoto,"京都草地2000m","+3,500人"));
+        check(!UraFans.juniorRace(needed,nakayama,"中山沙地2000m","+7,000人"));
+        System.out.println("Verified junior fan thresholds, aptitude routes and exact readback");
     }
 }

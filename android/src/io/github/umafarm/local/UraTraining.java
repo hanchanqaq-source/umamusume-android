@@ -198,8 +198,8 @@ final class UraTraining {
         return out;
     }
     private UraStep delay(UraFrame f,String reason) {
-        if (changedAt==0) changedAt=f.now;
-        if (f.now-changedAt>13000) return UraStep.stop((mechanical?"机械":"URA")+" · "+reason+"，已暂停");
+        if (changedAt==0) changedAt=f.receiptTime;
+        if (f.receiptTime-changedAt>13000) return UraStep.stop((mechanical?"机械":"URA")+" · "+reason+"，已暂停");
         return UraStep.waitFor(reason,190);
     }
     private void clearPreview() {
@@ -207,14 +207,14 @@ final class UraTraining {
     }
     private UraStep commit(UraFrame f,int x,int y,String msg) {
         // Advance the curve only when the gesture callback confirms the tap.
-        lastCommitted=hud;committedAt=f.now;clearPreview();returning=false;
+        lastCommitted=hud;committedAt=f.receiptTime;clearPreview();returning=false;
         return UraStep.tap(x,y,msg,1900);
     }
     private UraStep home(UraFrame f,int[] now) throws Exception {
         if (opening && sameTurn(hud,now)) return delay(f,"等待训练预览打开");
         boolean charged=mechanical && now[0]>0 && !returning && MechaGear.charged(f::pixel);
         if (!sameTurn(pendingMenu,now)) {
-            pendingMenu=now;changedAt=f.now;pendingDrive=charged;pendingFull=charged && MechaGear.full(f::pixel);
+            pendingMenu=now;changedAt=f.receiptTime;pendingDrive=charged;pendingFull=charged && MechaGear.full(f::pixel);
             return UraStep.waitFor("核对回合与五维",110);
         }
         int energy=energy(f,false);
@@ -254,15 +254,15 @@ final class UraTraining {
             pendingMenu=null;
             return commit(f,118,1016,"休息 "+round.state());
         }
-        pendingMenu=null;requested=confirming=-1;misses=0;opening=true;changedAt=f.now;
+        pendingMenu=null;requested=confirming=-1;misses=0;opening=true;changedAt=f.receiptTime;
         return UraStep.tap(363,1011,"查看 "+round.state(),400);
     }
     private UraStep closePreview(UraFrame f,String msg) {
-        returning=true;changedAt=f.now;
+        returning=true;changedAt=f.receiptTime;
         return UraStep.tap(80,1232,msg,460);
     }
     private UraStep switchTo(UraFrame f,int i) {
-        requested=i;changedAt=f.now;misses=0;
+        requested=i;changedAt=f.receiptTime;misses=0;
         return UraStep.tap(X[i],1081,"预览 "+LABEL[i],265);
     }
     private UraStep preview(UraFrame f,int[] now,int i) throws Exception {
@@ -271,7 +271,7 @@ final class UraTraining {
             int energy=energy(f,true);
             int[] values=stats(f);
             if (energy<0 || values==null) return delay(f,"核对当前训练预览");
-            hud=now;round=new UraWeights(energy,values,policy,decisions);changedAt=f.now;
+            hud=now;round=new UraWeights(energy,values,policy,decisions);changedAt=f.receiptTime;
             if (energy<policy.rest) return closePreview(f,"预览体力低，返回休息");
         }
         if (!sameTurn(hud,now)) return delay(f,"预览与回合不符");
@@ -289,7 +289,7 @@ final class UraTraining {
                         !java.util.Arrays.equals(round.stats,stats(f)))return delay(f,"训练预览五维变化");
                 String why=LABEL[i]+"预览 · "+round.difference(i,risk,gain,left);
                 if(round.recheck(i,risk,gain,left,f.now)) {
-                    confirming=-1;misses=0;changedAt=f.now;
+                    confirming=-1;misses=0;changedAt=f.receiptTime;
                     return UraStep.waitFor(why+"，重新比较本回合",245);
                 }
                 return delay(f,why);
@@ -308,7 +308,7 @@ final class UraTraining {
         }
         confirming=best;
         if (best!=i) return switchTo(f,best);
-        changedAt=f.now;
+        changedAt=f.receiptTime;
         return UraStep.waitFor("确认"+LABEL[best]+"收益与失败率",110);
     }
 
@@ -404,10 +404,10 @@ final class UraTraining {
     private UraStep event(UraFrame f,int count) throws Exception {
         int[] key=eventKey(f,count);
         if (near(key,sentEvent))
-            return f.now-eventAt<13000 ? UraStep.waitFor("等候事件结束",410)
-                    : UraStep.stop("URA · 事件选项没有变化，未重复提交");
+            return f.receiptTime-eventAt<13000 ? UraStep.waitFor("等候事件结束",410)
+                    : UraStep.stop((mechanical?"机械":"URA")+" · 事件选项没有变化，未重复提交");
         if (!near(pendingEvent,key)) {
-            pendingEvent=key;changedAt=f.now;
+            pendingEvent=key;changedAt=f.receiptTime;
             return UraStep.waitFor("核对事件选项",125);
         }
         String[] rows=new String[count];
@@ -439,25 +439,25 @@ final class UraTraining {
             return UraStep.stop("URA · 事件涉及消耗或退出，已暂停");
         if (count==5) {
             if (!UraEvent.declineNeedles(title,rows)) return delay(f,"五项事件与竹针师选项不符");
-            sentEvent=key;eventAt=f.now;pendingEvent=null;
+            sentEvent=key;eventAt=f.receiptTime;pendingEvent=null;
             return UraStep.tap(287,829,"竹针师 · 选择算了，跳过针灸",1520);
         }
         if (UraEvent.needles(title)) {
             if (count!=2 || !UraEvent.confirmDecline(title,rows[0],rows[1]))
                 return delay(f,"核对竹针师的确认选项");
-            sentEvent=key;eventAt=f.now;pendingEvent=null;
+            sentEvent=key;eventAt=f.receiptTime;pendingEvent=null;
             return UraStep.tap(287,717,"竹针师 · 确认还是算了",1520);
         }
         int pick=duel?duel(f,rows):pickEvent(title,rows,energy(f,false));
         if (pick<0) return delay(f,"复核对决项目");
-        sentEvent=key;eventAt=f.now;pendingEvent=null;
+        sentEvent=key;eventAt=f.receiptTime;pendingEvent=null;
         return UraStep.tap(duel?217:287,829-112*(count-1-pick),(duel?"对决":count==2?"二选":"三选")+" 第"+(pick+1)+"项",1520);
     }
 
     UraStep read(UraFrame f) throws Exception {
         if (summer(f)) {
             if (summerSent) return delay(f,"等待合宿休息完成");
-            summerSent=true;changedAt=f.now;
+            summerSent=true;changedAt=f.receiptTime;
             return UraStep.tap(521,828,"确认合宿休息和外出",1800);
         }
         int count=options(f);
@@ -470,7 +470,7 @@ final class UraTraining {
         if (!menu && tab<0) return null;
         int[] now=hud(f,goal);
         if (sameTurn(lastCommitted,now)) {
-            if (f.now-committedAt>18000) return UraStep.stop((mechanical?"机械":"URA")+" · 回合没有变化，未重复提交");
+            if (f.receiptTime-committedAt>18000) return UraStep.stop((mechanical?"机械":"URA")+" · 回合没有变化，未重复提交");
             return UraStep.waitFor("等待回合推进",400);
         }
         summerSent=false;sentEvent=null;

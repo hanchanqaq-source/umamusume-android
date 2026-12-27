@@ -23,6 +23,36 @@ final class UraFans {
                 || goal==null || fans<1000 || fans>=1750)return false;
         return goal.replace('郁','鬱').replace('赏','賞').contains("鬱金香賞");
     }
+    // McQueen shares Oguri's fan target, but not her mile aptitude.
+    // Confirm the remaining count with a separate crop and the list total.
+    static String juniorTrack(UraProfile p,String day) {
+        if(p!=UraProfile.MCQUEEN)return "";
+        if("新手級11月後半".equals(day))return "京都草地2000m";
+        if("新手級12月後半".equals(day))return "中山草地2000m";
+        return "";
+    }
+    static int juniorGap(String goal,String condition,String count) {
+        String prefix="達成條件還剩";
+        if(!"累積3000名粉絲".equals(goal) || condition==null || !condition.startsWith(prefix))return -1;
+        Matcher a=LIST.matcher(condition.substring(prefix.length())), b=LIST.matcher(count==null?"":count);
+        if(!a.matches() || !b.matches())return -1;
+        int remaining=number(a.group(1));
+        return remaining<3000 && remaining==number(b.group(1))?remaining:-1;
+    }
+    static boolean juniorTotal(int gap,String label,String count) {
+        if(gap<=0 || gap>=3000 || !"粉絲數".equals(label))return false;
+        Matcher m=LIST.matcher(count==null?"":count);
+        return m.matches() && number(m.group(1))+gap==3000;
+    }
+    static boolean juniorRace(int gap,String day,String track,String reward) {
+        String plan=juniorTrack(UraProfile.MCQUEEN,day);
+        if(gap<=0 || plan.isEmpty() || !plan.equals(track))return false;
+        Matcher prize=REWARD.matcher(reward==null?"":reward);
+        if(!prize.matches())return false;
+        boolean early="新手級11月後半".equals(day);
+        return 3000-gap>=(early?350:1000) && number(prize.group(1))==(early?3300:7000);
+    }
+
     // Special Week can clear the debut without winning. Before Kisaragi
     // both the maiden win and the fan deficit must be addressed.
     static int maidenTurns(String date) {

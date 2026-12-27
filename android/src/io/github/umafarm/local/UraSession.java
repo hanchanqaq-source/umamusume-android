@@ -26,7 +26,7 @@ final class UraSession {
     }
     private final UraEvent.MailNotice mail=new UraEvent.MailNotice();
     private final DailyLoading transfer=new DailyLoading();
-    private final DailyWait transitions=new DailyWait();
+    private final UraWait transitions=new UraWait();
     private long dateSeen=-1;
     private boolean dateConfirmed;
     private DailyRecovery.DateNotice dateCandidate=DailyRecovery.DateNotice.NONE;
@@ -339,7 +339,8 @@ final class UraSession {
         if (frame.getWidth()!=720 || frame.getHeight()!=1280) return UraStep.stop("请使用 720 × 1280 竖屏");
         finale.interrupted();
         if (colors==null) colors=UraFrame.load(app);
-        UraFrame f=new UraFrame(app,frame,ocr,now,colors,mechanical!=null && mechanical.finalTuningDone());
+        UraFrame f=new UraFrame(app,frame,ocr,now,colors,mechanical!=null && mechanical.finalTuningDone(),
+                transitions.receiptTime(now));
         DailyLoading.Reading progress=entered?DailyLoading.career(f::pixel,f::text):null;
         // A login movie can last longer than the normal wait. Only an increasing
         // percentage backed by the progress bar extends it, never the animation.
@@ -405,8 +406,7 @@ final class UraSession {
             // Credit only verified loading, at most 60s combined between actions.
             // Text flicker cannot renew the budget or authorize any input.
             if(progress!=null && transfer.observe(progress,now))transitions.reset();
-            if(connecting)transitions.seen(transition,now);
-            else transitions.resume(now);
+            transitions.observe(transition,now);
             long began=transfer.since(stillSince);
             if (transitions.elapsed(began,now)>52000)
                 return UraStep.stop(UraProgress.timeout(previous,now-began,lastAction,entered));

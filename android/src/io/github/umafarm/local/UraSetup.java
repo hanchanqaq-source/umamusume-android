@@ -48,12 +48,12 @@ final class UraSetup {
         roster.interrupted();
     }
     private UraStep tap(UraFrame f,int x,int y,String label,int delay) {
-        if(last.equals(label) && (label.contains("登录") || label.contains("标题") || f.now-sent<15000)) return UraStep.waitFor("等待 · "+label,350);
+        if(last.equals(label) && (label.contains("登录") || label.contains("标题") || f.receiptTime-sent<15000)) return UraStep.waitFor("等待 · "+label,350);
         if (!label.equals(candidate) || f.now<=seen || f.now-seen>5500) {
             candidate=label;seen=f.now;
             return UraStep.waitFor("复核 · "+label,145);
         }
-        candidate="";last=label;sent=f.now;
+        candidate="";last=label;sent=f.receiptTime;
         return UraStep.tap(x,y,label,delay);
     }
     private UraStep cards(UraFrame f) throws Exception {
@@ -62,7 +62,7 @@ final class UraSetup {
         if ((!preset && !UraTeam.deckPage(f)) || slot==lastPage) {
             candidate="";
             reviewPage=-1;
-            if (slot>0 && slot==lastPage && f.now-pageAt>12000)
+            if (slot>0 && slot==lastPage && f.receiptTime-pageAt>12000)
                 return UraStep.stop("牌组分页未变化，未重复翻页或开局");
             return UraStep.waitFor("等待支援卡分页稳定",340);
         }
@@ -129,7 +129,7 @@ final class UraSetup {
         UraStep step=tap(f,693,571,preset ? "跳过租借预设，查看下一套" : empty?
                 "第 "+slot+" 套缺好友卡，查看下一套":
                 (complete?"已核对第 ":"未核实，跳过第 ")+slot+" 套，查看下一套",1150);
-        if (step.kind==UraStep.TAP) {turns++;lastPage=slot;pageAt=f.now;}
+        if (step.kind==UraStep.TAP) {turns++;lastPage=slot;pageAt=f.receiptTime;}
         return step;
     }
     private UraStep pair(UraFrame f) throws Exception {

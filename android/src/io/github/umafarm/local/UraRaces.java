@@ -30,7 +30,7 @@ final class UraRaces {
     private static final String HANSHIN_MILE="阪神草地1600m", HANSHIN_2000="阪神草地2000m", TOKYO_MILE="東京草地1600m";
 
     private String last="", candidate="", course="", event="", date="";
-    private long lastAt, candidateAt, submittedAt=-1;
+    private long lastAt, receiptAt, candidateAt, submittedAt=-1;
     private int frame, candidateFrame;
     private int maidenStart=-1, maidenSubmitted=-1;
 
@@ -89,7 +89,7 @@ final class UraRaces {
     // two separately observed frames containing the same course and controls.
     private UraStep act(UraFrame f,int x,int y,String label,int delay,boolean verify) {
         if(last.equals(label))
-            return f.now-lastAt<35000 ? UraStep.waitFor("等待回执 · "+label,350)
+            return f.receiptTime-receiptAt<35000 ? UraStep.waitFor("等待回执 · "+label,350)
                     : UraStep.stop("未见回执，已暂停 · "+label);
         if(verify) {
             boolean consecutive=frame==candidateFrame+1;
@@ -104,12 +104,13 @@ final class UraRaces {
         candidate="";
         last=label;
         lastAt=f.now;
+        receiptAt=f.receiptTime;
         return UraStep.tap(x,y,label,delay);
     }
 
     private UraStep inFlight(UraFrame f) {
         if(submittedAt<0)return null;
-        if(f.now-submittedAt>65000)return UraStep.stop("参赛已确认，未见赛果，未再次报名");
+        if(f.receiptTime-submittedAt>65000)return UraStep.stop("参赛已确认，未见赛果，未再次报名");
         return UraStep.waitFor("已确认参赛，等待比赛画面",400);
     }
 
@@ -125,6 +126,15 @@ final class UraRaces {
                     return act(f,197,919,"粉丝不足，返回核对赛期与目标",800,true);
                 if(remaining.endsWith("距離目標競賽還剩2回合") || remaining.endsWith("距離目標競賽還剩1回合"))
                     return act(f,518,916,"粉丝不足，核对可报名的补赛",1050,true);
+            }
+            if(profile==UraProfile.MCQUEEN && header.equals("目標粉絲數不足") &&
+                    is(f,130,775,397,819,"參加競賽以獲得粉絲吧。")) {
+                if(remaining.equals("距離目標期限還剩3回合"))
+                    return act(f,518,916,"粉丝不足，核对京都中距离赛",1050,true);
+                if(remaining.equals("距離目標期限還剩2回合"))
+                    return act(f,197,919,"粉丝不足，避开一哩赛并核对下期",800,true);
+                if(remaining.equals("距離目標期限還剩1回合"))
+                    return act(f,518,916,"粉丝不足，核对中山中距离赛",1050,true);
             }
             if(oguri && header.equals("目標粉絲數不足")) {
                 if(remaining.endsWith("還剩3回合"))
@@ -159,7 +169,7 @@ final class UraRaces {
         String label="确认参赛 · "+event+" "+course;
         UraStep result=act(f,516,918,label,1980,true);
         if(result.kind==UraStep.TAP) {
-            submittedAt=f.now;
+            submittedAt=f.receiptTime;
             maidenSubmitted=maiden?maidenStart:-1;
         }
         return result;
@@ -207,6 +217,10 @@ final class UraRaces {
         String prize=second?read(f,315,924,456,966):read(f,318,780,455,819);
         return UraFans.maidenRace(race,tag,place,prize)?place:"";
     }
+    private static int juniorGap(UraFrame f)throws Exception {
+        return UraFans.juniorGap(read(f,230,73,478,102),read(f,391,104,615,135),
+                read(f,536,102,604,134));
+    }
     private UraStep list(UraFrame f) throws Exception {
         if(!is(f,307,1055,418,1105,"參賽"))return null;
         boolean first=selected(f,false), second=selected(f,true);
@@ -233,6 +247,18 @@ final class UraRaces {
                 return UraStep.waitFor("核对已选未获胜战的名称与赛期",390);
             category="未获胜战";
             fansBefore=1000-gap;
+        } else if(!UraFans.juniorTrack(profile,day).isEmpty()) {
+            int gap=juniorGap(f);
+            if(!is(f,13,4,101,38,"競賽一覽") || !is(f,330,543,570,587,day) ||
+                    !UraFans.juniorTotal(gap,read(f,22,531,105,555),read(f,49,551,174,585)))
+                return UraStep.waitFor("核对新手级赛期、粉丝和差额是否合计 3000",340);
+            String top=track(f,315,719,504,758),bottom=track(f,317,876,510,910);
+            boolean a=UraFans.juniorRace(gap,day,top,read(f,318,780,455,819));
+            boolean b=UraFans.juniorRace(gap,day,bottom,read(f,315,924,456,966));
+            if(a==b)return UraStep.waitFor("未核实唯一的"+UraFans.juniorTrack(profile,day)+"及粉丝奖励",370);
+            place=a?top:bottom;
+            if(a!=first)return act(f,301,a?786:930,"改选补粉赛 · "+day+" "+place,900,true);
+            category="补粉赛";
         } else if(HANS.equals(day) && (oguri && read(f,230,73,478,102).contains("3000名粉絲")
                 || UraFans.beforeTulip(profile,day,read(f,230,73,569,103),debutFans))) {
             if(!oguri && !UraFans.sameTotal(debutFans,read(f,22,531,105,555),read(f,49,551,174,585)))
@@ -286,17 +312,27 @@ final class UraRaces {
         if(ink(f,Ink.PINK,419,1110,578,1130,38) && is(f,13,98,143,171,"上場")
                 && is(f,8,4,76,33,"培育") && is(f,446,976,581,1032,"上場"))
             return act(f,511,1107,"目标日 · 打开比赛",850,true);
-        if((!oguri && profile!=UraProfile.SPECIAL && (profile!=UraProfile.SCARLET || debutFans<1000 || debutFans>=1750))
+        if((!oguri && profile!=UraProfile.SPECIAL && profile!=UraProfile.MCQUEEN &&
+                (profile!=UraProfile.SCARLET || debutFans<1000 || debutFans>=1750))
                 || !ink(f,Ink.BLUE,284,1009,432,1031,45))return null;
         if(mechanical ? !ink(f,Ink.PINK,547,1147,673,1178,32) : !ink(f,Ink.PINK,470,1148,630,1176,40))return null;
         String date=mechanical && f.ugeClock()!=TrainingHud.Clock.NONE
                 ?read(f,153,34,373,67):read(f,6,30,205,70);
         boolean maiden=mechanical && profile==UraProfile.SPECIAL && UraFans.maidenTurns(date)>0;
-        if(!maiden && UraFans.qualifyingTrack(date).isEmpty() && !HANS.equals(date) &&
+        String junior=UraFans.juniorTrack(profile,date);
+        if(profile==UraProfile.MCQUEEN && junior.isEmpty())return null;
+        if(junior.isEmpty() && !maiden && UraFans.qualifyingTrack(date).isEmpty() && !HANS.equals(date) &&
                 !OSAKA.equals(date) && !VICTORIA.equals(date))return null;
         if(mechanical && !(is(f,319,990,399,1036,"訓練") && is(f,370,1134,510,1181,"實驗室") &&
                 is(f,569,1135,650,1177,"競賽")))return null;
         int x=mechanical?608:554;
+        if(!junior.isEmpty()) {
+            if(!is(f,8,4,76,33,"培育") || !read(f,230,73,478,102).equals("累積3000名粉絲"))return null;
+            int gap=juniorGap(f);
+            if(gap>0)return act(f,x,1130,"补粉丝 · "+junior+" · 还差 "+gap+" 人",1050,true);
+            return read(f,391,104,615,135).contains("還剩")?
+                    UraStep.waitFor("核对新手级中距离补赛的粉丝缺口",360):null;
+        }
         if(maiden && is(f,8,4,76,33,"培育")) {
             int gap=maidenGap(f,date);
             if(gap>0)return act(f,x,1127,"如月赏前核对未获胜战 · "+date+" · 还差 "+gap+" 人",1060,true);
@@ -349,7 +385,7 @@ final class UraRaces {
         RacePageReader.Page page=RacePageReader.read(720,1280,f::pixel);
         switch(page) {
             case WATCH:
-                if(submittedAt<0)submittedAt=f.now;
+                if(submittedAt<0)submittedAt=f.receiptTime;
                 return act(f,249,1174,"观看结果",2950,true);
             case FIRST:
                 return act(f,410,804,"赛果 · 第1名",2120,true);
