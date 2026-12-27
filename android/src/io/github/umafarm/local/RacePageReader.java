@@ -19,11 +19,31 @@ final class RacePageReader {
         RacePageReader r=new RacePageReader(image);
         boolean right=r.area(Ink.GREEN,249,757,389,772,3,62,100);
         boolean center=r.area(Ink.GREEN,169,766,276,777,3,62,100);
-        if(center==right || r.transparent || !r.area(Ink.GREEN,149,560,390,570,4,82,100))
+        if(center==right || r.transparent || !labels.matches(583,452,693,496,"名次表"))
             return RewardLayout.NONE;
-        if(!labels.matches(583,452,693,496,"名次表") ||
-                !labels.matches(60,831,157,868,"粉絲數") ||
-                !labels.matches(28,890,138,921,"獲得道具"))return RewardLayout.NONE;
+        // The contents scroll to the bottom. One more row of bonus rewards
+        // moves both the fan count and the main heading up by a full row.
+        // Seek the actual heading instead of assuming the last ribbon is it.
+        int start=-1,hits=0;
+        for(int y=614;y<=1080;y+=2) {
+            int fill=0;
+            for(int x=240;x<=624;x+=24) {
+                int c=image.get(x,y);
+                if((c>>>24)!=255)return RewardLayout.NONE;
+                if(Ink.GREEN.matches(c))fill++;
+            }
+            if(fill>=15) {
+                if(start<0)start=y;
+                continue;
+            }
+            if(start>=674 && y-start>=20 && y-start<=28) {
+                int mid=(start+y)/2;
+                if(labels.matches(28,mid-15,138,mid+16,"獲得道具") &&
+                        labels.matches(60,mid-74,157,mid-37,"粉絲數"))hits++;
+            }
+            start=-1;
+        }
+        if(hits!=1)return RewardLayout.NONE;
         if(right && r.area(Ink.PINK,62,754,201,771,3,48,96) &&
                 labels.matches(129,1184,286,1237,"前往演唱會") &&
                 labels.matches(453,1190,565,1237,"繼續"))return RewardLayout.CONCERT_AND_NEXT;

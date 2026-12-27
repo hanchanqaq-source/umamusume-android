@@ -128,7 +128,7 @@ public final class RacePageReaderTest {
 
     private static void optionalOverflow() throws Exception {
         Arrays.fill(pixels,WHITE);
-        rect(149,560,390,570,GREEN);
+        rect(149,558,394,573,GREEN);
         rect(249,757,389,772,GREEN);
         rect(62,754,201,771,PINK);
         rect(83,754,114,771,WHITE);
@@ -146,8 +146,21 @@ public final class RacePageReaderTest {
         check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.NONE);
         rect(249,757,389,772,WHITE);
         check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.NEXT_ONLY);
-        rect(149,560,390,570,GRAY);
+        rect(149,558,394,573,GRAY);
         check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.NONE);
+        for(int y=430;y<=575;y+=5) {
+            rect(149,y,394,y+15,GREEN);
+            int mid=(int)Math.round(1.6*y)+12;
+            RacePageReader.Labels aligned=(l,t,r,b,s)->"獲得道具".equals(s)?Math.abs(t-(mid-15))<=2:
+                    "粉絲數".equals(s)?Math.abs(t-(mid-74))<=2:valid.matches(l,t,r,b,s);
+            check(RacePageReader.rewardPanel(720,1280,picture,aligned)==RacePageReader.RewardLayout.NEXT_ONLY);
+            rect(149,y,394,y+15,GRAY);
+        }
+        rect(149,437,394,452,GREEN);
+        rect(149,558,394,573,GREEN);
+        check(RacePageReader.rewardPanel(720,1280,picture,valid)==RacePageReader.RewardLayout.NONE);
+        check(RacePageReader.rewardPanel(720,1280,picture,(l,t,r,b,s)->!s.equals("獲得道具") || t<750)
+                ==RacePageReader.RewardLayout.NEXT_ONLY);
     }
 
     public static void main(String[] args) throws Exception {
