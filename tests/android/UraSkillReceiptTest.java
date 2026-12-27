@@ -2,6 +2,15 @@ package io.github.umafarm.local;
 class UraSkillReceiptTest {
     static void check(boolean pass){if(!pass)throw new AssertionError();}
     public static void main(String[] args){
+        check(UraSkillReceipt.price("104","104",null,null)==104);
+        check(UraSkillReceipt.price("","80","80","80")==80);
+        for(String other:new String[]{"180","8","80Pt","080","¥80","0","-80","8O",null}) {
+            check(UraSkillReceipt.price(other,"80","80","80")<0);
+            check(UraSkillReceipt.price("","80",other,"80")<0);
+            check(UraSkillReceipt.price("","80","80",other)<0);
+        }
+        for(String invalid:new String[]{"8","80Pt","080","¥80","0","-80","8O",null})
+            check(UraSkillReceipt.price(invalid,invalid,invalid,invalid)<0);
         check(UraSkillReceipt.delta(288,171,117));
         check(!UraSkillReceipt.delta(288,172,117));
         check(!UraSkillReceipt.delta(288,288,0));

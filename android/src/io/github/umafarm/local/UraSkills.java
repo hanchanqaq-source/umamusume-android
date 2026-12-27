@@ -488,7 +488,11 @@ final class UraSkills {
         for (int d:new int[]{0,-1,1}) {
             int q=y+d;
             String a=f.alt(550,q-20,621,q+19), b=f.text(551,q-15,621,q+17);
-            if (a.equals(b) && a.matches("[0-9]{2,3}")) return Integer.parseInt(a);
+            if(a.matches("[0-9]+") && b.matches("[0-9]+") && !a.equals(b))return -1;
+            boolean retry=a.isEmpty() && b.matches("[1-9][0-9]{1,2}");
+            int value=UraSkillReceipt.price(a,b,retry?f.alt(551,q-17,620,q+17):null,
+                    retry?f.text(548,q-15,617,q+16):null);
+            if(value>0)return value;
         }
         return -1;
     }

@@ -58,6 +58,14 @@ final class UraSession {
         }
         training=new UraTraining(settings.policy,decisions);
     }
+    void rememberStop(String reason,int steps) {
+        // A completed run already cleared started. Never save its result as an error.
+        if(entered!=prefs.getBoolean("started",false))return;
+        String scope=UraProgress.scope(settings.profile,settings.scenario,entered,prefs.getLong("sent",0));
+        if(scope.isEmpty())return;
+        prefs.edit().putString("pauseScope",scope)
+                .putString("pauseReason",UraProgress.stopped(reason,steps)).apply();
+    }
     boolean reserve(UraStep step) {
         if (!entered) {
             if (UraSetup.TITLE.equals(step.msg)) titleSent=true;
@@ -70,7 +78,8 @@ final class UraSession {
         String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
                 setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
-                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans").commit())
+                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans")
+                .remove("pauseScope").remove("pauseReason").commit())
             return false;
         android.util.Log.i("UmaUra","练法 · "+settings.description());
         entered=true;
@@ -129,6 +138,7 @@ final class UraSession {
         if (save.putBoolean("started",false).putString("result",result)
                 .putString(slot,date+"　"+result+"\n"+trace).putBoolean(source,settings.auto)
                 .remove("trace").remove("runDecisions").remove("runDebutFans")
+                .remove("pauseScope").remove("pauseReason")
                 .putInt("finished",index+1).commit()) return true;
         // SharedPreferences can expose edits in memory even when commit reports a disk failure.
         // Keep the previous slot and the paid run's guard intact for a later settlement retry.

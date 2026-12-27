@@ -4,6 +4,14 @@ package io.github.umafarm.local;
  * The minus button changes from grey to white with a brown dash in the centre. */
 final class UraSkillReceipt {
     private UraSkillReceipt() {}
+    // The hint badge directly above a price can leave the taller reader
+    // empty. Never strip symbols, concatenate digits or override a conflict.
+    static int price(String wide,String caption,String compact,String repeated) {
+        if(caption==null || !caption.matches("[1-9][0-9]{1,2}"))return -1;
+        if(caption.equals(wide) || "".equals(wide) && caption.equals(compact) && caption.equals(repeated))
+            return Integer.parseInt(caption);
+        return -1;
+    }
     static boolean delta(int before,int after,int price) {
         return price>0 && before>=price && after>=0 && before-after==price;
     }

@@ -538,6 +538,7 @@ public final class FarmService extends AccessibilityService {
         if (!running) return;
         running = false;
         if(ura!=null) {
+            ura.rememberStop(why,count);
             android.util.Log.i("UmaUra","stop taps="+count+" "+why);
             ura=null;
         }

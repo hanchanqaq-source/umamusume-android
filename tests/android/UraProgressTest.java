@@ -3,6 +3,15 @@ package io.github.umafarm.local;
 final class UraProgressTest {
     static void check(boolean ok) {if(!ok)throw new AssertionError();}
     public static void main(String[] args){
+        String key=UraProgress.scope(UraProfile.SPECIAL,UraScenario.NORMAL,true,23L);
+        check(!key.isEmpty() && !key.equals(UraProgress.scope(UraProfile.SPECIAL,UraScenario.NORMAL,true,24L)));
+        check(!key.equals(UraProgress.scope(UraProfile.SPECIAL,UraScenario.MECHA,true,23L)));
+        check(!key.equals(UraProgress.scope(UraProfile.OGURI,UraScenario.NORMAL,true,23L)));
+        check(!key.equals(UraProgress.scope(UraProfile.SPECIAL,UraScenario.NORMAL,false,23L)));
+        check(UraProgress.scope(UraProfile.SPECIAL,UraScenario.NORMAL,true,0L).isEmpty());
+        check(UraProgress.scope(null,UraScenario.NORMAL,false,0L).isEmpty());
+        check(UraProgress.stopped("本局暂停 · 核对赛程\n临时记录",13).equals("上次暂停  ·  已操作 13 步\n核对赛程"));
+        check(UraProgress.stopped(null,1).isEmpty());
         for(int n:new int[]{0,1,99,1499,1500}) {
             check(UraProgress.label(n,4999,"识别本局画面").equals("停止 "+n));
             for(String p:new String[]{null,"","游戏连接中","等待回执 · 隐私","已确认参赛，等待比赛画面",

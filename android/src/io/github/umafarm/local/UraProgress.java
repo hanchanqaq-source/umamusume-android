@@ -4,6 +4,18 @@ package io.github.umafarm.local;
  * Never use an OCR string, player details or a countdown to a gesture here. */
 final class UraProgress {
     private UraProgress() {}
+    static String scope(UraProfile profile,UraScenario scenario,boolean opened,long sent) {
+        if(profile==null || scenario==null || opened && sent<=0)return "";
+        return scenario.id+"/"+profile.id+"/"+(opened?Long.toString(sent):"setup");
+    }
+
+    static String stopped(String reason,int steps) {
+        if(reason==null || reason.trim().isEmpty())return "";
+        String line=reason.split("[\\r\\n]",2)[0].trim();
+        if(line.startsWith("本局暂停 · "))line=line.substring("本局暂停 · ".length());
+        if(line.length()>118)line=line.substring(0,117)+"…";
+        return "上次暂停  ·  已操作 "+Math.max(0,steps)+" 步\n"+line;
+    }
     static String label(int actions,long waitingMillis,String reason) {
         String top="停止 "+actions;
         if(reason!=null && reason.matches("资料下载 (?:[0-9]{1,2}[.][0-9]{2}|100[.]00)%"))

@@ -22,7 +22,7 @@ final class UraPanel {
     private final MainActivity h;
     private final SharedPreferences p;
     private final LinearLayout pilot,other,custom,controls;
-    private final TextView why,summary,rule,end,legend,stage,recap,live,scope;
+    private final TextView why,summary,rule,end,legend,stage,recap,live,scope,pause;
     private final UraChart chart;
     private final Button go,history,minus,plus,copy,change;
     private final TextView heading,role,growth;
@@ -97,6 +97,10 @@ final class UraPanel {
         go.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_play,0,0,0);
         go.setPadding(h.dp(14),0,h.dp(32),0);
         guide.addView(go,h.full(9));
+        pause=h.label(guide,"",13,0xff805016,false,10);
+        pause.setBackground(h.shape(0xfffff3da,12));
+        pause.setPadding(h.dp(12),h.dp(9),h.dp(12),h.dp(9));
+        pause.setVisibility(View.GONE);
         LinearLayout panel=h.card(pilot,WHITE);
         h.label(panel,"怎么练",18,INK,true,0);
         mode=new Strip(panel,new String[]{"自动调优","自己调 DIY"},9,this::changeMode);
@@ -239,6 +243,11 @@ final class UraPanel {
         go.setEnabled(choosing && connected && profile!=null && scenario!=null);
         go.setAlpha(go.isEnabled()?1f:.7f);
         update(go,running?"正在育成 · 已执行 "+actions+" 步":started?"继续本局 · 不重复开局":"启动"+name);
+        String key=UraProgress.scope(profile,scenario,started,p.getLong("sent",0));
+        String note=!running && !key.isEmpty() && key.equals(p.getString("pauseScope",""))?
+                p.getString("pauseReason",""):"";
+        update(pause,note);
+        pause.setVisibility(note.isEmpty()?View.GONE:View.VISIBLE);
         update(live,running?status:started?"本局已锁定"+name+"，请先回到游戏存档。":
                 (scenario==UraScenario.MECHA?"机械仍在实测，遇到未识别的调整页会暂停。\n":"")+
                 "单局 15 或 30 TP · 不自动补体或重抽");
