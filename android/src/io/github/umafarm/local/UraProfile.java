@@ -26,7 +26,10 @@ enum UraProfile {
     String label() {return name+"［"+outfit+"］";}
     String historyKey() {return "normal_ura_"+id;}
     UraPolicy automatic(String[] recent) {
-        return UraPolicy.automatic(recent).withGoals(goals,0);
+        return automatic(recent,UraScenario.NORMAL);
+    }
+    UraPolicy automatic(String[] recent,UraScenario scenario) {
+        return UraPolicy.automatic(recent,scenario).withGoals(goals,0);
     }
     static UraProfile find(String id) {
         for(UraProfile p:values())if(p.id.equals(id))return p;

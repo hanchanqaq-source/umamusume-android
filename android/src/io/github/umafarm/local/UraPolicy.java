@@ -3,7 +3,7 @@ package io.github.umafarm.local;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Immutable settings for one ordinary URA run. Never reuse a different scenario's plan. */
+/** Immutable settings for one run. Never reuse a different scenario's plan. */
 final class UraPolicy {
     private static final int[] RECOMMENDED={1100,1100,900,400,1100};
     // Fraction of growth above a nominal 100 at each quarter of a normal URA career.
@@ -75,7 +75,7 @@ final class UraPolicy {
             "([0-9]{3,4})/([0-9]{3,4})/([0-9]{3,4})/([0-9]{3,4})/([0-9]{3,4})"+
             "\\s*·\\s*([0-9]{1,2})战([0-9]{1,2})胜\\s*(?:·|$)");
 
-    private static int[] read(String result) {
+    private static int[] read(String result,UraScenario scenario) {
         if (result==null) return null;
         int end=result.indexOf('\n');
         String line=(end<0 ? result : result.substring(0,end)).replace('　',' ').trim();
@@ -84,7 +84,7 @@ final class UraPolicy {
         int[] values=new int[7];
         for (int i=0;i<values.length;i++) {
             values[i]=Integer.parseInt(match.group(i+1));
-            if (i<5 && (values[i]<100 || values[i]>1700)) return null;
+            if (i<5 && (values[i]<100 || values[i]>UraScenario.statLimit(scenario))) return null;
         }
         if (values[5]==0 || values[6]>values[5]) return null;
         return values;
@@ -103,10 +103,10 @@ final class UraPolicy {
         Choice(int focus,String reason) {this.focus=focus;this.reason=reason;}
     }
 
-    private static Choice choose(String[] results) {
+    private static Choice choose(String[] results,UraScenario scenario) {
         if (results==null || results.length<2) return Choice.SHORT;
         // Two consecutive results must agree. Never skip over unreadable or weak races.
-        int[] a=read(results[0]),b=read(results[1]);
+        int[] a=read(results[0],scenario),b=read(results[1],scenario);
         if (a==null || b==null) return Choice.UNKNOWN;
         if (a[5]<10 || b[5]<10 || a[6]*10<a[5]*9 || b[6]*10<b[5]*9) return Choice.RACE;
         if (a[1]<900 && b[1]<900) return Choice.STAMINA;
@@ -115,13 +115,19 @@ final class UraPolicy {
     }
 
     static UraPolicy automatic(String[] results) {
-        return of(choose(results).focus,DEFAULT.rest,DEFAULT.risk).withPairGains(true);
+        return automatic(results,UraScenario.NORMAL);
+    }
+    static UraPolicy automatic(String[] results,UraScenario scenario) {
+        return of(choose(results,scenario).focus,DEFAULT.rest,DEFAULT.risk).withPairGains(true);
     }
 
     static String reason(String[] results) {
-        Choice choice=choose(results);
+        return reason(results,UraScenario.NORMAL);
+    }
+    static String reason(String[] results,UraScenario scenario) {
+        Choice choice=choose(results,scenario);
         if(choice==Choice.SHORT || choice==Choice.UNKNOWN || choice==Choice.RACE) return choice.reason;
-        int[] newest=read(results[0]),older=read(results[1]);
+        int[] newest=read(results[0],scenario),older=read(results[1],scenario);
         String stamina="耐力 "+older[1]+" → "+newest[1];
         String wisdom="智力 "+older[4]+" → "+newest[4];
         if(choice==Choice.STAMINA) return stamina+"。"+choice.reason;

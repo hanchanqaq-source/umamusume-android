@@ -80,7 +80,7 @@ final class UraSettings {
         }
         if (prefs.getBoolean("autoTune",true)) {
             String[] last=recent(prefs,profile);
-            return new UraSettings(scenario,profile,true,profile.automatic(last),UraPolicy.reason(last));
+            return new UraSettings(scenario,profile,true,profile.automatic(last,scenario),UraPolicy.reason(last,scenario));
         }
         return new UraSettings(scenario,profile,false,manual(prefs),"各角色共用你的 DIY 目标，自动调优按角色和剧本分别记录。");
     }

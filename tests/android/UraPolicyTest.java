@@ -29,6 +29,14 @@ final class UraPolicyTest {
         expect(0,b,"战绩待核对\n"+a,a);
         expect(0,b,a.replace("855","?"),a);
         expect(0,b,a.replace("820","9999"));
+        String[] high={c.replace("1200","1800"),d.replace("950","1750")};
+        check(UraPolicy.automatic(high,UraScenario.MECHA).focus==2,"mechanical high stats");
+        check(UraPolicy.reason(high,UraScenario.MECHA).contains("智力 730 → 799"),"report high mechanical result");
+        check(UraPolicy.reason(new String[]{high[1],b},UraScenario.MECHA).contains("耐力 875 → 1750"),
+                "balanced report includes mechanical stamina");
+        check(UraProfile.SPECIAL.automatic(high,UraScenario.MECHA).focus==2,"character uses scenario");
+        check(UraPolicy.automatic(high,UraScenario.NORMAL).focus==0,"ordinary bounds unchanged");
+        check(UraPolicy.automatic(new String[]{c,d.replace("950","1801")},UraScenario.MECHA).focus==0,"upper bound");
         expect(0,b,a.replace("12战12胜","12战13胜"));
         expect(0,b,a.replace("12战12胜","12战10胜"));
         expect(0,b,a.replace("12战12胜","4战4胜"));

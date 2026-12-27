@@ -30,6 +30,9 @@ final class UraSeries {
     }
 
     UraSeries(UraProfile profile,String rows) {
+        this(profile,rows,UraScenario.NORMAL);
+    }
+    UraSeries(UraProfile profile,String rows,UraScenario scenario) {
         this.profile=profile;
         for(String line:rows.split("\n")) {
             if(n>=LIMIT)break;
@@ -42,7 +45,7 @@ final class UraSeries {
             Matcher m=STATS.matcher(result);
             if(m.find()) {
                 int stamina=Integer.parseInt(m.group(1));
-                if(stamina>=100 && stamina<=1700) {
+                if(stamina>=100 && stamina<=UraScenario.statLimit(scenario)) {
                     staminaTotal+=stamina;
                     stats++;
                     if(stamina>=1100)above++;

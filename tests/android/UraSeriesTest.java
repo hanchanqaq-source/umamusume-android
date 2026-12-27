@@ -14,6 +14,11 @@ public final class UraSeriesTest {
         check(group.stats==3 && group.above==2 && group.timed==1 && group.seconds==1800);
         check(group.detail().contains("同时命中 1/2") && group.detail().contains("1 局因子待核对"));
         UraSeries other=new UraSeries(UraProfile.OGURI,rows);
+        String high=UraSeries.add("",OK.replace("1100","1790"),0,0);
+        UraSeries mecha=new UraSeries(UraProfile.OGURI,high,UraScenario.MECHA);
+        check(mecha.stats==1 && mecha.above==1 && mecha.staminaTotal==1790);
+        check(new UraSeries(UraProfile.OGURI,high).stats==0);
+        check(new UraSeries(UraProfile.OGURI,high.replace("1790","1801"),UraScenario.MECHA).stats==0);
         check(other.valid==2 && other.white==0 && other.both==0);
         check(!UraSeries.key(other.profile).equals(UraSeries.key(group.profile)));
         for(int n=0;n<35;n++)rows=UraSeries.add(rows,OK.replace("1100",""+(1200+n)),1,900001);

@@ -22,6 +22,9 @@ enum UraScenario {
     static String display(UraScenario s) {
         return s==null?"剧本待核对":s.label;
     }
+    // Plausibility bound for screen readings and historical samples.
+    // It does not change the user's target or the game's attribute cap.
+    static int statLimit(UraScenario s) {return s==MECHA?1800:1700;}
     boolean matches(String text) {
         return title.equals(text);
     }

@@ -266,7 +266,7 @@ final class UraPanel {
             update(role,profile==null?"角色待核对":"前列"+profile.distance+" · 主耐力");
             update(growth,profile==null?"":profile.bonus);
             h.runners.dailyPortrait(profile==null?"":profile.label(),portrait);
-            recommended=profile==null?UraPolicy.DEFAULT:profile.automatic(UraSettings.recent(p,profile));
+            recommended=profile==null?UraPolicy.DEFAULT:profile.automatic(UraSettings.recent(p,profile),scenario);
             history.setVisibility(done>0?View.VISIBLE:View.GONE);
             latest="";
             List<UraRecap> automatic=new ArrayList<>();
@@ -326,7 +326,7 @@ final class UraPanel {
     private void compare() {
         StringBuilder text=new StringBuilder();
         for(UraProfile profile:UraProfile.values())for(UraScenario scenario:UraScenario.values()) {
-            UraSeries series=new UraSeries(profile,UraSettings.series(p,profile,scenario));
+            UraSeries series=new UraSeries(profile,UraSettings.series(p,profile,scenario),scenario);
             if(series.n==0)continue;
             text.append(profile.label()).append(" · ").append(scenario.label).append(" · 前列").append(profile.distance)
                 .append('\n').append(series.detail()).append("\n\n");

@@ -151,7 +151,7 @@ final class UraTraining {
                 s=u;
             }
             stats[i]=Integer.parseInt(s);
-            if (stats[i]>(mechanical?1800:1700)) return null;
+            if (stats[i]>UraScenario.statLimit(mechanical?UraScenario.MECHA:UraScenario.NORMAL)) return null;
         }
         return stats;
     }
