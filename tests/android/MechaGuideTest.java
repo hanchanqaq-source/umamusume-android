@@ -9,6 +9,20 @@ final class MechaGuideTest {
             check(MechaGuide.page(dots)==(Integer.bitCount(flags)==1?1+Integer.numberOfTrailingZeros(flags):0));
         }
         check(MechaGuide.page(g,b,b,0)==0);
+        check(MechaGuide.page(g,b)==1 && MechaGuide.page(b,g)==2);
+        check(MechaGuide.page(g,g)==0 && MechaGuide.page(b,b)==0 && MechaGuide.page(g)==0);
+        MechaGuide tuning=new MechaGuide();
+        String head="調整是透過在頭部胸部腳部的核心所設置的晶片中";
+        String chips="分配機械EN,來強化機械賽馬娘的性能。";
+        String note="根據分配至各核心的機械EN總量", boost="驅動加速發動時的效果會有所變化。";
+        check(!tuning.tuning(1,"確定","",head,chips) && !tuning.tuning(1,"繼續","",head,""));
+        check(tuning.tuning(1,"繼續","",head,chips));
+        tuning.sent(1);
+        check(!tuning.tuning(1,"繼續","",head,chips));
+        check(!tuning.tuning(2,"關閉","",note,boost) && !tuning.tuning(2,"關閉","往前",note,""));
+        check(tuning.tuning(2,"關閉","往前",note,boost));
+        tuning.sent(2);
+        check(!tuning.tuning(2,"關閉","往前",note,boost));
         MechaGuide guide=new MechaGuide();
         check(!guide.matches(2,"確定","往前","機械齒輪驅動加速量條"));
         check(!guide.matches(3,"繼續","往前","驅動加速"));

@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 /** Pure planning for one inspected UGE screen. No OCR, gestures, purchase or game state. */
 final class MechaTuning {
-    static final int[] RESEARCH={600,1000,1400,1900,2400};
+    // Read the remaining research level from the live screen. Targets vary by game edition.
     // Wisdom research, hints, specialty / stamina, guts, friendship / speed, power, skill points.
     private static final int W=0,H=1,A=2,S=3,G=4,F=5,V=6,P=7,K=8;
     final int stage, budget;

@@ -1,11 +1,11 @@
 package io.github.umafarm.local;
 
-/** The four opening slides are informational. Require one active indicator
+/** The opening and tuning slides are informational. Require one active indicator
  * and keep the position across the slide animation, never infer a tap from time. */
 final class MechaGuide {
     private int sent;
     static int page(int... dots) {
-        if(dots==null || dots.length!=4)return 0;
+        if(dots==null || (dots.length!=4 && dots.length!=2))return 0;
         int active=0;
         for(int i=0;i<dots.length;i++) {
             int c=dots[i],r=c>>16&255,g=c>>8&255,b=c&255;
@@ -20,6 +20,15 @@ final class MechaGuide {
     }
     boolean seen(int page) {return page>0 && page<=sent;}
     void sent(int page) {if(page>=1 && page<=4 && (sent==0 || page==sent+1))sent=page;}
+    boolean tuning(int page,String button,String back,String first,String second) {
+        if(sent>0 && page!=sent+1)return false;
+        if(page==1)return "繼續".equals(button) &&
+                "調整是透過在頭部胸部腳部的核心所設置的晶片中".equals(first) &&
+                "分配機械EN,來強化機械賽馬娘的性能。".equals(second);
+        return page==2 && "關閉".equals(button) && "往前".equals(back) &&
+                "根據分配至各核心的機械EN總量".equals(first) &&
+                "驅動加速發動時的效果會有所變化。".equals(second);
+    }
     boolean matches(int page,String button,String back,String text) {
         if(page<1 || page>4 || text==null || sent>0 && page!=sent+1)return false;
         if(!(page==4?"關閉":"繼續").equals(button))return false;

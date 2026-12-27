@@ -21,6 +21,12 @@ final class UraWeights {
     private final double[] scores=new double[5];
     private int count, best=-1;
     private boolean enough, extra, checkPower, compareStamina;
+    private int gearMask;
+    private boolean scoutingGear;
+    void mechanicalGears(int mask) {
+        if(count==0 && mask>=0 && mask<32)gearMask=mask;
+    }
+    private boolean geared(int i){return (gearMask & (1<<i))!=0;}
 
     UraWeights(int energy,int[] stats) {
         this(energy,stats,UraPolicy.DEFAULT);
@@ -72,6 +78,7 @@ final class UraWeights {
         return risks[i]==risk && Arrays.equals(gains[i],gain);
     }
     boolean seen(int i) {return gains[i]!=null;}
+    boolean started() {return count>0;}
     void observe(int i,int risk,int[] gain) {
         if (seen(i)) return;
         gains[i]=gain.clone(); risks[i]=risk;
@@ -85,6 +92,7 @@ final class UraWeights {
             int focus=policy.focus==1 ? 1 : 4;
             if (policy.focus!=0 && stats[focus]<policy.goal(focus))
                 s+=.08*weights[focus]*gain[focus];
+            if(geared(i))s+=MechaGear.reward(base,risk,progress);
             s=Math.rint(s*10)/10;
         }
         if (bonus && i==1 && base>0) s=Math.rint((s+.2*gain[1])*10)/10;
@@ -121,6 +129,13 @@ final class UraWeights {
                 return 2;
             }
         }
+        // At most one extra comparison. Leave high-value and low-energy choices alone.
+        if(!scoutingGear && gearMask!=0 && best>=0 && !geared(best) && !compareStamina &&
+                !checkPower && energy>=55 && scores[best]<48 && progress<100) {
+            for(int i:new int[]{1,0,4,2,3})if(geared(i) && !seen(i) && stats[i]<policy.goal(i)) {
+                scoutingGear=true;return i;
+            }
+        }
         if (watchStamina && !seen(1)) { extra=true;return 1; }
         if (best<0) for (int i=0;i<5;i++) if (!seen(i)) return i;
         return -1;
@@ -149,6 +164,11 @@ final class UraWeights {
     String summary() {
         StringBuilder s=new StringBuilder(state());
         int pick=best();
+        if(gearMask!=0) {
+            s.append(" 齿轮");
+            for(int j=0;j<5;j++)if(geared(j))s.append(LABEL[j]);
+            if(pick>=0 && geared(pick))s.append("命中");
+        }
         if (pick==4 && best!=4) s.append(" 低体力择智");
         if (compareStamina) s.append(" 耐力收益偏低，补看力量");
         if (pick==2 && (best==0 || compareStamina)) s.append(" 力量兼补耐力");

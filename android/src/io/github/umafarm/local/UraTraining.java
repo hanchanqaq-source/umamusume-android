@@ -44,26 +44,40 @@ final class UraTraining {
         return true;
     }
     // Ignore moving characters, projected energy, seasonal background and transient notifications.
-    private static int[] hud(UraFrame f) {
-        int[] out=new int[276*10+64*30];
-        int n=0;
+    private static boolean sameTurn(int[] before,int[] after) {
+        return before!=null && after!=null && before[0]==after[0] && near(before,after);
+    }
+    private static int[] hud(UraFrame f,int goal) {
+        // The space between both mechanical clocks changes with the scenery.
+        // Keep the exact goal and the inside of its panel, excluding the border.
+        int[] out=new int[1+276*10+(goal>0?58*18:64*30)];
+        out[0]=goal;
+        int n=1;
         for (int y=856;y<886;y+=3) for (int x=30;x<582;x+=2) out[n++]=f.pixel(x,y);
-        for (int y=88;y<178;y+=3) for (int x=14;x<142;x+=2) out[n++]=f.pixel(x,y);
+        if(goal>0) {
+            for (int y=66;y<120;y+=3) for (int x=22;x<138;x+=2) out[n++]=f.pixel(x,y);
+        } else {
+            for (int y=88;y<178;y+=3) for (int x=14;x<142;x+=2) out[n++]=f.pixel(x,y);
+        }
         return out;
     }
-    private boolean header(UraFrame f) throws Exception {
+    // -1 unverified, 0 standard HUD, positive for the two-clock layout.
+    private int header(UraFrame f) throws Exception {
         if (lo(f.pixel(480,898))<203 || !TrainingHud.ribbon(f.pixel(44,829),f.pixel(317,829),
-                f.pixel(421,829),f.pixel(580,829)))return false;
-        if(!mechanical && f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08)return true;
-        if(!f.alt(166,146,224,176).matches("[體体]力"))return false;
+                f.pixel(421,829),f.pixel(580,829)))return -1;
+        if(!mechanical && f.diff("ot40",170,148,216,176)<.065 && f.diff("ot40",43,828,563,850)<.08)return 0;
+        if(!f.alt(166,146,224,176).matches("[體体]力"))return -1;
+        int goal=0;
         // During UGE the ordinary countdown slot contains the exam timer.
         // Use only the upper two crops for the career goal.
         if(mechanical && TrainingHud.uge(f.text(35,139,145,161))) {
-            if(TrainingHud.mechanicalTurn(f.text(91,91,147,122),f.text(16,64,91,120),
-                    f.text(17,65,88,122))<1)return false;
-        } else if(!f.alt(45,155,111,181).equals("回合"))return false;
-        return f.alt(33,822,572,854).equals("速度持久力力量意志力智力")
+            goal=TrainingHud.mechanicalTurn(f.text(91,91,147,122),f.text(16,64,91,120),
+                    f.text(17,65,88,122));
+            if(goal<1)return -1;
+        } else if(!f.alt(45,155,111,181).equals("回合"))return -1;
+        boolean labels=f.alt(33,822,572,854).equals("速度持久力力量意志力智力")
                 || f.alt(70,825,132,852).equals("速度") && f.alt(515,825,584,852).equals("智力");
+        return labels?goal:-1;
     }
     private static boolean menu(UraFrame f) throws Exception {
         if (!close(f.pixel(291,1034),0x2978ce,38) || !close(f.pixel(530,1021),0x29c2d6,45)) return false;
@@ -164,8 +178,8 @@ final class UraTraining {
         return UraStep.tap(x,y,msg,1900);
     }
     private UraStep home(UraFrame f,int[] now) throws Exception {
-        if (opening && near(hud,now)) return delay(f,"等待训练预览打开");
-        if (!near(pendingMenu,now)) {
+        if (opening && sameTurn(hud,now)) return delay(f,"等待训练预览打开");
+        if (!sameTurn(pendingMenu,now)) {
             pendingMenu=now;changedAt=f.now;
             return UraStep.waitFor("核对回合与五维",110);
         }
@@ -198,7 +212,7 @@ final class UraTraining {
             hud=now;round=new UraWeights(energy,values,policy,decisions);changedAt=f.now;
             if (energy<policy.rest) return closePreview(f,"预览体力低，返回休息");
         }
-        if (!near(hud,now)) return delay(f,"预览与回合不符");
+        if (!sameTurn(hud,now)) return delay(f,"预览与回合不符");
         if (requested>=0 && i!=requested) return delay(f,"等待切至"+LABEL[requested]);
         opening=false;requested=-1;
         int risk=risk(f,X[i]);
@@ -210,6 +224,7 @@ final class UraTraining {
                 return delay(f,"训练收益或失败率变化");
             return commit(f,X[i],1047,"训练 "+LABEL[i]+" "+round.summary());
         }
+        if(mechanical && now[0]>0 && !round.started())round.mechanicalGears(MechaGear.mask(f::pixel));
         round.observe(i,risk,gain);
         int next=round.next();
         if (next>=0) return switchTo(f,next);
@@ -375,12 +390,13 @@ final class UraTraining {
         int count=options(f);
         if (count>0) return event(f,count);
         pendingEvent=null;
-        if (!header(f)) return null;
+        int goal=header(f);
+        if (goal<0) return null;
         boolean menu=menu(f);
         int tab=menu ? -1 : selected(f);
         if (!menu && tab<0) return null;
-        int[] now=hud(f);
-        if (near(lastCommitted,now)) {
+        int[] now=hud(f,goal);
+        if (sameTurn(lastCommitted,now)) {
             if (f.now-committedAt>18000) return UraStep.stop("URA · 回合没有变化，未重复提交");
             return UraStep.waitFor("等待回合推进",400);
         }

@@ -47,7 +47,8 @@ final class UraSession {
         prefs=app.getSharedPreferences(HISTORY,0);
         entered=prefs.getBoolean("started",false);
         settings=UraSettings.read(prefs);
-        mechanical=settings.scenario==UraScenario.MECHA?new MechaCareer():null;
+        mechanical=settings.scenario==UraScenario.MECHA?new MechaCareer(
+                entered?prefs.getInt("runMechaStage",0):0,settings.policy.focus==1):null;
         skills=new UraSkills(settings.profile==null?"":settings.profile.skills,settings.profile);
         races=new UraRaces(settings.profile,entered?prefs.getInt("runDebutFans",-1):-1);
         int decisions=0;
@@ -81,7 +82,7 @@ final class UraSession {
         String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
                 setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
-                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans")
+                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans").remove("runMechaStage")
                 .remove("pauseScope").remove("pauseReason").commit())
             return false;
         android.util.Log.i("UmaUra","练法 · "+settings.description());
@@ -93,6 +94,10 @@ final class UraSession {
     void recordStep(UraStep step) {
         if (!entered || step.kind!=UraStep.TAP) return;
         String m=step.msg;
+        if(mechanical!=null) {
+            int stage=mechanical.checkpoint(m);
+            if(prefs.getInt("runMechaStage",0)!=stage)prefs.edit().putInt("runMechaStage",stage).apply();
+        }
         String notes=skills.planNotes();
         if(!notes.isEmpty() && !notes.equals(recordedNotes)) {
             recordedNotes=notes;
@@ -140,7 +145,7 @@ final class UraSession {
         }
         if (save.putBoolean("started",false).putString("result",result)
                 .putString(slot,date+"　"+result+"\n"+trace).putBoolean(source,settings.auto)
-                .remove("trace").remove("runDecisions").remove("runDebutFans")
+                .remove("trace").remove("runDecisions").remove("runDebutFans").remove("runMechaStage")
                 .remove("pauseScope").remove("pauseReason")
                 .putInt("finished",index+1).commit()) return true;
         // SharedPreferences can expose edits in memory even when commit reports a disk failure.
