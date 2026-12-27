@@ -83,6 +83,13 @@ final class DailyRoutine {
     volatile boolean stopLeft;
     private int unknown;
     private String issue="";
+    private String lastEntryCheck="";
+    private void entryCheck(String problem) {
+        if (!problem.equals(lastEntryCheck)) {
+            lastEntryCheck=problem;
+            if (!problem.isEmpty()) android.util.Log.i("UmaDaily","arena check="+problem);
+        }
+    }
     String pendingPage(Screen screen) {
         if (screen.recordFading) {
             unknown=0;
@@ -332,6 +339,8 @@ final class DailyRoutine {
                 case TRIALS:return "竞赛大厅 · 可进入队伍竞技场";
                 case MATCH:return "竞技场 · 剩 "+s.value+" RP · 可用原队参赛";
                 case ARENA_JOIN:return "竞技场 · 参赛需 1 RP";
+                case ENTRY_CANCEL:return "竞技场 · 取消未确认参赛";
+                case LINEUP_BACK:return "竞技场 · 返回大厅核对对手";
                 case STORY_CLOSE:return "竞技场 · 赛马娘故事已开放，可关闭提示";
                 case HIGH_SCORE:return "新高分记录 · 可继续结算";
                 case OFFER_OPEN:return "限时特卖开放 · 可前往核对商品";
@@ -741,6 +750,12 @@ final class DailyRoutine {
             }
             Step match=ArenaScreen.read(image,reader,flow.arena,loadout,arenaIcons);
             if (match!=null) {result.step=match;return result;}
+            if (!flow.arena.entryIssue.isEmpty()) {
+                entryCheck(flow.arena.entryIssue);
+                result.checked=true;
+                result.reason="竞技场 · "+flow.arena.entryIssue+"，未参赛";
+                return result;
+            }
             // Never dispatch unrelated jobs or generic OCR buttons mid-match.
             if (flow.arena.inProgress()) {
                 if (!flow.arena.autoShort) {
@@ -921,6 +936,10 @@ final class DailyRoutine {
         }
         Step s=screen.step;
         boolean matched=flow.pair(s,DailyDialog.read(p),allowed(),captured,now);
+        if (s!=null && (s.type==ENTRY_CANCEL || s.type==LINEUP_BACK || s.type==ARENA_JOIN || s.type==LINEUP)) {
+            entryCheck(matched ? "" : !flow.eligible(s,DailyDialog.read(p),allowed()) ? "参赛步骤或余额不符" :
+                    now-captured>1800 ? "参赛画面过期" : "等待参赛复核");
+        }
         ShopPolicy.Frame previous=firstPrompt;
         firstPrompt=screen.prompt;
         if (s!=null && s.type==SHOP_CANCEL)
@@ -1005,6 +1024,8 @@ final class DailyRoutine {
                 !DailyLedger.reserve(p,day,step.value))) return false;
         if (step.type==SUPPLY && (step.value&loadout)==0) return false;
         if (step.type==ARENA_JOIN && (!flow.arena.picking() || flow.arena.picked()!=loadout)) return false;
+        if ((step.type==ENTRY_CANCEL || step.type==LINEUP_BACK) && (screen==null || screen.step!=step ||
+                !enabled(ARENA) || !flow.eligible(step,DailyDialog.read(p),allowed()))) return false;
         if (step.type==RP_OPEN || step.type==RP_SELECT || step.type==RP_RECEIPT || step.type==ARENA_REFILL) {
             DailyChecklist d=DailyDialog.read(p);
             if (!waitingJelly || screen==null || !screen.checked || screen.step!=step ||

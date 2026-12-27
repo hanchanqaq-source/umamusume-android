@@ -55,7 +55,59 @@ public final class ArenaRoundTest {
         a.submit(a.opponent(3));
         check(!a.accepts(story,d));
     }
+    private static void resumeEntry() {
+        DailyChecklist d=new DailyChecklist(1<<ARENA,5,0,1,0,0,false,false,0,0);
+        String scores="123123/123456";
+        Step cancel=ArenaRound.cancelEntry(4),back=ArenaRound.backToOpponents(4,scores);
+        Step join=new Step(ARENA_JOIN,ARENA,511,901,4,"entry:0");
+        DailyFlow f=new DailyFlow();
+        f.arena.configure(1,true);
+        check(!f.eligible(join,d,15) && !f.eligible(ArenaRound.cancelEntry(0),d,15));
+        check(!f.eligible(new Step(ENTRY_CANCEL,ARENA,511,901,4,cancel.key),d,15));
+        check(!f.eligible(cancel,new DailyChecklist(0,5,0,0,0,0),15));
+        check(!f.pair(cancel,d,15,100,101) && f.pair(ArenaRound.cancelEntry(4),d,15,400,401));
+        f.submitted(cancel);
+        check(!f.eligible(cancel,d,15) && !f.eligible(join,d,15));
+        check(f.eligible(back,d,15) && !f.eligible(ArenaRound.backToOpponents(3,scores),d,15));
+        check(!f.eligible(ArenaRound.backToOpponents(4,""),d,15));
+        f.submitted(back);
+        check(!f.eligible(back,d,15) && !f.eligible(cancel,d,15));
+        Step opponent=f.arena.opponent(4);
+        check(f.eligible(opponent,d,15) && opponent.y==336);
+        f.submitted(opponent);
+        check(!f.eligible(join,d,15) && !f.eligible(back,d,15));
+        Step lineup=new Step(LINEUP,ARENA,360,1080,4,"双方阵容");
+        check(f.eligible(lineup,d,15));
+        f.submitted(lineup);
+        check(f.eligible(join,d,15) && !f.eligible(cancel,d,15));
+        f.submitted(join);
+        check(!f.eligible(cancel,d,15) && !f.eligible(join,d,15) && !f.eligible(back,d,15));
+        f=new DailyFlow();
+        f.attempted=1<<CLUB;
+        check(!f.eligible(cancel,d,15) && !f.eligible(back,d,15));
+        f.attempted=0;
+        check(f.eligible(back,d,15));
+        f.submitted(back);
+        check(!f.eligible(cancel,d,15));
+        Step locked=ArenaRound.locked(4,scores);
+        check(!f.eligible(locked,d,15));
+        Step lobby=new Step(MATCH,ARENA,360,842,4,"现有队伍");
+        check(f.eligible(lobby,d,15));
+        f.submitted(lobby);
+        check(!f.eligible(lineup,d,15) && !f.eligible(join,d,15));
+        check(!f.eligible(ArenaRound.locked(3,scores),d,15) &&
+                !f.eligible(ArenaRound.locked(4,"123123/123457"),d,15));
+        check(f.eligible(locked,d,15));
+        f.submitted(locked);
+        check(!f.eligible(locked,d,15) && f.eligible(join,d,15));
+        f.submitted(join);
+        check(!f.eligible(locked,d,15) && !f.eligible(join,d,15));
+        f=new DailyFlow();
+        f.submitted(lobby);
+        check(!f.eligible(locked,d,15));
+    }
     public static void main(String[] args) throws Exception {
+        resumeEntry();
         story();
         Step join=ArenaRound.button("隊伍競技場",Arrays.asList("RP3/5","消耗RP1"),"參賽！",510,1120,false);
         check(join!=null && join.value==3);

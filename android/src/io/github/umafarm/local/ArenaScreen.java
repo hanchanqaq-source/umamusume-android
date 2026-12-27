@@ -18,6 +18,17 @@ final class ArenaScreen {
     private static String text(Bitmap b,Ocr o,int x,int y,int r,int bottom) throws Exception {
         return ArenaRound.clean(o.readEvent(b,x,y,r,bottom));
     }
+    private static String caption(Bitmap b,Ocr o,int x,int y,int r,int bottom) throws Exception {
+        return ArenaRound.clean(o.readCaption(b,x,y,r,bottom));
+    }
+    private static String entryText(Bitmap b,Ocr o,int x,int y,int r,int bottom) throws Exception {
+        String value=text(b,o,x,y,r,bottom);
+        return value.isEmpty() ? caption(b,o,x,y,r,bottom) : value;
+    }
+    private static Step hold(ArenaRound round,String reason) {
+        round.entryIssue=reason;
+        return null;
+    }
     private static int dots(Bitmap b,int x,int y,int gap) {
         int n=0;
         for (int i=0;i<5;i++) {
@@ -32,9 +43,13 @@ final class ArenaScreen {
         return at(b,152,37,0x615c7d) && text(b,o,63,17,128,41).equals("競技場");
     }
     private static boolean next(Bitmap b,Ocr o,int y) throws Exception {
-        return green(b,276,y) && green(b,463,y) && text(b,o,355,y-19,402,y+19).matches("[續续]");
+        if (!green(b,276,y) || !green(b,463,y)) return false;
+        String last=text(b,o,355,y-19,402,y+19);
+        return last.matches("[續续]") || last.isEmpty() &&
+                caption(b,o,317,y-22,403,y+21).matches("[繼继][續续]");
     }
     static Step read(Bitmap b,Ocr o,ArenaRound round,int mask,int[][] refs) throws Exception {
+        round.entryIssue="";
         if (b.getWidth()!=720 || b.getHeight()!=1280) return null;
         // The caller handles the blinking high-score overlay before normal controls.
         // A weekly promotion may cover the entire team lobby before its RP is visible.
@@ -69,18 +84,38 @@ final class ArenaScreen {
                     at(b,544,804,0x69c10c) && next(b,o,1083) && stadium(b,o) &&
                     text(b,o,46,1063,114,1097).equals("返回")) {
                 int rp=dots(b,505,45,31);
+                // On some clients the server keeps the opponent after Back. Compare both
+                // ratings before and after the lobby. Never retain account names or frames.
+                if (rp>0 && (round.detached() || round.checkingLock())) {
+                    String scores=caption(b,o,14,572,100,606)+"/"+caption(b,o,625,573,713,601);
+                    if (!scores.matches("[1-9][0-9]{4,6}/[1-9][0-9]{4,6}")) return hold(round,"双方评分未读全");
+                    return round.detached() ? ArenaRound.backToOpponents(rp,scores) : ArenaRound.locked(rp,scores);
+                }
                 if (rp>0) return step(LINEUP,360,1080,rp,"双方阵容");
             }
         }
-        if (green(b,286,327) && green(b,154,671) && green(b,385,905) && at(b,612,927,0xede6e3) &&
-                text(b,o,354,307,430,350).equals("道具") && text(b,o,150,892,265,930).equals("取消")) {
-            String before=text(b,o,346,820,396,846),after=text(b,o,540,818,585,846);
-            // Narrow digits can leave an empty OCR result. Align with the first counter
-            // only on a miss, never replace a conflicting reading.
-            if (after.isEmpty()) after=text(b,o,540,820,585,846);
-            int rp=ArenaRound.cost(before,after,
-                    text(b,o,455,917,568,941),dots(b,253,855,31),dots(b,444,855,31));
-            if (rp>0) return entry(b,rp,mask,round.picked(),refs);
+        if (green(b,286,327) && green(b,154,671) && green(b,385,905) && at(b,612,927,0xede6e3)) {
+            if (!entryText(b,o,354,307,430,350).equals("道具") || !entryText(b,o,150,892,265,930).equals("取消"))
+                return hold(round,"道具页标题或取消按钮未核实");
+            String before=entryText(b,o,346,820,396,846),after=text(b,o,540,818,585,846);
+            // Only retry missing text. Never override a conflicting amount with a second model.
+            if (after.isEmpty()) after=entryText(b,o,540,820,585,846);
+            int from=dots(b,253,855,31),to=dots(b,444,855,31);
+            String price=entryText(b,o,455,917,568,941);
+            int rp=ArenaRound.cost(before,after,price,from,to);
+            if (rp<=0) return hold(round,before.isEmpty() ? "当前 RP 未读到" : after.isEmpty() ? "赛后 RP 未读到" :
+                    !"消耗RP1".equals(price) ? "1 RP 费用未核实" : "RP 数字和格数不符");
+            // Detached dialogs have no trusted opponent. Only cancel a fully identified,
+            // empty prompt. Re-select the configured opponent before considering a charge.
+            if (round.detached()) {
+                if (!round.cancelledEntry() && entry(b,rp,0,0,null)!=null &&
+                        caption(b,o,275,306,444,349).equals("選擇道具") &&
+                        caption(b,o,280,420,442,460).matches("[請请]選擇道具") &&
+                        caption(b,o,458,876,564,915).matches("參賽!?")) return ArenaRound.cancelEntry(rp);
+                return hold(round,"需要核对当前道具与对手");
+            }
+            Step action=entry(b,rp,mask,round.picked(),refs);
+            return action!=null ? action : hold(round,"道具选择与计划不符");
         }
         if (round.autoShort && at(b,426,1230,0x6ac110) && at(b,225,1230,0xf5468a) && stadium(b,o) &&
                 text(b,o,46,1158,142,1197).equals("返回") && text(b,o,295,1050,425,1082).matches("[縮缩]短版:OFF") &&

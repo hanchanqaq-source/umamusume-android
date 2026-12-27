@@ -9,6 +9,19 @@ final class ArenaRound {
     private boolean joined,refilled,advanced,submittedJoin;
     private int lastRace;
     private boolean results;
+    private int cancelled;
+    private boolean backedOut;
+    private int backRp;
+    private String teams="";
+    String entryIssue="";
+    boolean cancelledEntry() {return cancelled>0 && !backedOut;}
+    boolean detached() {
+        return !inProgress() && !results && !refilled && !zero && !submittedJoin && !backedOut && items==0 && expected==0;
+    }
+    static Step cancelEntry(int rp) {return new Step(ENTRY_CANCEL,ARENA,205,912,rp,"取消未确认参赛");}
+    static Step backToOpponents(int rp,String teams) {return new Step(LINEUP_BACK,ARENA,78,1080,rp,teams);}
+    static Step locked(int rp,String teams) {return new Step(LINEUP,ARENA,360,1080,rp,"locked:"+teams);}
+    boolean checkingLock() {return stage==MATCH && backedOut && !teams.isEmpty() && expected==backRp && !results && !joined;}
 
     private int stage,items,expected,skips;
     private int stock;
@@ -93,10 +106,14 @@ final class ArenaRound {
                     s.x==360 && s.y==1092 && s.value==0 && "更新高分".equals(s.key);
             case PROMOTION:return (stage==0 || stage==TRIALS) && !promotionSeen && !joined && lastRace==0 &&
                     s.x==360 && s.y==1080 && s.value==0 && "再次晋级奖励".equals(s.key);
+            case ENTRY_CANCEL:return detached() && cancelled==0 && s.value>=1 && s.value<=5 && s.same(cancelEntry(s.value));
+            case LINEUP_BACK:return detached() && (cancelled==0 || cancelled==s.value) && s.value>=1 &&
+                    s.value<=5 && s.key.matches("[1-9][0-9]{4,6}/[1-9][0-9]{4,6}") && s.same(backToOpponents(s.value,s.key));
             case TRIALS:return !inProgress();
             case MATCH:return (stage==0 || stage==TRIALS) && !joined && lastRace==0 && s.value>=1 && s.value<=5;
             case OPPONENT:return s.same(opponent(s.value)) && (stage==MATCH || stage==0) && !joined && lastRace==0 && s.value>=1 && s.value<=5;
-            case LINEUP:return stage==OPPONENT && expected==s.value;
+            case LINEUP:return expected==s.value && (stage==OPPONENT && !s.key.startsWith("locked:") ||
+                    checkingLock() && s.same(locked(backRp,teams)));
             case SUPPLY:return picking() && Integer.bitCount(s.value)==1 && (items&s.value)==0 && validItems(items|s.value);
             case ARENA_JOIN:return !joined && lastRace==0 && s.value>=1 && s.value<=5 &&
                     (s.key.startsWith("entry:") ? picking() && expected==s.value && s.key.equals("entry:"+items) : stage==0 && items==0);
@@ -122,6 +139,10 @@ final class ArenaRound {
         }
     }
     void submit(Step s) {
+        if (s.type==ENTRY_CANCEL) {cancelled=s.value;return;}
+        if (s.type==LINEUP_BACK) {backedOut=true;backRp=s.value;teams=s.key;return;}
+        if (s.type==MATCH && backedOut && s.x==360 && s.y==842 && s.key.equals("现有队伍")) expected=s.value;
+        if (s.type==OPPONENT || s.type==LINEUP || s.type==RESULT) teams="";
         zero=s.type==EMPTY_RP && s.x==0 && s.y==0 && s.value==0 && "RP".equals(s.key);
         if (s.type==RP_OPEN) {stage=RP_OPEN;stock=0;return;}
         if (s.type==RP_SELECT) {stage=RP_SELECT;stock=s.value;return;}
