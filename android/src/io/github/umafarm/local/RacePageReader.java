@@ -51,6 +51,38 @@ final class RacePageReader {
         return RewardLayout.NONE;
     }
 
+    // The guide above the career list changes for consecutive races. Locate
+    // the movable NEXT badge over exactly one highlighted row instead. The
+    // caller still verifies the goal counter, action label and green button.
+    static boolean nextGoalRow(int width,int height,Pixels image) {
+        if(width!=720 || height!=1280 || image==null)return false;
+        int start=-1,rows=0;
+        for(int y=240;y<934;y+=2) {
+            int pink=0;
+            for(int x=307;x<398;x+=3) {
+                int c=image.get(x,y);
+                if((c>>>24)!=255)return false;
+                if(Ink.PINK.matches(c))pink++;
+            }
+            if(pink>=10) {
+                if(start<0)start=y;
+                continue;
+            }
+            if(start<0)continue;
+            int heightPx=y-start;
+            start=-1;
+            if(heightPx<14 || heightPx>30 || y+48>=963)continue;
+            int fill=0;
+            for(int x:new int[]{49,65,630,650})for(int dy=10;dy<=46;dy+=6) {
+                int c=image.get(x,y+dy);
+                if((c>>>24)!=255)return false;
+                if(Ink.CREAM.matches(c))fill++;
+            }
+            if(fill>=24 && ++rows>1)return false;
+        }
+        return rows==1;
+    }
+
     // FIRST dims the full game surface behind the result. Retain the exact size
     // and require opaque, non-black content on all four borders for this one page.
     static boolean dimResultEdges(int width, int height, Pixels image) {

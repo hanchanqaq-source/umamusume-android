@@ -27,6 +27,7 @@ final class UraProgress {
         String s=text==null?"":text;
         if(s.contains("资料下载"))return "下载";
         if(s.contains("转场"))return "转场";
+        if(s.contains("目标清单"))return "目标";
         if(s.contains("目标日"))return "赛程";
         if(s.contains("训练") || s.contains("回合") || s.contains("五维"))return "训练";
         if(s.contains("事件"))return "事件";

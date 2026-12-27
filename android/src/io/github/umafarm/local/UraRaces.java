@@ -242,8 +242,12 @@ final class UraRaces {
 
     private UraStep afterGoal(UraFrame f) throws Exception {
         if(!is(f,307,1087,414,1135,"繼續"))return null;
-        if(is(f,43,975,165,1005,"目標達成數") && read(f,138,162,480,200).contains("下一個目標"))
-            return act(f,361,1112,"下一目标",1250,false);
+        if(is(f,43,975,165,1005,"目標達成數")) {
+            if(read(f,138,162,480,200).contains("下一個目標"))
+                return act(f,361,1112,"下一目标",1250,false);
+            if(RacePageReader.nextGoalRow(720,1280,f::pixel))
+                return act(f,361,1112,"下一目标",1250,true);
+        }
         if(is(f,196,682,532,735,"已達成所有目標!"))
             return act(f,355,1110,"角色目标完成",1650,false);
         // Confetti occasionally covers the first glyph. Verify the red CLEAR

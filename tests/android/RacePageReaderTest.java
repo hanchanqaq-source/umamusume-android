@@ -163,7 +163,29 @@ public final class RacePageReaderTest {
                 ==RacePageReader.RewardLayout.NEXT_ONLY);
     }
 
+    private static void goalRows() {
+        RacePageReader.Pixels image=(x,y)->pixels[y*720+x];
+        check(!RacePageReader.nextGoalRow(1080,1920,image));
+        check(!RacePageReader.nextGoalRow(720,1280,null));
+        for(int top:new int[]{165,323,515}) {
+            Arrays.fill(pixels,WHITE);
+            rect(191,top,249,top+14,PINK);
+            check(!RacePageReader.nextGoalRow(720,1280,image));
+            rect(24,top+15,417,top+57,0xfffff5c7);
+            check(RacePageReader.nextGoalRow(720,1280,image));
+            rect(190,top,250,top+14,WHITE);
+            check(!RacePageReader.nextGoalRow(720,1280,image));
+        }
+        rect(191,515,249,529,PINK);
+        rect(191,323,249,337,PINK);
+        rect(24,338,417,380,0xfffff5c7);
+        check(!RacePageReader.nextGoalRow(720,1280,image));
+        rect(191,323,249,337,0);
+        check(!RacePageReader.nextGoalRow(720,1280,image));
+    }
+
     public static void main(String[] args) throws Exception {
+        goalRows();
         check(RacePageReader.read(720,1280,(int[])null) == UNKNOWN);
         check(RacePageReader.read(720,1280,new int[180]) == UNKNOWN);
         check(RacePageReader.read(720,1280,(RacePageReader.Pixels)null) == UNKNOWN);

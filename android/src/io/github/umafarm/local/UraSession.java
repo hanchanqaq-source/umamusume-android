@@ -187,6 +187,11 @@ final class UraSession {
             if(title.contains("編組支援"))return "支援卡页信息不完整";
             return "核对登录或编组画面";
         }
+        if(f.text(43,975,165,1005).matches("目[標标][達达]成[數数]")) {
+            if(!f.text(307,1087,414,1135).matches("[繼继][續续]"))return "目标清单未读到「继续」，等待按钮显示";
+            if(!RacePageReader.nextGoalRow(720,1280,f::pixel))return "目标清单等待核对 NEXT 和高亮行";
+            return "目标清单等待核对「继续」按钮状态";
+        }
         if(f.text(13,98,143,171).equals("上場"))return "目标日等待核对参赛入口";
         if(f.alt(166,146,224,176).matches("[體体]力")) {
             if(f.text(101,194,364,244).contains("事件"))return "等待事件演出或选项";

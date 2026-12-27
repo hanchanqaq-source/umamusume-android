@@ -12,6 +12,7 @@ final class UraProgressTest {
         check(UraProgress.scope(null,UraScenario.NORMAL,false,0L).isEmpty());
         check(UraProgress.stopped("本局暂停 · 核对赛程\n临时记录",13).equals("上次暂停  ·  已操作 13 步\n核对赛程"));
         check(UraProgress.stopped(null,1).isEmpty());
+        check(UraProgress.label(97,6300,"目标清单等待核对 NEXT 和高亮行").equals("停止 97\n目标 6秒"));
         for(int n:new int[]{0,1,99,1499,1500}) {
             check(UraProgress.label(n,4999,"识别本局画面").equals("停止 "+n));
             for(String p:new String[]{null,"","游戏连接中","等待回执 · 隐私","已确认参赛，等待比赛画面",
