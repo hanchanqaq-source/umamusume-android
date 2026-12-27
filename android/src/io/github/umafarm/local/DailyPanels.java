@@ -150,6 +150,21 @@ final class DailyPanels {
                 && (read(245,603,478,644).equals("目前已推出最新版本")
                     || read(240,642,482,676).matches("[請请]前往下[載载]更新"));
     }
+    // This two-button resource prompt can involve several GB on a hotspot.
+    // Return only a diagnostic. No download or dismissal gesture exists here.
+    String downloadReason() throws Exception {
+        if (!at(100,404,0x85d009) || !at(600,404,0x85d009)
+                || !at(25,581,0xfafafa) || !at(690,574,0xfafafa)
+                || !at(200,871,0x625d7d) || !at(521,871,0x346a00) || !at(399,832,0x86d00a)
+                || !read(280,397,440,431).matches("下[載载][資资]料")
+                || !read(243,604,471,644).matches("[將将]下[載载]追加[資资]料[。.]?")
+                || !read(145,808,256,858).equals("取消")
+                || !read(484,820,550,848).equalsIgnoreCase("OK")) return "";
+        java.util.regex.Matcher size=java.util.regex.Pattern.compile("\\(([0-9]{1,5}(?:\\.[0-9]{1,2})?)([KMG]B)\\)")
+                .matcher(read(265,638,455,676));
+        String amount=size.matches() ? " "+size.group(1)+" "+size.group(2)+" " : "";
+        return "游戏需下载"+amount+"追加资料，请核对流量，在游戏内确认后再启动日常";
+    }
     boolean datedNotice() throws Exception {
         return label(279,36,436,94).equals("公告") && label(65,106,232,151).matches("更新公告|最新公告")
                 && label(302,1157,424,1204).equals("關閉");

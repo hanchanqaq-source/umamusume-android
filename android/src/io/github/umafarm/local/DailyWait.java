@@ -6,6 +6,17 @@ final class DailyWait {
     private static final long CAP=60000;
     private long start=-1, spent;
     private int kind;
+    private final DailyLoading loading=new DailyLoading();
+    private DailyLoading.Reading meter;
+    private String notice="";
+    private long noticeAt=-1;
+    boolean confirmNotice(String reason,long captured) {
+        boolean same=!reason.isEmpty() && reason.equals(notice) && noticeAt>=0 &&
+                captured>noticeAt && captured-noticeAt<=3500;
+        notice=reason;
+        noticeAt=captured;
+        return same;
+    }
     // Screen-space ink probes decide only whether the expensive wait-label OCR is useful.
     // They can never grant a tap. A visible Connecting label has a dark brown shadow.
     private static final int[] NET_INK={497,86,516,87,519,85,542,87,553,87,576,86,577,87,606,85,
@@ -34,10 +45,16 @@ final class DailyWait {
     }
     static String label(int type) {return type==NET ? "游戏联网中" : "游戏加载中";}
     boolean active() {return start>=0;}
-    String label() {return label(kind);}
+    String label() {return meter==null ? label(kind) : meter.label();}
     void seen(int value,long now) {
+        seen(value,now,null);
+    }
+    void seen(int value,long now,DailyLoading.Reading progress) {
         if (start<0) start=now;
         kind=value;
+        notice="";
+        meter=progress;
+        if (meter!=null) loading.observe(meter,now);
     }
     void resume(long now) {
         if (start>=0) spent=Math.min(CAP,spent+Math.max(0,now-start));
@@ -45,7 +62,12 @@ final class DailyWait {
     }
     long elapsed(long began,long now) {
         long extra=spent+(start>=0 ? Math.max(0,now-start) : 0);
-        return Math.max(0,now-began-Math.min(CAP,extra));
+        return Math.max(0,now-loading.since(began)-Math.min(CAP,extra));
     }
-    void reset() {start=-1;spent=0;kind=0;}
+    boolean stalled(long began,long now) {return active() && now-loading.since(began)>=120000;}
+    boolean downloading(long began,long now) {return loading.extended(began,now);}
+    void reset() {
+        start=-1;spent=0;kind=0;notice="";noticeAt=-1;
+        meter=null;loading.reset();
+    }
 }

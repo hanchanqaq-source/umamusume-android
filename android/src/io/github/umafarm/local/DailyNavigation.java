@@ -13,7 +13,7 @@ final class DailyNavigation {
     static final String TEAM="竞技场", DAILY="每日竞赛";
     interface Text { String read(int x,int y,int right,int bottom) throws Exception; }
 
-    private static boolean at(FrameHealth.Pixels p,int x,int y,int rgb) {
+    static boolean at(FrameHealth.Pixels p,int x,int y,int rgb) {
         int c=p.getPixel(x,y);
         return Math.abs((c>>16&255)-(rgb>>16&255))<=18 &&
                 Math.abs((c>>8&255)-(rgb>>8&255))<=18 && Math.abs((c&255)-(rgb&255))<=18;

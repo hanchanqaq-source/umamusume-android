@@ -827,7 +827,7 @@ public final class FarmService extends AccessibilityService {
         if (routine!=null && daily!=null && !daily.sale() && !daily.observe) {
             long now=SystemClock.elapsedRealtime();
             long age=daily.transition.elapsed(began,now);
-            if (daily.transition.active() && now-began>=120000) {
+            if (daily.transition.stalled(began,now)) {
                 finish(daily.transition.label()+"超时，保留本次进度，未重复点击");return;
             }
             if (age>90000) {
@@ -899,7 +899,10 @@ public final class FarmService extends AccessibilityService {
     private void scan(final int token) {
         long age = SystemClock.elapsedRealtime() - began;
         if (ura!=null && age>60*60*1000) {finish("单局超过 60 分钟，已暂停");return;}
-        if (ura==null && age > 20*60*1000) { finish("已达 20 分钟时限"); return; }
+        if (ura==null && age > 20*60*1000 &&
+                !(dailyRunning() && routine.flow.beforeFirstJob() && daily.transition.downloading(began,began+age))) {
+            finish("本步骤已达时限，保留本次进度");return;
+        }
         try {
             if (inGame && !foreground("游戏不在前台，计划停止")) return;
             if (!inGame && !game()) {
@@ -1215,7 +1218,11 @@ public final class FarmService extends AccessibilityService {
         // Recognize only a wait signal here, before any job-specific tap can be considered.
         if (local && (op.batch || op.pages!=null || op.shop!=null)) {
             if (reader==null) reader=new Ocr(getApplicationContext());
-            int transition=DailyWait.detect(b::getPixel,(x,y,r,bot)->reader.read(b,x,y,r,bot));
+            DailyNavigation.Text text=(x,y,r,bot)->reader.read(b,x,y,r,bot);
+            DailyRoutine current=routine;
+            DailyLoading.Reading progress=op.batch && current!=null && current.flow.beforeFirstJob()
+                    ? DailyLoading.read(b::getPixel,text) : null;
+            int transition=progress!=null ? DailyWait.LOAD : DailyWait.detect(b::getPixel,text);
             if (transition!=0) {
                 main.post(()->{
                     if (!valid(token) || daily!=op) return;
@@ -1228,13 +1235,21 @@ public final class FarmService extends AccessibilityService {
                     if (op.pages!=null) op.pages.interrupted();
                     op.badFrames=op.lateFrames=0;
                     op.firstText=null;
-                    if (!op.transition.active()) android.util.Log.i("UmaDaily","waiting "+DailyWait.label(transition));
-                    op.transition.seen(transition,captured);
+                    if (progress!=null) {
+                        if (current!=routine || !current.flow.beforeFirstJob() ||
+                                !op.observe && !current.current(this)) {finish("日常设置已变，暂停等待");return;}
+                        if (!op.accept(captured,SystemClock.elapsedRealtime(),stamp,width,height)) {
+                            again(480);return;
+                        }
+                    }
+                    boolean first=!op.transition.active();
+                    op.transition.seen(transition,captured,progress);
+                    if (first) android.util.Log.i("UmaDaily","waiting "+op.transition.label());
                     if (op.observe && ++op.observations>=FrameProbe.LIMIT) {
                         finish("只识别 · "+op.transition.label()+" · 未操作");return;
                     }
                     if (stop!=null) stop.setText(op.transition.label()+" · 停止");
-                    again(480);
+                    again(progress!=null && progress.download && !op.observe ? 2000 : 480);
                 });
                 return;
             }
@@ -1436,16 +1451,13 @@ public final class FarmService extends AccessibilityService {
         op.lateFrames=0;
         op.badFrames=0;
         flow.recovery.accepted();
+        boolean confirmedNotice=op.transition.confirmNotice(screen.clientUpgrade ? screen.reason : "",captured);
         if (screen.clientUpgrade) {
             flow.interrupted();
-            if (op.upgradeSeen>=0 && captured>op.upgradeSeen && captured-op.upgradeSeen<=3500) {
-                finish(screen.reason);return;
-            }
-            op.upgradeSeen=captured;
-            record("核对游戏更新提示");
+            if (confirmedNotice) {finish(screen.reason);return;}
+            record("核对游戏版本或资料下载提示");
             again(350);return;
         }
-        op.upgradeSeen=-1;
         DailyFlow.Step action=screen.step;
         // Tap 100 may have been the return button. Allow the two fresh lobby
         // reads to settle that round, never another gesture on a spent budget.

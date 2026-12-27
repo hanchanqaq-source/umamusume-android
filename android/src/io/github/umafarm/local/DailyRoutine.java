@@ -491,10 +491,12 @@ final class DailyRoutine {
             }
             return result;
         }
-        if (job>=0 && flow.beforeFirstJob() && panels.clientUpgrade()) {
-            result.checked=result.clientUpgrade=true;
-            result.reason="游戏要求更新版本，请更新游戏后继续日常";
-            return result;
+        if (job>=0 && flow.beforeFirstJob()) {
+            result.reason=panels.clientUpgrade() ? "游戏要求更新版本，请更新游戏后继续日常" : panels.downloadReason();
+            if (!result.reason.isEmpty()) {
+                result.checked=result.clientUpgrade=true;
+                return result;
+            }
         }
         result.source=DailyNavigation.title(image.getWidth(),image.getHeight(),image::getPixel,
                 (x,y,r,b)->reader.read(image,x,y,r,b));

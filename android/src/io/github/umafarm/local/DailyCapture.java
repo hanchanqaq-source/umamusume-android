@@ -17,7 +17,6 @@ final class DailyCapture {
     final DailyWait transition=new DailyWait();
     final DailyFrames.StreamWatch watch=new DailyFrames.StreamWatch();
     int badFrames,lateFrames;
-    long upgradeSeen=-1;
 
     boolean sale() {return preview || shop!=null;}
 
