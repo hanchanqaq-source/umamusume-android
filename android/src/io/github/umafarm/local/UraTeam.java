@@ -187,15 +187,17 @@ final class UraTeam {
                     +16*Math.min(1,wisdom)+24*total/300;
         }
         boolean suitable() {
-            return total>=280 && speed>=2 && stamina>=1 && power>=1 && wisdom>=1;
+            return (total>=280 || hiddenLevels()) && speed>=2 && stamina>=1 && power>=1 && wisdom>=1;
         }
+        // Zero means the entire level row was hidden. Never infer Lv50 from a limit break.
+        boolean hiddenLevels() {return total==0;}
         int type(int index) {return types[index];}
         int level(int index) {return levels[index];}
         int[] portrait(int index) {return art[index].clone();}
         String summary() {
             return "速"+speed+"耐"+stamina+"力"+power+(guts>0?"根"+guts:"")+"智"+wisdom
                     +(friend>0?"友"+friend:"")+(group>0?"团"+group:"")
-                    +" · 总等级 "+total+" · 编成与等级 "+score+"/100";
+                    +(hiddenLevels()?" · 六张满突，等级未显示":" · 总等级 "+total+" · 编成与等级 "+score+"/100");
         }
         boolean same(Deck other) {
             if(other==null || !java.util.Arrays.equals(levels,other.levels)
@@ -208,10 +210,36 @@ final class UraTeam {
                 if(!similar(art[i],sample(f,FINAL_X[i],814,FINAL_W[i],71),33))return false;
                 // The friend label shortens the borrowed card on the final confirmation.
                 int x=FINAL_LEVEL[i],y=i==5?892:907;
-                if(!("Lv"+levels[i]).equalsIgnoreCase(f.text(x-24,y-10,x+21,y+9)))return false;
+                String value=f.text(x-24,y-10,x+21,y+9);
+                if(hiddenLevels()) {
+                    if(!value.isEmpty() || !fullBreaks(f,i,true))return false;
+                } else if(!("Lv"+levels[i]).equalsIgnoreCase(value))return false;
             }
             return true;
         }
+    }
+
+    // Some releases hide every Lv label on both pages. Require four distinct
+    // filled diamonds per card and a second check after the layout changes.
+    private static final int[] FINAL_GEMS={49,158,266,375,484,592};
+    private static boolean cyan(int c) {
+        return blue(c)>=176 && green(c)>118 && blue(c)-red(c)>55 && green(c)-red(c)>45;
+    }
+    static boolean fullBreaks(UraFrame f,int index,boolean confirm) {
+        if(index<0 || index>=6)return false;
+        int x=confirm?FINAL_GEMS[index]:index==5?490:67+212*(index%3);
+        int y=confirm?(index==5?890:906):index==5?754:505+274*(index/3);
+        int pitch=confirm?11:index==5?19:18;
+        int w=confirm?2:3,h=confirm?3:5,rx=confirm?4:7,ry=confirm?5:7;
+        for(int i=0;i<4;i++,x+=pitch) {
+            int core=0,corners=0;
+            for(int j=-h;j<=h;j++)for(int k=-w;k<=w;k++)
+                if(cyan(f.pixel(x+k,y+j)))core++;
+            for(int j=-ry;j<=ry;j+=2*ry)for(int k=-rx;k<=rx;k+=2*rx)
+                if(cyan(f.pixel(x+k,y+j)))corners++;
+            if(core<(confirm?29:70) || corners>1)return false;
+        }
+        return true;
     }
 
     static Deck deck(UraFrame f) throws Exception {
@@ -230,12 +258,15 @@ final class UraTeam {
         }
         for(int i=0;i<7;i++)if((legend[i]!=null)!=(counts[i]>0))return null;
         int[] levels=new int[6];
+        int hidden=0;
         for(int i=0;i<6;i++) {
             int x=132+213*(i%3),y=479+272*(i/3);
             String level=f.text(x,y,x+103,y+39).toUpperCase(java.util.Locale.ROOT);
-            if(!level.matches("LV(?:[1-4][0-9]|50)"))return null;
-            levels[i]=Integer.parseInt(level.substring(2));
+            if(level.isEmpty() && fullBreaks(f,i,false))hidden++;
+            else if(level.matches("LV(?:[1-4][0-9]|50)"))levels[i]=Integer.parseInt(level.substring(2));
+            else return null;
         }
+        if(hidden!=0 && hidden!=6)return null;
         return new Deck(counts,types,levels,art);
     }
 }

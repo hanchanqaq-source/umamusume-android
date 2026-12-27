@@ -79,7 +79,8 @@ final class UraDeckPool {
             for(int i=0;i<6;i++) {
                 UraDeckPlan.Entry entry=UraDeckPlan.match(catalogue,deck.type(i),deck.portrait(i));
                 if(entry==null) {
-                    cards.add((i==5?"借":"")+SupportPool.TYPES[deck.type(i)]+" Lv"+deck.level(i)+"（待核卡名）");
+                    cards.add((i==5?"借":"")+SupportPool.TYPES[deck.type(i)]
+                            +(deck.hiddenLevels()?" 满突":" Lv"+deck.level(i))+"（待核卡名）");
                     continue;
                 }
                 String name=UraProfile.roleKey(entry.name);
@@ -91,6 +92,12 @@ final class UraDeckPool {
             }
             labels=String.join("、",cards);
             mask=sources;
+            // Without numerical levels, accept only an exact, unambiguous
+            // six-card SSR match against this installation's local catalogue.
+            if(deck.hiddenLevels()) {
+                if(identified.size()!=6)unique=false;
+                for(UraDeckPlan.Card card:identified)if(card.entry.id/10000!=3)unique=false;
+            }
             valid=unique;
         }
         int quality(){return UraDeckPlan.quality(mask,deck.total);}
@@ -112,6 +119,7 @@ final class UraDeckPool {
         if(current==null || !current.valid || !team.suitable())return false;
         if(prior==null || !prior.valid || !best.suitable())return true;
         // Prefer two stamina cards for the primary target before comparing hints and levels.
+        if(team.hiddenLevels()!=best.hiddenLevels())return !team.hiddenLevels();
         if(team.stamina!=best.stamina)return team.stamina>best.stamina;
         if(current.quality()!=prior.quality())return current.quality()>prior.quality();
         return team.total>best.total;
@@ -143,7 +151,8 @@ final class UraDeckPool {
         }
         UraDeckPlan.Mix mix=UraDeckPlan.recommend(available,profile);
         String comparison;
-        if(mix==null)comparison="已核卡名不足以另配两速两耐一力一智";
+        if(team.hiddenLevels())comparison="仅按核实的完整牌组比较，未用突破数推算等级";
+        else if(mix==null)comparison="已核卡名不足以另配两速两耐一力一智";
         else if(team.stamina<2 || mix.quality()>current.quality())
             comparison="跨组试配，未改原牌组 · "+mix.labels()+"\n试配技能来源 · "+UraDeckPlan.hints(mix.mask,targets);
         else comparison="按已核卡面试配，沿用整套";

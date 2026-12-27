@@ -85,8 +85,8 @@ final class UraSetup {
             if (bestDeck==null)return UraStep.stop("未找到符合要求的完整牌组，未开局");
             if (!complete || !bestDeck.same(team)) {
                 candidate="";
-                if (f.now-reviewAt<3000)return UraStep.waitFor("复核原牌组六张卡和等级",360);
-                return UraStep.stop("未能确认原牌组六张卡和等级，未开局");
+                if (f.now-reviewAt<3000)return UraStep.waitFor("复核原牌组六张卡和等级或突破",360);
+                return UraStep.stop("未能确认原牌组六张卡和等级或突破，未开局");
             }
             UraStep step=tap(f,365,1076,"牌组 "+slot+" · "+team.summary(),1290);
             if (step.kind==UraStep.TAP)deck=bestDeck;

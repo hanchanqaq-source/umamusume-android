@@ -4,9 +4,11 @@ package io.github.umafarm.local;
 final class UraFrame {
     int slot=11, extra=-1, ribbon=0x29c4e7, offset=670;
     boolean broken, arrow=true;
+    int[] marks;
 
     int pixel(int x,int y) {
         if (x<0 || x>=720 || y<0 || y>=1280) throw new AssertionError("outside frame");
+        if (marks!=null) return marks[y*720+x];
         if (y==213) return broken && x==265 ? 0 : ribbon;
         if (y==984 && (x-280)%16==0) {
             int index=(x-280)/16+1;
@@ -53,6 +55,30 @@ final class UraDeckPageTest {
         f.broken=false;
         f.slot=-1;
         expect(UraTeam.slot(f)<0 && !UraTeam.nextArrow(f));
-        System.out.println("URA saved decks, browse-only preset and missing arrows OK");
+        gems(f,false);
+        gems(f,true);
+        System.out.println("URA saved decks, browse-only preset, missing arrows and hidden levels OK");
+    }
+    private static void gems(UraFrame f,boolean confirm) {
+        int[] xs=confirm?new int[]{49,158,266,375,484,592}:new int[]{67,279,491,67,279,490};
+        int[] ys=confirm?new int[]{906,906,906,906,906,890}:new int[]{505,505,505,779,779,754};
+        f.marks=new int[720*1280];
+        expect(!UraTeam.fullBreaks(f,-1,confirm) && !UraTeam.fullBreaks(f,6,confirm));
+        for(int i=0;i<6;i++) {
+            int pitch=confirm?11:i==5?19:18;
+            int w=confirm?4:7,h=confirm?6:10;
+            for(int j=0;j<4;j++) {
+                expect(!UraTeam.fullBreaks(f,i,confirm));
+                for(int y=-h;y<=h;y++)for(int x=-w;x<=w;x++) {
+                    if(Math.abs(x)*h+Math.abs(y)*w<=w*h)
+                        f.marks[(ys[i]+y)*720+xs[i]+j*pitch+x]=0x27cbe8;
+                }
+            }
+            expect(UraTeam.fullBreaks(f,i,confirm));
+            expect(!UraTeam.fullBreaks(f,i,!confirm));
+        }
+        java.util.Arrays.fill(f.marks,0x27cbe8);
+        for(int i=0;i<6;i++)expect(!UraTeam.fullBreaks(f,i,confirm));
+        f.marks=null;
     }
 }

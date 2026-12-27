@@ -283,7 +283,7 @@ final class UraPanel {
         if(profile==null)return;
         show("前列"+profile.distance+" · 双亲与技能",UraLineup.suggest(h.hall,profile)+
                 "\n\n这是本机马库的配对建议。开局沿用游戏里相性◎的双亲，不会自动换入这两匹。同名时请按评分、本体蓝因子和技能白因子核对。实际编组见本局记录。"+
-                "\n\n支援卡比较已存的完整牌组，兼顾耐力、目标技能提示和等级。未核实的卡不计技能加分。跨组搭配只作建议，不覆盖你的编组。"+
+                "\n\n支援卡比较已存的完整牌组，兼顾耐力、目标技能提示和等级。整组隐藏等级时，只接受六张均能核实卡名和版本的满突 SSR，确认页再核对一次。满突不等于满级。跨组搭配只作建议，不覆盖你的编组。"+
                 "\n\n前列优先\n"+SkillPlan.CORE[1]+"\n\n"+profile.distance+"优先\n"+SkillPlan.distance(profile.mask)+
                 "\n\n通用\n彎道靈巧○、直線靈巧、豎起尾巴"+
                 "\n\n赛前优先保证续航，技能点有余才补其他技能。只有结算时读到的技能白因子才计入育种结果。",null);

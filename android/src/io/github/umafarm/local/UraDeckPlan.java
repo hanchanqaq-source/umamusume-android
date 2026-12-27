@@ -92,7 +92,7 @@ final class UraDeckPlan {
             this.entry=entry;this.level=level;this.borrowed=borrowed;
         }
         String label() {
-            return (borrowed?"借":"")+entry.name+" #"+entry.id+" Lv"+level;
+            return (borrowed?"借":"")+entry.name+" #"+entry.id+(level==0?" 满突":" Lv"+level);
         }
     }
 
