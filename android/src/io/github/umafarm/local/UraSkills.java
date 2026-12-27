@@ -78,6 +78,7 @@ final class UraSkills {
     String planNotes() {return notes;}
     boolean active() {return phase!=Phase.IDLE;}
     boolean returningHome() {return phase==Phase.END && finish.returningHome();}
+    boolean readingFactors() {return phase==Phase.END && finish.readingFactors();}
 
     private static String id(String name) {
         return key(name).replace("〇","○").replaceAll("[○◎]$","");

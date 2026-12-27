@@ -52,6 +52,17 @@ final class UraReviewTest {
         String pages="评分 9000 · 因子 白維多利亞一哩賽1★、白维多利亚一哩赛1★、白維多利亞一哩賽2★、白彎道靈巧○2★、白弯道灵巧2★ · 复核";
         String single="评分 9000 · 因子 白維多利亞一哩賽1★、白維多利亞一哩賽2★、白彎道靈巧○2★ · 复核";
         if(!single.equals(UraReview.forDisplay(pages)))throw new AssertionError("overlapping rewards");
+        String races="评分 11777 · 因子 蓝持久力3★、白東京賽場○2★、白中京賽場2★、白京都賽場2★";
+        String priorPage=races+"、白惠京賽場2★ · 复核";
+        if(!(races+" · 复核").equals(UraReview.forDisplay(priorPage)))
+            throw new AssertionError("occluded first glyph counted twice");
+        String reversed="评分 8999 · 因子 白惠京賽場2★、白惠京賽場1★、红惠京賽場2★、白东京赛场2★";
+        String result=UraReview.forDisplay(reversed);
+        if(!result.contains("白东京赛场2★") || result.contains("白惠京賽場2★") ||
+                !result.contains("白惠京賽場1★") || !result.contains("红惠京賽場2★") ||
+                !result.equals(UraReview.forDisplay(result))) throw new AssertionError(result);
+        String isolated="评分 12345 · 因子 白惠京賽場2★、白中京賽場2★";
+        if(!isolated.equals(UraReview.forDisplay(isolated)))throw new AssertionError("do not infer a venue");
         System.out.println("URA result triage OK");
     }
 }

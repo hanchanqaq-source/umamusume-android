@@ -15,7 +15,16 @@ final class UraReview {
     // A swiped list has overlapping rows. Keep the original display form.
     static void addDistinct(Set<String> rows,String next) {
         String id=rowKey(next);
-        for (String prior:rows) if(rowKey(prior).equals(id))return;
+        String obscured=null;
+        for (String prior:rows) {
+            String old=rowKey(prior);
+            if(old.equals(id))return;
+            // Older runs could include both a clear row and its clipped repeat.
+            // Require the actual clear name, colour and star count in this result.
+            if(id.startsWith("白惠京") && id.matches("白惠京赛场[123]★") && old.equals("白东"+id.substring(2)))return;
+            if(old.startsWith("白惠京") && old.matches("白惠京赛场[123]★") && id.equals("白东"+old.substring(2)))obscured=prior;
+        }
+        if(obscured!=null)rows.remove(obscured);
         rows.add(next);
     }
     static boolean readable(String name) {

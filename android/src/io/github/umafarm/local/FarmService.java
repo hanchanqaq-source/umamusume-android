@@ -731,7 +731,7 @@ public final class FarmService extends AccessibilityService {
             stop.setPadding(6,2,6,2);
         } else if (daily!=null) p.y=1000;
         if(ura!=null) {
-            p.gravity=Gravity.LEFT|Gravity.TOP;p.y=228;p.width=110;p.height=46;
+            p.gravity=Gravity.LEFT|Gravity.TOP;p.y=UraFactorRow.NORMAL_Y;p.width=110;p.height=46;
             stop.setText(UraProgress.running(count));
             stop.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,17);
             stop.setIncludeFontPadding(false);
@@ -918,6 +918,31 @@ public final class FarmService extends AccessibilityService {
             pilot.interrupted(false);
         });
     }
+    private boolean syncUraDock(boolean clear,UraStep step) {
+        if(stop==null || !stop.isShown()) {
+            finish("停止按钮不可见，已保留进度");return false;
+        }
+        try {
+            WindowManager.LayoutParams p=(WindowManager.LayoutParams)stop.getLayoutParams();
+            boolean old=p.y==UraFactorRow.CLEAR_Y;
+            if(step.kind!=UraStep.WAIT &&
+                    (UraFactorRow.blocks(step.x,step.y,old) || UraFactorRow.blocks(step.x,step.y,clear))) {
+                finish("停止控件与目标重叠，单局暂停");return false;
+            }
+            if(p.y==UraFactorRow.stopY(clear))return true;
+            p.y=UraFactorRow.stopY(clear);
+            screenWindows().updateViewLayout(stop,p);
+        } catch(RuntimeException lost) {
+            finish("无法移动停止按钮，单局暂停");return false;
+        }
+        // A queued frame still has the stripe at its old location. Require a
+        // freshly verified frame before the next OCR pass, just as after rotation.
+        verifiedStripe=false;missingStripe=0;freshAfterRotation=2;
+        ProjectionProbe.discardBeforeResume();
+        worker.execute(()->{if(reader!=null)reader.clearCache();});
+        android.util.Log.i("UmaUra",clear?"dock clear factor rows":"dock restored");
+        return true;
+    }
     private void advanceUra(int token,UraSession pilot,UraStep step,long sampled) {
         if (!valid(token) || pilot!=ura || !trainingStream()) return;
         if(step.kind==UraStep.DONE || step.kind==UraStep.STOP) {
@@ -930,6 +955,7 @@ public final class FarmService extends AccessibilityService {
             }
             finish(step.msg);return;
         }
+        if(!syncUraDock(pilot.readingFactors(),step))return;
         if(step.kind==UraStep.WAIT) {
             if(!uraLast.equals(step.msg)) {
                 android.util.Log.i("UmaUra","wait "+step.msg);
@@ -946,7 +972,6 @@ public final class FarmService extends AccessibilityService {
         }
         if (!foreground("游戏已离开前台，单局暂停")) return;
         if(!pilot.validOrientation(uraWide,step)){finish("目标已转屏，未点击");return;}
-        if(step.x<115 && step.y>=225 && step.y<=278) {finish("停止控件与目标重叠，单局暂停");return;}
         Path path=new Path();path.moveTo(step.x,step.y);
         if(step.kind==UraStep.SWIPE) path.lineTo(step.x2,step.y2);
         GestureDescription.StrokeDescription stroke=new GestureDescription.StrokeDescription(

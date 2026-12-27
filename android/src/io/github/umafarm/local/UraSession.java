@@ -20,6 +20,7 @@ final class UraSession {
     private final UraFinale concert=new UraFinale();
     private volatile int finalePhase;
     boolean mayRotate(){return entered && mechanical!=null && finalePhase!=UraFinale.NONE;}
+    boolean readingFactors(){return skills.readingFactors();}
     boolean validOrientation(boolean wide,UraStep step) {
         return (!wide || mayRotate() && !step.submit && step.hold==0) &&
                 UraFinale.accepted(finalePhase,wide,step.kind==UraStep.TAP,step.x,step.y,step.msg);

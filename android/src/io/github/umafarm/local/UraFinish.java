@@ -17,6 +17,7 @@ final class UraFinish {
     private long homeSince;
     private int homeReads,homeAttempts;
     boolean returningHome() {return stage==HOME;}
+    boolean readingFactors() {return stage==RANK;}
     private int stage=END, scrolls, blueStars, evolutionChecks;
     private boolean movieDone,infoRequested, titleDone, recordDone, summaryDone, intimacyDone, cardsDone,itemsDone;
     private String score="待核对", stats="待核对", races="待核对", evolution="";
@@ -222,6 +223,11 @@ final class UraFinish {
                     !"因子一览".equals(key(f.text(409,910,625,950))) &&
                     !"因子一览".equals(key(f.alt(268,901,657,971))))
                 return UraStep.waitFor("核对因子一览，未选择重抽",510);
+            // On recovery the first frame may still contain the stop control.
+            // Do not add even a partial row, scroll or decide on that frame.
+            int mid=UraFactorRow.NORMAL_Y+23;
+            if(UraFactorRow.covered(f.pixel(10,mid),f.pixel(45,mid),f.pixel(89,mid)))
+                return UraStep.waitFor("移开停止按钮，重新读取因子",480);
             return keepFactors(f);
         }
 
