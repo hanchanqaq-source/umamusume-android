@@ -13,7 +13,19 @@ final class TrainingHud {
                 if(r<=74 && g>=149 && b>=137 && Math.abs(g-b)<40) {columns++;break;}
             }
         }
-        return columns>=12;
+        if(columns>=12)return true;
+        // The main stat of a friendship drill may have a gold-to-green
+        // border instead of cyan. Require the gradient on both edges of
+        // this one field. The caller still requires two distinct +numbers.
+        return grad(p.get(center-28,756),p.get(center-6,756),p.get(center+21,756)) &&
+                grad(p.get(center-28,791),p.get(center-6,791),p.get(center+21,791));
+    }
+    private static boolean grad(int left,int mid,int right) {
+        int l=left>>16&255,m=mid>>16&255,r=right>>16&255;
+        return l>211 && (left>>8&255)>=149 && (left&255)<42 &&
+                m>=130 && m<l && (mid>>8&255)>=188 && (mid&255)<66 &&
+                r<=119 && m-r>=80 && (right>>8&255)>=175 && (right&255)>=64 &&
+                (right&255)-(mid&255)>45;
     }
     static int gain(String value) {
         return value!=null && value.matches("\\+[1-9][0-9]?")?Integer.parseInt(value.substring(1)):0;

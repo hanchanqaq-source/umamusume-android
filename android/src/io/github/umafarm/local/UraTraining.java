@@ -20,7 +20,7 @@ final class UraTraining {
     private int driveDecision=-1;
     void driveReserved(){driveDecision=decisions;}
     private long driveAt;
-    private boolean pendingDrive;
+    private boolean pendingDrive,pendingFull;
     private boolean exam;
     private int research(UraFrame f)throws Exception {
         if(!exam && (round==null || !round.trackingExam()))return -1;
@@ -202,7 +202,7 @@ final class UraTraining {
         if (opening && sameTurn(hud,now)) return delay(f,"等待训练预览打开");
         boolean charged=mechanical && now[0]>0 && !returning && MechaGear.charged(f::pixel);
         if (!sameTurn(pendingMenu,now)) {
-            pendingMenu=now;changedAt=f.now;pendingDrive=charged;
+            pendingMenu=now;changedAt=f.now;pendingDrive=charged;pendingFull=charged && MechaGear.full(f::pixel);
             return UraStep.waitFor("核对回合与五维",110);
         }
         int energy=energy(f,false);
@@ -214,7 +214,8 @@ final class UraTraining {
         // Only from the verified menu. Rebuild the entire preview after the
         // effect to avoid comparing gains from before and after activation.
         if(charged && pendingDrive && driveDecision!=decisions &&
-                MechaGear.drive(energy,policy.rest,f.text(35,696,134,723),f.text(60,655,104,674),remaining>0)) {
+                MechaGear.drive(energy,policy.rest,f.text(35,696,134,723),f.text(60,655,104,674),remaining>0,
+                        pendingFull && MechaGear.full(f::pixel))) {
             driveDecision=decisions;driveAt=f.now;pendingMenu=null;pendingDrive=false;
             clearPreview();
             return UraStep.tap(81,658,MechaGear.OPEN+energy+"%",1200);

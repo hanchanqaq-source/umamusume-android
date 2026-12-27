@@ -27,6 +27,10 @@ final class UraProgress {
         String s=text==null?"":text;
         if(s.contains("资料下载"))return "下载";
         if(s.contains("转场"))return "转场";
+        if(s.contains("继承"))return "继承";
+        if(s.contains("UGE") || s.contains("考核"))return "考核";
+        if(s.contains("机械调整") || s.contains("晶片") || s.contains("机械 EN"))return "调校";
+        if(s.contains("驱动加速"))return "加速";
         if(s.contains("目标清单"))return "目标";
         if(s.contains("目标日"))return "赛程";
         if(s.contains("训练") || s.contains("回合") || s.contains("五维"))return "训练";
@@ -44,6 +48,17 @@ final class UraProgress {
         if(s.contains("结算"))return "结算";
         if(s.contains("确认") || s.contains("复核") || s.contains("核对"))return "核对";
         return "识别";
+    }
+
+    // Describe the expected transition briefly. Never claim the next page was
+    // recognized, extend the stall timeout, or use these hints to drive taps.
+    static String transition(String action,long elapsed) {
+        if(action==null || elapsed<0 || elapsed>24000)return "";
+        if(action.equals("因子继承"))return "已点因子继承，等待下一页";
+        if(action.startsWith("机械 · UGE 上场 "))return "UGE 已上场，等待考核成绩";
+        if(action.startsWith("机械 · UGE 评价 "))return "已读 UGE 评价，等待考核日程";
+        if(action.startsWith("机械 · 确认驱动加速 "))return "已确认驱动加速，等待效果";
+        return "";
     }
 
     static String pause(String latest,String last,boolean paid) {

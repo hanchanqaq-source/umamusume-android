@@ -22,6 +22,7 @@ final class MechaCareer {
     }
     int examCheckpoint(){return unlockSent?4:scheduleSent?3:graded?2:enteredExam?1:0;}
     void restoreDrive(int value) {drive=value;}
+    int driveCheckpoint(){return drive;}
     private long observed=-1;
     private String candidate="";
 
@@ -36,7 +37,9 @@ final class MechaCareer {
         if(gesture.startsWith(MechaPanel.SENT))enteredExam=graded=scheduleSent=unlockSent=false;
         if(gesture.startsWith(MechaGear.OPEN))drive=MechaGear.OPENED;
         else if(gesture.startsWith(MechaGear.SENT))drive=MechaGear.CONFIRMED;
-        else if(gesture.startsWith("训练 ") || gesture.startsWith("休息 ") ||
+        else if(gesture.startsWith("训练 "))drive=MechaGear.TRAINING;
+        else if(gesture.equals(MechaGear.OVERFLOW))drive=MechaGear.ACCEPTED;
+        else if(!MechaGear.reserved(drive) || gesture.startsWith("休息 ") ||
                 gesture.startsWith("目标日 · "))drive=MechaGear.IDLE;
         if(gesture.startsWith("查看 ") || gesture.startsWith("训练 ") || gesture.startsWith("休息 ") ||
                 gesture.startsWith("目标日 · "))panel.acknowledge();
@@ -81,6 +84,21 @@ final class MechaCareer {
         return "";
     }
     UraStep read(UraFrame f)throws Exception {
+        // The warning appears after a training choice. This OK consumes no
+        // currency: the game warns it cannot add any charge to a full gauge.
+        if(f.green(65,418) && f.green(646,414) && f.green(395,831) && f.green(636,833) &&
+                MechaGear.bothLit(f::pixel) && "訓練".equals(f.text(275,382,445,442))) {
+            if(drive==MechaGear.ACCEPTED)return UraStep.waitFor("等待本次训练，不重复确认",390);
+            if(drive!=MechaGear.TRAINING)return UraStep.waitFor("驱动已满，缺本局已选训练的回执",410);
+            if(!MechaGear.overflow("訓練",f.text(185,657,532,705),f.text(175,703,549,742),
+                    f.text(234,735,512,778),f.text(122,801,270,869),f.text(477,808,565,858))) {
+                interrupted();
+                return UraStep.waitFor("核对驱动已满提示与训练按钮",410);
+            }
+            if(!stable(f,"fullGauge"))return UraStep.waitFor("复核已选训练与已满量条",190);
+            drive=MechaGear.ACCEPTED;
+            return UraStep.tap(517,836,MechaGear.OVERFLOW,1800);
+        }
         if(scheduleSent && f.green(48,399) && f.green(650,425) &&
                 "晶片開放!".equals(f.text(144,343,573,459))) {
             if(unlockSent)return UraStep.waitFor("等待已开放的晶片显示",400);
@@ -150,7 +168,7 @@ final class MechaCareer {
             enteredExam=true;
             return UraStep.tap(359,1083,MechaGuide.ENTER+progress,1600);
         }
-        if(drive!=MechaGear.IDLE && f.green(132,53) && f.green(612,54) &&
+        if(MechaGear.reserved(drive) && f.green(132,53) && f.green(612,54) &&
                 f.green(411,1180) && f.green(611,1180) &&
                 "驅動加速發動確認".equals(f.text(202,39,522,86))) {
             if(drive==MechaGear.CONFIRMED)return UraStep.waitFor("等待加速，不重复发动",390);

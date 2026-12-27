@@ -4,6 +4,14 @@ public final class TrainingHudTest {
     static void check(boolean pass) {if (!pass) throw new AssertionError();}
     public static void main(String[] args) {
         check(TrainingHud.bonusBand((x,y)->y==755?0xff10dcce:0xffffffff,648));
+        for(int center:new int[]{82,195,308,421,534,648}) {
+            TrainingHud.Pixel band=(x,y)->(y==756 || y==791)?
+                    (x<center-20?0xfffab600:x<center?0xffd4dc01:0xff49e25a):0xffffffff;
+            check(TrainingHud.bonusBand(band,center));
+            check(!TrainingHud.bonusBand((x,y)->y==791?0xffffffff:band.get(x,y),center));
+            check(!TrainingHud.bonusBand((x,y)->band.get(2*center-x,y),center));
+            check(!TrainingHud.bonusBand((x,y)->0xfffab600,center));
+        }
         check(!TrainingHud.bonusBand((x,y)->y==788?0xff10dcce:0xffffffff,82));
         check(!TrainingHud.bonusBand((x,y)->x<76?0xff10dcce:0xffffffff,82));
         check(TrainingHud.gain("+17")+TrainingHud.gain("+7")==24);

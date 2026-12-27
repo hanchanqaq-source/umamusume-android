@@ -37,6 +37,7 @@ final class UraSession {
     private long nextHint;
     private String previous="未见已核实的游戏页";
     private String lastAction="";
+    private long actionTime=-1;
     long waitDuration(long sampled) {
         return stillSince<=0?0:Math.max(0,sampled-stillSince);
     }
@@ -62,10 +63,11 @@ final class UraSession {
         }
         training=new UraTraining(settings.policy,decisions,mechanical!=null);
         if(entered && mechanical!=null) {
-            int drive=MechaGear.lastDrive(prefs.getString("trace",""));
+            int drive=prefs.getInt("runMechaAction",-1);
+            if(drive<0)drive=MechaGear.lastDrive(prefs.getString("trace",""));
             mechanical.restoreDrive(drive);
             mechanical.restoreExam(prefs.getString("trace",""),prefs.getInt("runMechaExam",-1),decisions);
-            if(drive!=MechaGear.IDLE)training.driveReserved();
+            if(MechaGear.reserved(drive))training.driveReserved();
         }
     }
     void rememberStop(String reason,int steps) {
@@ -88,7 +90,8 @@ final class UraSession {
         String header="培育角色 · "+settings.profile.label()+" · 前列"+settings.profile.distance+"\n"+
                 setup.confirmation()+"练法 · "+settings.description()+"\n";
         if (!settings.freeze(prefs.edit()).putBoolean("started",true).putLong("sent",System.currentTimeMillis())
-                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans").remove("runMechaStage").remove("runMechaExam")
+                .putString("trace",header).putInt("runDecisions",0).remove("runDebutFans")
+                .remove("runMechaStage").remove("runMechaExam").remove("runMechaAction")
                 .remove("pauseScope").remove("pauseReason").commit())
             return false;
         android.util.Log.i("UmaUra","练法 · "+settings.description());
@@ -102,9 +105,12 @@ final class UraSession {
         String m=step.msg;
         if(mechanical!=null) {
             int stage=mechanical.checkpoint(m);
-            if(prefs.getInt("runMechaStage",0)!=stage)prefs.edit().putInt("runMechaStage",stage).apply();
             int exam=mechanical.examCheckpoint();
-            if(prefs.getInt("runMechaExam",-1)!=exam)prefs.edit().putInt("runMechaExam",exam).apply();
+            int action=mechanical.driveCheckpoint();
+            if(prefs.getInt("runMechaStage",0)!=stage || prefs.getInt("runMechaExam",-1)!=exam ||
+                    prefs.getInt("runMechaAction",-1)!=action)
+                prefs.edit().putInt("runMechaStage",stage).putInt("runMechaExam",exam)
+                        .putInt("runMechaAction",action).apply();
         }
         String notes=skills.planNotes();
         if(!notes.isEmpty() && !notes.equals(recordedNotes)) {
@@ -139,6 +145,7 @@ final class UraSession {
         boolean hasSource=prefs.contains(source),oldSource=prefs.getBoolean(source,true);
         String trace=prefs.getString("trace","");
         int stage=prefs.getInt("runMechaStage",0),exam=prefs.getInt("runMechaExam",-1);
+        int action=prefs.getInt("runMechaAction",-1);
         String scope=prefs.getString("pauseScope",null),reason=prefs.getString("pauseReason",null);
         String date=new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.ROOT).format(new java.util.Date());
         String edition="roundEdition"+index%5,oldEdition=prefs.getString(edition,null);
@@ -155,7 +162,8 @@ final class UraSession {
         }
         if (save.putBoolean("started",false).putString("result",result)
                 .putString(slot,date+"　"+result+"\n"+trace).putBoolean(source,settings.auto)
-                .remove("trace").remove("runDecisions").remove("runDebutFans").remove("runMechaStage").remove("runMechaExam")
+                .remove("trace").remove("runDecisions").remove("runDebutFans")
+                .remove("runMechaStage").remove("runMechaExam").remove("runMechaAction")
                 .remove("pauseScope").remove("pauseReason")
                 .putInt("finished",index+1).commit()) return true;
         // SharedPreferences can expose edits in memory even when commit reports a disk failure.
@@ -167,7 +175,8 @@ final class UraSession {
                 .putString("trace",trace).putInt("runDecisions",training.decisions())
                 .putString("pauseScope",scope).putString("pauseReason",reason)
                 .putInt("runDebutFans",races.debutFans());
-        if(mechanical!=null)restore.putInt("runMechaStage",stage).putInt("runMechaExam",exam);
+        if(mechanical!=null)restore.putInt("runMechaStage",stage).putInt("runMechaExam",exam)
+                .putInt("runMechaAction",action);
         if (hasSource) restore.putBoolean(source,oldSource); else restore.remove(source);
         restore.commit();
         return false;
@@ -219,10 +228,15 @@ final class UraSession {
             if(f.text(319,990,399,1036).matches("[訓训][練练]"))return "训练主页等待核对回合和按钮";
             if(f.alt(48,1212,122,1254).equals("返回"))return "训练预览等待核对项目和失败率";
         }
+        if("因子继承".equals(lastAction) && "靈感Lv提升!".equals(f.text(20,677,701,823)) &&
+                "縮短版".equals(f.text(336,1220,504,1265)))
+            return "因子继承演出 · 灵感等级提升";
         if(mechanical!=null) {
             String hint=mechanical.examHint(f);
             if(!hint.isEmpty())return hint;
         }
+        String transition=UraProgress.transition(lastAction,f.now-actionTime);
+        if(!transition.isEmpty())return transition;
         return "当前画面还没有可确认的操作";
     }
     UraStep next(Bitmap frame,Ocr ocr,long now) throws Exception {
@@ -283,6 +297,7 @@ final class UraSession {
         nextHint=0;
         transfer.reset();
         lastAction=UraProgress.brief(step.msg);
+        actionTime=now;
         previous="未识别到下一页";
         return step;
     }

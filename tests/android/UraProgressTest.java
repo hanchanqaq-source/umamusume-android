@@ -12,6 +12,14 @@ final class UraProgressTest {
         check(UraProgress.scope(null,UraScenario.NORMAL,false,0L).isEmpty());
         check(UraProgress.stopped("本局暂停 · 核对赛程\n临时记录",13).equals("上次暂停  ·  已操作 13 步\n核对赛程"));
         check(UraProgress.stopped(null,1).isEmpty());
+        check(UraProgress.label(128,5200,UraProgress.transition("因子继承",5200)).equals("停止 128\n继承 5秒"));
+        check(UraProgress.phase("因子继承演出 · 灵感等级提升").equals("继承"));
+        check(UraProgress.phase("等待机械调整").equals("调校"));
+        check(UraProgress.phase(UraProgress.transition("机械 · UGE 上场 確切的成果",8500)).equals("考核"));
+        check(UraProgress.phase("已确认驱动加速，等待效果").equals("加速"));
+        check(UraProgress.transition("因子继承",25000).isEmpty());
+        check(UraProgress.transition("因子继承",-1).isEmpty());
+        check(UraProgress.transition("未知",7300).isEmpty());
         check(UraProgress.label(97,6300,"目标清单等待核对 NEXT 和高亮行").equals("停止 97\n目标 6秒"));
         for(int n:new int[]{0,1,99,1499,1500}) {
             check(UraProgress.label(n,4999,"识别本局画面").equals("停止 "+n));
