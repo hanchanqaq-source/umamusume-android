@@ -1,0 +1,53 @@
+name: 反馈问题
+description: 识别出错、日常中断，或单局培育停在某一页
+title: "[使用反馈] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里是公开的 Issue。** 只写脱敏文字即可。请勿贴账号、密码、验证码、训练员 ID、马库和支援卡清单。不要附截图、录像、日志、配置或密钥。
+        请描述已经发生的那一次。涉及用券、购买或消耗 TP 时，无需重试。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 在哪个入口遇到问题？
+      options:
+        - 日常
+        - 培育
+        - 种马
+        - 工具或只识别
+        - 安装或构建
+        - 其他或不确定
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 版本和环境
+      description: 请写助手版本或提交号、游戏版本、系统和画面尺寸。不清楚的部分可写「未知」。
+      placeholder: 0.6.0-dev，繁中服，MuMu，Android 12，720 × 1280
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 从哪一页开始，做了哪些操作？
+      description: 写下游戏是否已打开、勾选项和先后顺序。培育可补充剧本和回合。
+      placeholder: 游戏已在主页，勾选竞技场和社团，点「启动日常」。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 你原本期待什么，实际看到了什么？
+      description: 请写最后确认成功的一步、停留页面和提示文字。如有重启或手动接手，请标明位置。结果不明可写「待核对」。
+      placeholder: 预期赛后回到主页继续社团。实际停在新高分页，已经看到结算，没有重启。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前确认
+      options:
+        - label: 我已检查标题和正文，去除了个人信息、凭证和附件。
+          required: true

@@ -5,49 +5,44 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/hanchanqaq-source/umamusume-android/tree/codex/v0.6">V0.6 源码</a></strong>　·　<a href="https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md">使用指南</a>　·　<a href="#构建与验证">本地构建</a>
+  <strong><a href="#构建与验证">构建 APK</a></strong> · <a href="https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#页面概览">使用指南</a> · <a href="https://github.com/hanchanqaq-source/umamusume-android/issues/new?template=feedback.yml">反馈问题</a> · <a href="https://github.com/hanchanqaq-source/umamusume-android/issues/new?template=suggestion.yml">提建议</a>
 </p>
 
-**育成助手**是繁中服《赛马娘》的非官方 Android 工具。可以安排日常、制定培育计划、比较种马和支援卡。画面识别在本机完成，免 Root，游戏需联网。
+**育成助手 UmaFarm** 是我为《赛马娘》繁中服开发的非官方 Android 工具。可以安排日常、试配双亲和支援卡、复盘单局培育。画面在本机识别，游戏仍需联网。
+
+**从 [`codex/v0.6`](https://github.com/hanchanqaq-source/umamusume-android/tree/codex/v0.6) 开始。** 这里提供开发版源码，APK 需自行构建。默认分支 `main` 保留早期原型。
 
 > [!WARNING]
-> **个人开发，仅供个人使用。** 本项目与《赛马娘》官方无关。请遵守游戏及平台规则。即使免 Root，使用第三方工具也可能导致账号受限或封禁。
->
-> 本工具按现状提供，不保证识别准确、运行稳定或账号安全。使用者自行决定是否使用并承担相关风险。在适用法律允许的范围内，开发者对因使用或无法使用本工具造成的封号、误操作、资源损耗、数据丢失等后果不承担责任。
-
-> 体验新版请选 **[`codex/v0.6`](https://github.com/hanchanqaq-source/umamusume-android/tree/codex/v0.6)** 分支。`main` 保留早期原型。
-
-<details>
-<summary><strong>四个入口分别能做什么？</strong></summary>
-
-| 页&nbsp;面 | 可以做什么 |
-| :--- | :--- |
-| **[日&nbsp;常](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#每日安排)** | 保存竞技场、社团、每日竞赛和领奖等偏好。选「只做一项」保留其他勾选。 |
-| **[培&nbsp;育](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#计划双亲和支援卡)** | 按角色、跑法和目标选剧本、排赛程，用本地名单试配双亲与六张支援卡。 |
-| **[种&nbsp;马](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#试用种马筛选)** | 按本体蓝星、家族合计和目标技能比较候选。收藏标记和 TP 重抽由你决定。 |
-| **[工&nbsp;具](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#对比两种取帧方式)** | 测试读屏速度，查阅离线攻略、事件笔记和暂停记录。 |
-
-</details>
+> **个人开发，仅供个人使用，风险自负。** 请遵守游戏和平台规则。即使免 Root，也可能因使用第三方工具被限制账号或封号。执行前请核对消耗，全程看护。
 
 ## 第一次用，先试「只识别」
 
-1. 使用 **Android 11 及以上**设备。建议先在「工具 → 本机运行检查」用示例图自测。实测环境为 MuMu Android 12，游戏画面为 720 × 1280 竖屏。
-2. 开启助手的无障碍服务，让游戏停在主页。回助手点「**只识别**」，按提示授权读屏。可选时仅共享游戏。此步骤不会点按游戏。
-3. 查看「运行说明」，核对目标和资源用量。试跑可选「**只做一项**」，日常安排确认后再选「启动日常」。点悬浮条可停止。
+1. **不进游戏也能自测。** 在 Android 11 或更高版本上打开「工具 → 本机运行检查 → 检查日常识别」，先看示例图的结果。实测环境为 MuMu Android 12，竖屏 720 × 1280。
+2. **核对真实画面。** 开启助手的无障碍服务，让游戏停在主页。回到「日常」点「只识别」，按系统提示授权本次读屏。若系统支持，选择仅共享游戏。这一步不会点按游戏。
+3. **决定是否执行。** 先看「运行说明」。**「只做一项」会实际操作游戏**，其余勾选会保留。确认整份安排后再点「启动日常」。运行时点悬浮条可停止。
 
-**执行会改变游戏进度。** 每日传奇首次需要本人核对角色版本。特卖按需选购须手动结账，开启「全部购买」会自动兑换整店，可能耗尽普通金币。提交后若没有看到结果，请先在游戏内核对。
+每日传奇首次参赛需本人核对角色版本。特卖按需选购要手动结账，开启「全部购买」可能耗尽普通金币。**提交后没看到结果，先回游戏核对，别重复提交。** [查看中断后的处理方式](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#上一项已提交时如何接续)
 
 ## 实测进度
 
-- **日常**　最近一次分段测试跑完了五场竞技场，更新助手后接着领完任务和邮箱奖励。特卖当天未开放，全国巡演仍需手动派遣。
-- **每日传奇**　本人核对对手版本并允许当天参赛一次后，助手自动选择参赛马娘、报名并拿到第一名。
-- **小栗帽 · 普通 URA**　最近一局在开局前暂停三次，更新后从支援编组页接续。开局后自动完成 12 场比赛、学习技能并结算回主页，约 24 分钟。新版中段训练策略仅做了离线对照，尚未验证连续培育。
+| 场景 | 实际进度 |
+| --- | --- |
+| [日常](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#此前的实测) | 竞技场、社团和每日竞赛有接续记录。[特卖](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#活动期间的赛道特卖与分批领取)和传奇选马有人工接手，后续项目单独启动过。**一次启动跑完全部勾选项仍待验证。** |
+| [培育](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#单局培育实测) | 特别周机械剧本有一局从主页启动，授权读屏后全程无人接手，结算后回到主页。小栗帽自动选亲在开局前暂停两次，修复后接续。 |
+| [配队](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#一键配队的离线模拟) | 竞技场配队只给建议，换人仍需自己操作。 |
+| [种马](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#试用种马筛选) | 可按因子筛选。收藏和 TP 重抽由你决定，不会自动连养。 |
 
-[实测记录](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#本次实机范围) · [个人名单](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#头像选马) · [剧本](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/SCENARIOS.md) · [历战](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/STRATEGY.md)
+[准备个人名单](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#头像选马) · [双亲与支援卡](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#计划双亲和支援卡) · [剧本资料](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/SCENARIOS.md) · [历战策略](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/STRATEGY.md)
+
+## 哪一步让你停下来了？
+
+[反馈问题](https://github.com/hanchanqaq-source/umamusume-android/issues/new?template=feedback.yml) · [分享体验或提建议](https://github.com/hanchanqaq-source/umamusume-android/issues/new?template=suggestion.yml) · [查看已有反馈](https://github.com/hanchanqaq-source/umamusume-android/issues)
+
+告诉我从哪一页开始、勾了什么、最后看到哪句提示就很有帮助。也欢迎说说哪些步骤好用、哪些还要来回切页。**Issue 公开可见，只写脱敏文字即可。** 请勿贴账号、训练员 ID、马库、截图、日志或配置。涉及消耗时无需再跑一遍。
 
 ## 构建与验证
 
-新建本地副本可用下面两行命令。已有 `codex/v0.6` 工作目录时，直接展开所需步骤。
+已有 `codex/v0.6` 工作目录可直接展开下方步骤。首次获取源码请指定分支。
 
 ```sh
 git clone -b codex/v0.6 https://github.com/hanchanqaq-source/umamusume-android.git
@@ -80,13 +75,20 @@ py -3.12 -m venv .venv
 python tools/check_android.py
 ```
 
-公开源码 [`2baa3fe`](https://github.com/hanchanqaq-source/umamusume-android/commit/2baa3fee81e39f9bd32e63d33f15082b593366a9) 已通过 29 条合成样例及 82 组 JVM 测试。测试范围为本地规则和合成输入，联网操作结果见上方实测记录。
+这个脚本检查本地规则与合成样例。另有[单局培育压力测试](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/V0.6.md#离线压力测试)，可用虚构输入复查训练选择和等待超时。两者都不连接游戏。
 
 [验证脚本](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/tools/check_android.py) · [合成输入](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/research/contract_cases.json) · [事件判断](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/android/src/io/github/umafarm/local/EventPolicy.java) · [任务排程](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/android/src/io/github/umafarm/local/TaskPlan.java)
 
 </details>
 
 [需求](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/ANDROID.md) · [路线图](https://github.com/hanchanqaq-source/umamusume-android/blob/codex/v0.6/docs/ROADMAP.md) · [同类调研](docs/research/自动养马与赛事竞猜调研.md) · [早期记录](https://github.com/hanchanqaq-source/umamusume-android/blob/86955d36270bb91335b23fcb1e22fb764ad798ce/README.md)
+
+<details>
+<summary>个人使用与免责声明</summary>
+
+本工具按现状提供，不保证识别准确、运行稳定或账号安全。使用者自行决定是否使用并承担相关风险。在适用法律允许的范围内，开发者对因使用或无法使用本工具造成的封号、误操作、资源损耗、数据丢失等后果不承担责任。法律规定不得免除的责任除外。
+
+</details>
 
 ---
 

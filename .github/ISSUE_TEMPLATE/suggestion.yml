@@ -1,0 +1,29 @@
+name: 分享体验或提建议
+description: 说说哪里顺手、哪个提示难懂，或希望省下哪一步
+title: "[体验建议] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里是公开的 Issue。** 只写脱敏文字即可。请勿贴账号、密码、验证码、训练员 ID、马库和支援卡清单。不要附截图、录像、日志、配置或密钥。
+        欢迎分享好用的地方。只说遇到的不便也可以，不必先想好解决方案，也无需再次操作或消耗资源。
+  - type: textarea
+    id: experience
+    attributes:
+      label: 你在做什么，哪一步值得保留或改进？
+      description: 说说入口、目标和你的使用习惯。
+      placeholder: 我通常只做一项日常，保留其他勾选很方便。选完后，我还想在同一页看到这次预计用几张券。
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: 如果改一处，你希望看到什么？
+      description: 选填。可以举个例子，或告诉我哪些操作仍想自己确认。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前确认
+      options:
+        - label: 我已检查标题和正文，去除了个人信息、凭证和附件。
+          required: true
